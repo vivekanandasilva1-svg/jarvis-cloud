@@ -95,7 +95,7 @@ export async function registrarChamadaManual(tenantId, { numero, nome, direcao, 
   if (n.length < 8) throw new Error('Informe o telefone (com DDD).');
   if (n.length === 10 || n.length === 11) n = `55${n}`; // sem o 55: padroniza igual aos avisos do WhatsApp (agrupa o mesmo numero)
   const dir = direcao === 'recebida' ? 'recebida' : 'feita';
-  const st = ['atendida', 'perdida', 'recusada'].includes(status) ? status : 'atendida';
+  const st = ['atendida', 'perdida', 'recusada', 'sem_info'].includes(status) ? status : 'atendida'; // sem_info = tentativa registrada ao clicar em Ligar, resultado ainda nao informado
   const inicio = quando ? new Date(quando) : new Date();
   if (Number.isNaN(inicio.getTime())) throw new Error('Data/hora invalida.');
   const dur = st === 'atendida' ? Math.max(0, Math.round(Number(duracaoSeg) || 0)) : null;
@@ -126,6 +126,23 @@ function chaveNumero(n) {
   let d = String(n || '').replace(/\D/g, '');
   if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
   return d.length >= 8 ? `${d.length >= 10 ? d.slice(0, 2) : ''}:${d.slice(-8)}` : d;
+}
+
+// informa o resultado de uma ligacao FEITA registrada manualmente (botao Ligar do CRM): atendida (com duracao), perdida ou recusada
+export async function informarResultadoChamada(tenantId, id, { status, duracaoSeg }) {
+  if (!pool) throw new Error('Precisa do Postgres configurado.');
+  await tabelasProntas;
+  const st = ['atendida', 'perdida', 'recusada'].includes(status) ? status : null;
+  if (!st) throw new Error('Resultado invalido.');
+  const dur = st === 'atendida' ? Math.max(0, Math.round(Number(duracaoSeg) || 0)) : null;
+  const r = await pool.query(
+    `UPDATE crm_chamadas SET status = $3, duracao_seg = $4,
+       atendida_em = CASE WHEN $3 = 'atendida' THEN inicio ELSE NULL END,
+       fim = CASE WHEN $4::int IS NOT NULL THEN inicio + ($4::int * interval '1 second') ELSE inicio END
+     WHERE id = $1 AND tenant_id = $2 AND origem = 'manual'`,
+    [Number(id), tenantId, st, dur],
+  );
+  if (!r.rowCount) throw new Error('Ligacao nao encontrada.');
 }
 
 export async function apagarChamada(tenantId, id) {

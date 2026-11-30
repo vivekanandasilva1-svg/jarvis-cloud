@@ -3589,6 +3589,15 @@ app.post('/api/chamadas/manual', async (req, res) => {
   }
 });
 
+app.post('/api/chamadas/:id/resultado', async (req, res) => {
+  try {
+    await chamadas.informarResultadoChamada(req.tenantId, req.params.id, req.body || {});
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({ erro: err.message });
+  }
+});
+
 app.delete('/api/chamadas/:id', async (req, res) => {
   try {
     await chamadas.apagarChamada(req.tenantId, req.params.id);

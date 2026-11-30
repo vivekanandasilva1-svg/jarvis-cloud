@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="icon" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=20261128c" />
+  <link rel="stylesheet" href="style.css?v=20261130d" />
 </head>
 <body>
   <div id="loginScreen" class="login-screen">
@@ -1547,11 +1547,28 @@
             <button type="button" id="crmConversaAssumir" class="crm-btn-secundario">Assumir</button>
             <button type="button" id="crmConversaRetorno" class="crm-btn-secundario">Alerta de retorno</button>
             <button type="button" id="crmConversaFunilFu" class="crm-btn-secundario" title="Coloca este lead no Dia 0 do Funil Follow Up">+ Funil Follow Up</button>
+            <button type="button" id="crmConversaLigar" class="crm-btn-secundario" title="Ligar para este paciente e registrar a ligação no monitor">📞 Ligar</button>
             <button type="button" id="crmConversaNotasBtn" class="crm-btn-secundario" title="Anotações sobre este paciente">📝 Anotações</button>
             <button type="button" id="crmConversaPausar" class="crm-btn-secundario">Pausar auto-atendimento</button>
             <button type="button" id="crmConversaOcultar" class="crm-btn-secundario">Ocultar conversa</button>
             <button type="button" id="crmConversaApagar" class="crm-btn-perigo">Apagar conversa</button>
             <button type="button" id="crmConversaFechar">✕</button>
+          </div>
+        </div>
+        <div class="crm-ligar-painel" id="crmLigarPainel" hidden>
+          <div class="crm-ligar-linha" id="crmLigarEscolha">
+            <strong>Ligar por:</strong>
+            <button type="button" class="crm-btn-secundario" data-ligar="whatsapp">WhatsApp</button>
+            <button type="button" class="crm-btn-secundario" data-ligar="celular">Celular (telefone)</button>
+            <button type="button" class="crm-btn-secundario" id="crmLigarCancelar">Cancelar</button>
+          </div>
+          <div class="crm-ligar-linha" id="crmLigarResultado" hidden>
+            <strong id="crmLigarTitulo">Como foi a ligação?</strong>
+            <button type="button" class="crm-btn-secundario" data-resultado="atendida">Atendeu</button>
+            <input type="text" id="crmLigarDuracao" placeholder="duração (3:25)" size="10" />
+            <button type="button" class="crm-btn-secundario" data-resultado="perdida">Não atendeu</button>
+            <button type="button" class="crm-btn-secundario" data-resultado="recusada">Recusou</button>
+            <button type="button" class="crm-btn-secundario" id="crmLigarDepois">Informar depois</button>
           </div>
         </div>
         <div class="notas-painel" id="crmNotas" hidden></div>
@@ -2449,7 +2466,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261130a"></script>
+  <script src="app.js?v=20261130d"></script>
   <script src="copiar-nome.js?v=20261123a"></script>
   <script src="rolagem.js?v=20261123b"></script>
   <script src="retorno.js?v=20261124a"></script>

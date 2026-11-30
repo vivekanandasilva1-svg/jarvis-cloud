@@ -3308,6 +3308,7 @@ function abrirConversaCrm(contato) {
   crmAtualizarOperadorConversa();
   crmAtualizarEtapaConversa();
   crmRetornoPainel.hidden = true;
+  if (typeof crmLigarFechar === "function") crmLigarFechar();
   crmMarcarLido(contato.id);
   carregarMensagensCrm();
   pararPollingConversaCrm();
@@ -10739,6 +10740,62 @@ document.getElementById('chamadasAtivar').addEventListener('click', async () => 
     chamadasAtivarMsg.textContent = err.message;
   }
 });
+
+// ---- botao "Ligar" do CRM: registra a tentativa na hora (feita) e depois o resultado; entra no monitor de Ligacoes ----
+let crmLigarId = null;
+const crmLigarPainel = document.getElementById('crmLigarPainel');
+function crmLigarFechar() { crmLigarPainel.hidden = true; crmLigarId = null; }
+function crmLigarAbrir() {
+  if (!crmContatoAberto) return;
+  document.getElementById('crmLigarEscolha').hidden = false;
+  document.getElementById('crmLigarResultado').hidden = true;
+  document.getElementById('crmLigarDuracao').value = '';
+  crmLigarPainel.hidden = false;
+}
+document.getElementById('crmConversaLigar').addEventListener('click', () => { if (crmLigarPainel.hidden) crmLigarAbrir(); else crmLigarFechar(); });
+document.getElementById('crmLigarCancelar').addEventListener('click', crmLigarFechar);
+document.getElementById('crmLigarDepois').addEventListener('click', () => { mostrarAviso('Tentativa registrada (resultado em aberto)', 'ok'); crmLigarFechar(); });
+crmLigarPainel.querySelectorAll('[data-ligar]').forEach((b) => b.addEventListener('click', async () => {
+  const c = crmContatoAberto;
+  if (!c) return;
+  const canal = b.dataset.ligar;
+  const numero = String(c.numero || '').replace(/\D/g, '');
+  try {
+    const res = await fetch('/api/chamadas/manual', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-app-password': appPassword },
+      body: JSON.stringify({ numero, nome: c.nome || '', direcao: 'feita', status: 'sem_info', canal, instancia: c.instancia, obs: 'Ligação iniciada pelo botão Ligar do CRM' }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.erro || 'erro desconhecido');
+    crmLigarId = d.id;
+    window.open(canal === 'celular' ? `tel:+${numero.startsWith('55') ? numero : `55${numero}`}` : `https://wa.me/${numero}`, canal === 'celular' ? '_self' : '_blank', 'noopener');
+    document.getElementById('crmLigarEscolha').hidden = true;
+    document.getElementById('crmLigarResultado').hidden = false;
+    document.getElementById('crmLigarTitulo').textContent = `Como foi a ligação para ${c.nome || c.numero}?`;
+  } catch (err) {
+    mostrarAviso(`Não consegui registrar a ligação: ${err.message}`, 'erro');
+  }
+}));
+crmLigarPainel.querySelectorAll('[data-resultado]').forEach((b) => b.addEventListener('click', async () => {
+  if (!crmLigarId) return;
+  const t = String(document.getElementById('crmLigarDuracao').value || '').trim();
+  let seg = 0;
+  if (t.includes(':')) { const [m, sg] = t.split(':'); seg = (Number(m) || 0) * 60 + (Number(sg) || 0); } else seg = (Number(t.replace(',', '.')) || 0) * 60; // "3:25" = 3 min 25 s; "3" = 3 min
+  try {
+    const res = await fetch(`/api/chamadas/${crmLigarId}/resultado`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-app-password': appPassword },
+      body: JSON.stringify({ status: b.dataset.resultado, duracaoSeg: seg }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.erro || 'erro desconhecido');
+    mostrarAviso('Ligação registrada no monitor', 'ok');
+    crmLigarFechar();
+  } catch (err) {
+    mostrarAviso(`Não consegui salvar o resultado: ${err.message}`, 'erro');
+  }
+}));
 
 document.getElementById('chamadaSalvar').addEventListener('click', async () => {
   chamadaErro.hidden = true;

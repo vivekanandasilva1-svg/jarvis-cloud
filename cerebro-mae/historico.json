@@ -1498,5 +1498,13 @@
       "tipo": "melhoria",
       "titulo": "Monitor de Ligacoes: tentativas por numero, duracao e registro manual de ligacoes feitas",
       "conteudo": "Pedido do dono: monitorar todas as ligacoes do numero logado (WhatsApp e celular), com recebidas, feitas, atendidas, perdidas, tempo e tentativas por numero. LIMITE REAL confirmado: a Evolution/WhatsApp so avisa (webhook CALL offer/accept/reject/timeout/terminate) das ligacoes RECEBIDAS; ligacoes FEITAS nao chegam (0 de 39 historicas) e nenhum registro de chamada fica guardado; ligacao normal do celular nao passa pela Lumia. Entao: recebidas = automatico; feitas = registro manual (src/chamadas.js registrarChamadaManual, agora com canal celular/whatsapp, numero normalizado para 55 e duracao em m:ss). Duracao so existe quando o WhatsApp manda accept e terminate; ligacao que ficou 'tocando' sem novo aviso por mais de 3 min vira 'sem informacao' (vigia a cada 5 min, fecharChamadasPresas) e atendida sem terminate aparece como 'duracao nao informada'. relatorioChamadas devolve resumo (sem_info, manuais, atendidas com/sem duracao) e porNumero (tentativas, recebidas, feitas, atendidas, nao atendidas, tempo total, ultima; nome vindo do CRM pelos ultimos 8 digitos). Tela Ligacoes ganhou a secao 'Tentativas por numero' e aviso honesto do limite. Coluna nova crm_chamadas.canal. Testado em producao com ROLLBACK (atendida 90s, perdida, presa, manual celular e whatsapp: numeros fecharam). Pendente/opcional: endpoint para automacao no Android (registrar feitas e as do celular sozinho) ou telefonia VoIP, se o dono quiser captura total."
+  },
+  {
+      "chave": "whatsapp:botao-ligar-crm",
+      "modulo": "whatsapp",
+      "data": "2026-11-30",
+      "tipo": "funcao",
+      "titulo": "Botao Ligar no CRM registra a ligacao feita no monitor de Ligacoes",
+      "conteudo": "Como o WhatsApp/Evolution nao avisa das ligacoes FEITAS, o cabecalho da conversa do CRM ganhou o botao 'Ligar': escolhe WhatsApp ou Celular, a Lumia registra a tentativa na hora (direcao feita, status sem_info, canal, nome e numero do lead, operador) e abre wa.me ou tel:; em seguida um painel pergunta como foi (Atendeu com duracao m:ss, Nao atendeu, Recusou ou Informar depois). Rota nova POST /api/chamadas/:id/resultado (informarResultadoChamada em src/chamadas.js, so ligacoes manuais do proprio tenant). Quem nao informa o resultado continua contando como tentativa 'sem informacao' em Tentativas por numero. Limite: a duracao e informada pelo operador (a Lumia nao ve o telefone); wa.me so abre a conversa, nao inicia a chamada de voz sozinho. Testado em producao com ROLLBACK. Opcional futuro: app Android que le o registro de chamadas do aparelho e preenche duracao sozinho."
   }
 ]

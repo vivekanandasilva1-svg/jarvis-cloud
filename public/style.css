@@ -4213,3 +4213,9 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 .wa-imp-corpo select { background: rgba(255,255,255,.06); color: var(--text); border: 1px solid var(--border); border-radius: 8px; }
 .wa-imp-corpo select:focus { border-color: var(--gold); outline: none; }
 .wa-imp-corpo select option { background: #1b1d22; color: #f0ede4; }
+
+/* botao Ligar do CRM */
+.crm-ligar-painel { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: rgba(255, 255, 255, 0.03); }
+.crm-ligar-painel[hidden], .crm-ligar-linha[hidden] { display: none; }
+.crm-ligar-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.crm-ligar-linha input { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: inherit; }
