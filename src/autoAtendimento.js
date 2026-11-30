@@ -253,7 +253,7 @@ const TOOL_CANCELAR_AGENDAMENTO = {
 
 const TOOL_CLINICORP_BUSCAR_PACIENTE = {
   name: 'clinicorp_buscar_paciente',
-  description: 'Busca se o contato ja tem cadastro de paciente no Clinicorp, pelo telefone (padrao: o proprio numero de WhatsApp da conversa) e/ou nome. IMPORTANTE: a busca por nome exige o nome EXATO como esta cadastrado - um nome parecido mas nao identico nao aparece, entao "nao encontrado" nao prova que e paciente novo. Use SEMPRE antes de cadastrar (clinicorp_cadastrar_paciente), mas se nao achar nada, pergunte ao contato se ele ja e paciente antes de assumir que e novo - nunca cadastre de novo sem essa confirmacao, pra nao duplicar.',
+  description: 'Busca se o contato ja tem cadastro de paciente no Clinicorp, pelo telefone (padrao: o proprio numero de WhatsApp da conversa) e/ou nome. IMPORTANTE: a busca por nome exige o nome EXATO como esta cadastrado - um nome parecido mas nao identico nao aparece, entao "nao encontrado" nao prova que e paciente novo. Use SEMPRE antes de cadastrar (clinicorp_cadastrar_paciente), mas se nao achar nada, pergunte ao contato se ele ja e paciente antes de assumir que e novo - nunca cadastre de novo sem essa confirmacao, pra nao duplicar. O sistema tenta sozinho as variacoes do telefone (com/sem 55, com/sem o 9). Se a resposta vier com erro (Clinicorp indisponivel ou limite), NAO conclua que o contato e novo - tente de novo mais tarde ou avise que uma atendente vai conferir. Quando achar so pelo nome, devolve poucos dados: confirme a identidade com o contato (data de nascimento) antes de usar.',
   input_schema: {
     type: 'object',
     properties: {
@@ -273,8 +273,22 @@ const TOOL_CLINICORP_CADASTRAR_PACIENTE = {
       nascimento: { type: 'string', description: 'Data de nascimento, formato AAAA-MM-DD - obrigatorio, pergunte ao contato' },
       telefone: { type: 'string', description: 'Telefone (padrao: o proprio numero da conversa)' },
       email: { type: 'string', description: 'Email, se o contato informar (opcional)' },
+      confirmadoPacienteNovo: { type: 'boolean', description: 'So use true se o sistema avisou que existe cadastro com esse nome e o contato confirmou que e OUTRA pessoa (primeiro cadastro dele). Nunca use pra contornar o aviso de telefone ja cadastrado.' },
     },
     required: ['nome', 'nascimento'],
+  },
+};
+
+const TOOL_CLINICORP_SITUACAO_PACIENTE = {
+  name: 'clinicorp_situacao_do_paciente',
+  description: 'Mostra a situacao do contato no Clinicorp: se ja e paciente cadastrado e quais agendamentos ele tem (futuros e dos ultimos 30 dias, com dia, horario, profissional e status). Use SEMPRE que o contato falar de agendar, confirmar, remarcar ou "minha consulta", ANTES de oferecer horario ou cadastrar - se ja houver agendamento, traga essa informacao pro contato (dia, horario e profissional) em vez de marcar outro. Busca pelo telefone da conversa (tenta variacoes com/sem 55 e 9). Se so achar por nome, nao revela agendamentos ate o contato informar a data de nascimento (passe em nascimento). Se vier erro, nao conclua que nao existe agendamento.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      telefone: { type: 'string', description: 'Telefone a buscar (padrao: o numero do proprio contato dessa conversa)' },
+      nome: { type: 'string', description: 'Nome exato, se a busca por telefone nao achar' },
+      nascimento: { type: 'string', description: 'Data de nascimento AAAA-MM-DD informada pelo contato - confirma a identidade quando o cadastro so foi achado pelo nome' },
+    },
   },
 };
 
@@ -294,6 +308,7 @@ function toolCriarAgendamento({ agendarClinicorp, agendarAgendaInterna, agendame
         pacienteNome: { type: 'string', description: 'Nome do contato/paciente' },
         pacienteTelefone: { type: 'string', description: 'Telefone do contato, se souber' },
         patientId: { type: 'string', description: 'Id do paciente no Clinicorp (de clinicorp_buscar_paciente ou clinicorp_cadastrar_paciente), se ja tiver - vincula o agendamento ao cadastro de verdade em vez de so passar o nome' },
+        permitirOutroAgendamento: { type: 'boolean', description: 'So use true se o sistema avisou que o paciente JA tem agendamento futuro e o contato confirmou que quer um agendamento ADICIONAL (ex: outra especialidade). Pra mudar o horario do que ja existe, cancele o antigo (cancelar_agendamento) e crie o novo.' },
         medico: { type: 'string', description: agendarClinicorp ? 'Nome do dentista escolhido (obrigatorio pro Clinicorp)' : 'Nome do profissional, se houver' },
         inicio: { type: 'string', description: 'Data/hora de inicio, ISO 8601' },
         fim: { type: 'string', description: 'Data/hora de fim, ISO 8601' },
@@ -330,6 +345,7 @@ export function montarTools(config, listaArquivos) {
     TOOLS.push(TOOL_CLINICORP_CONSULTAR_AGENDA);
     TOOLS.push(TOOL_CLINICORP_BUSCAR_PACIENTE);
     TOOLS.push(TOOL_CLINICORP_CADASTRAR_PACIENTE);
+    TOOLS.push(TOOL_CLINICORP_SITUACAO_PACIENTE);
   }
   if (config.agendarClinicorp || config.agendarAgendaInterna) {
     TOOLS.push(toolCriarAgendamento(config));
@@ -366,6 +382,102 @@ async function obterStatusAgendamento(tenantId) {
   return lista;
 }
 
+// ---- paciente no Clinicorp: busca tolerante (variacoes do telefone) que distingue "nao existe" de "falhou" ----
+const idPaciente = (p) => { const x = Array.isArray(p) ? p[0] : p; return x?.Id ?? x?.PersonId ?? x?.PatientId ?? x?.id ?? null; };
+const dadosPaciente = (p) => (Array.isArray(p) ? p[0] : p) || {};
+const ERRO_NAO_ENCONTRADO = /404|nao encontrad|não encontrad|not found|n[aã]o existe/i;
+function variantesTelefone(tel) {
+  const d = String(tel || '').replace(/\D/g, '');
+  if (d.length < 8) return [];
+  const nac = d.startsWith('55') && d.length >= 12 ? d.slice(2) : d;
+  const v = [d, nac];
+  if (nac.length === 11 && nac[2] === '9') v.push(nac.slice(0, 2) + nac.slice(3)); // sem o 9 extra
+  if (nac.length === 10) v.push(`${nac.slice(0, 2)}9${nac.slice(2)}`); // com o 9 extra
+  return [...new Set(v)];
+}
+// -> { status: 'encontrado' | 'nao_encontrado' | 'erro', via, candidatos: [{ patientId, paciente }], patientId, paciente (1o), erro }
+// A API do Clinicorp casa telefone de forma frouxa (devolveu ate cadastro EXCLUIDO com telefone zerado) e pode trazer varios
+// cadastros no mesmo numero (familia) - por isso cada candidato e conferido aqui: ativo, telefone/nome realmente iguais.
+const soDigitos = (x) => String(x || '').replace(/\D/g, '');
+const ativo = (p) => !/^(deleted|inactive|excluido)/i.test(String(p?.Status || ''));
+function telefoneCombina(consulta, cadastro) {
+  const a = soDigitos(consulta), b = soDigitos(cadastro);
+  if (a.length < 8 || b.length < 8 || /^0+$/.test(b)) return false;
+  if (a.slice(-8) !== b.slice(-8)) return false;
+  const na = a.startsWith('55') && a.length >= 12 ? a.slice(2) : a, nb = b.startsWith('55') && b.length >= 12 ? b.slice(2) : b;
+  return na.length < 10 || nb.length < 10 || na.slice(0, 2) === nb.slice(0, 2); // com DDD dos dois lados: precisa ser o mesmo
+}
+function nomesCombinam(a, b) {
+  const x = normalizarNome(a), y = normalizarNome(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  if (Math.min(x.length, y.length) >= 5 && (x.includes(y) || y.includes(x))) return true;
+  const tx = x.split(/\s+/), ty = y.split(/\s+/);
+  return tx.length > 1 && ty.length > 1 && tx[0] === ty[0] && tx[tx.length - 1] === ty[ty.length - 1];
+}
+async function acharPacienteClinicorp(tenantId, { telefone, nome } = {}) {
+  const tentar = async (query, valido) => {
+    try {
+      const r = await clinicorp.findPatient(tenantId, query);
+      const lista = (Array.isArray(r) ? r : r ? [r] : []).filter((x) => idPaciente(x) && ativo(x) && valido(x));
+      return { candidatos: lista.map((x) => ({ patientId: idPaciente(x), paciente: x })) };
+    } catch (err) {
+      return ERRO_NAO_ENCONTRADO.test(err.message) ? { candidatos: [] } : { erro: err.message };
+    }
+  };
+  const pronto = (via, candidatos) => ({ status: 'encontrado', via, candidatos, patientId: candidatos[0].patientId, paciente: candidatos[0].paciente });
+  for (const v of variantesTelefone(telefone)) {
+    const r = await tentar({ phone: v }, (x) => telefoneCombina(v, x.Phone || x.MobilePhone || x.phone));
+    if (r.erro) return { status: 'erro', erro: r.erro };
+    if (r.candidatos.length) return pronto('telefone', r.candidatos);
+  }
+  if (nome && String(nome).trim().length >= 3) {
+    const r = await tentar({ name: String(nome).trim() }, (x) => normalizarNome(x.Name || x.name) === normalizarNome(nome));
+    if (r.erro) return { status: 'erro', erro: r.erro };
+    if (r.candidatos.length) return pronto('nome', r.candidatos);
+  }
+  return { status: 'nao_encontrado' };
+}
+const nomeCadastro = (p) => p?.Name || p?.name || undefined;
+const nascimentoDe = (paciente) => {
+  const t = String(paciente?.BirthDate || paciente?.Birthdate || paciente?.birthDate || '').trim();
+  const br = t.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  return br ? `${br[3]}-${br[2]}-${br[1]}` : t.slice(0, 10);
+};
+const hojeMaceioISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Maceio' });
+const somaDiasISO = (iso, n) => new Date(new Date(`${iso}T12:00:00Z`).getTime() + n * 864e5).toISOString().slice(0, 10);
+const nomesProfissionais = new Map(); // tenant -> { em, mapa }
+async function nomeDoProfissional(tenantId, id) {
+  let c = nomesProfissionais.get(tenantId);
+  if (!c || Date.now() - c.em > 60 * 60 * 1000) {
+    const mapa = new Map((await clinicorp.listProfessionals(tenantId)).map((p) => [String(p.id), p.name]));
+    c = { em: Date.now(), mapa };
+    nomesProfissionais.set(tenantId, c);
+  }
+  return c.mapa.get(String(id)) || null;
+}
+async function agendamentosDoPaciente(tenantId, patientId, { diasAtras = 30, diasFrente = 180 } = {}) {
+  const hoje = hojeMaceioISO();
+  const lista = await clinicorp.listAppointments(tenantId, { patientId, from: somaDiasISO(hoje, -diasAtras), to: somaDiasISO(hoje, diasFrente), includeCanceled: 'X' });
+  const statusList = await obterStatusAgendamento(tenantId).catch(() => []);
+  const statusPorId = new Map(statusList.map((s) => [String(s.id), s.Description]));
+  const out = [];
+  for (const a of lista) {
+    if (patientId && a.Patient_PersonId && String(a.Patient_PersonId) !== String(patientId)) continue;
+    const data = String(a.date || '').slice(0, 10);
+    out.push({
+      id: a.id, data, de: a.fromTime, ate: a.toTime,
+      profissional: await nomeDoProfissional(tenantId, a.Dentist_PersonId).catch(() => null),
+      status: statusPorId.get(String(a.StatusId)) || null,
+      cancelado: a.Canceled === 'X',
+      categoria: a.CategoryDescription || undefined,
+      futuro: data >= hoje,
+    });
+  }
+  return out.sort((x, y) => `${x.data} ${x.de}`.localeCompare(`${y.data} ${y.de}`));
+}
+const resumoAg = (a) => `${a.data.split('-').reverse().join('/')} as ${a.de}${a.profissional ? ` com ${a.profissional}` : ''}`;
+
 async function runTool(name, input, contexto) {
   const tenantId = contexto.tenantId;
   try {
@@ -381,27 +493,60 @@ async function runTool(name, input, contexto) {
     }
 
     if (name === 'clinicorp_buscar_paciente') {
-      const telefone = input.telefone || contexto.numero;
-      // findPatient lanca erro (404) quando nao acha nada, dependendo da API - trata qualquer
-      // falha na busca como "nao encontrado" em vez de propagar erro, pra IA seguir o fluxo
-      // normal de "nao achei, vou cadastrar" em vez de travar
-      try {
-        const porTelefone = await clinicorp.findPatient(tenantId, { phone: telefone });
-        const idTelefone = porTelefone?.Id ?? porTelefone?.PersonId ?? porTelefone?.PatientId ?? porTelefone?.id;
-        if (idTelefone) return { encontrado: true, patientId: idTelefone, paciente: porTelefone };
-      } catch { /* segue pra tentar por nome, se informado */ }
-
-      if (input.nome) {
-        try {
-          const porNome = await clinicorp.findPatient(tenantId, { name: input.nome });
-          const idNome = porNome?.Id ?? porNome?.PersonId ?? porNome?.PatientId ?? porNome?.id;
-          if (idNome) return { encontrado: true, patientId: idNome, paciente: porNome };
-        } catch { /* nao achou por nome tambem */ }
+      const r = await acharPacienteClinicorp(tenantId, { telefone: input.telefone || contexto.numero, nome: input.nome });
+      if (r.status === 'erro') return { encontrado: null, erro: r.erro, aviso: 'Nao deu pra conferir agora - NAO conclua que o contato e paciente novo e NAO cadastre; tente de novo mais tarde ou avise que uma atendente vai conferir.' };
+      if (r.status === 'nao_encontrado') return { encontrado: false };
+      if (r.via === 'nome') {
+        // so o nome bate (pode ser homonimo): nao entrega os dados do cadastro, so pede a confirmacao
+        return { encontrado: true, via: 'nome', patientId: r.patientId, nomeCadastro: nomeCadastro(r.paciente), aviso: 'Achei um cadastro com esse nome exato, mas pode ser outra pessoa. Confirme com o contato (data de nascimento) antes de usar; pra ver os agendamentos use clinicorp_situacao_do_paciente com nascimento.' };
       }
-      return { encontrado: false };
+      if (r.candidatos.length > 1) {
+        return { encontrado: true, via: 'telefone', varios: true, cadastros: r.candidatos.map((c) => ({ patientId: c.patientId, nome: nomeCadastro(c.paciente) })), aviso: 'Mais de um cadastro usa esse telefone (ex: familia). Pergunte ao contato quem e o paciente (nome completo) e use o patientId certo.' };
+      }
+      return { encontrado: true, via: 'telefone', patientId: r.patientId, paciente: r.paciente };
+    }
+
+    if (name === 'clinicorp_situacao_do_paciente') {
+      const r = await acharPacienteClinicorp(tenantId, { telefone: input.telefone || contexto.numero, nome: input.nome });
+      if (r.status === 'erro') return { erro: r.erro, aviso: 'Nao deu pra consultar o Clinicorp agora - NAO diga que ele nao tem agendamento; tente de novo mais tarde ou avise que uma atendente vai conferir.' };
+      if (r.status === 'nao_encontrado') return { cadastrado: false, aviso: 'Nenhum cadastro com esse telefone/nome. Se o contato disser que ja e paciente, peca o nome completo exato e consulte de novo.' };
+      let alvo = r.candidatos[0];
+      if (r.via === 'nome') {
+        if (!input.nascimento) return { cadastrado: 'possivel', nomeCadastro: nomeCadastro(alvo.paciente), aviso: 'Existe um cadastro com esse nome, mas o telefone e outro. Pergunte a data de nascimento ao contato e chame de novo com nascimento. Nao revele agendamentos antes disso.' };
+        if (nascimentoDe(alvo.paciente) !== String(input.nascimento).slice(0, 10)) return { cadastrado: false, aviso: 'O nome existe, mas a data de nascimento nao confere - provavelmente e outra pessoa. Nao revele nada do outro cadastro.' };
+      } else if (r.candidatos.length > 1) {
+        const escolhido = input.nome ? r.candidatos.find((c) => nomesCombinam(nomeCadastro(c.paciente), input.nome)) : null;
+        if (!escolhido) return { cadastrado: true, varios: true, cadastros: r.candidatos.map((c) => ({ patientId: c.patientId, nome: nomeCadastro(c.paciente) })), aviso: 'Mais de um cadastro usa esse telefone. Pergunte pra quem e a consulta e chame de novo com o nome completo da pessoa.' };
+        alvo = escolhido;
+      }
+      try {
+        const todos = await agendamentosDoPaciente(tenantId, alvo.patientId);
+        const ativos = todos.filter((a) => !a.cancelado);
+        return {
+          cadastrado: true, patientId: alvo.patientId, nomeCadastro: nomeCadastro(alvo.paciente),
+          agendamentosFuturos: ativos.filter((a) => a.futuro).map(({ futuro, cancelado, ...a }) => a),
+          agendamentosRecentes: ativos.filter((a) => !a.futuro).map(({ futuro, cancelado, ...a }) => a),
+          canceladosFuturos: todos.filter((a) => a.cancelado && a.futuro).length,
+        };
+      } catch (err) {
+        return { cadastrado: true, patientId: alvo.patientId, erro: `Nao consegui listar os agendamentos: ${err.message}`, aviso: 'Nao diga que ele nao tem agendamento - essa parte falhou.' };
+      }
     }
 
     if (name === 'clinicorp_cadastrar_paciente') {
+      // trava anti-duplicidade: confere de novo AQUI (nao confia so na IA ter buscado antes)
+      const conf = await acharPacienteClinicorp(tenantId, { telefone: input.telefone || contexto.numero, nome: input.confirmadoPacienteNovo ? undefined : input.nome });
+      if (conf.status === 'erro') return { ok: false, erro: `Nao consegui conferir se ja existe cadastro (${conf.erro}). NAO cadastre agora pra nao duplicar - avise o contato que uma atendente conclui o cadastro, ou tente de novo mais tarde.` };
+      if (conf.status === 'encontrado') {
+        const mesmoNasc = (c) => nascimentoDe(c.paciente) && nascimentoDe(c.paciente) === String(input.nascimento || '').slice(0, 10);
+        // achado pelo TELEFONE: mesmo nome ou mesmo nascimento = mesma pessoa; achado so pelo NOME (telefone diferente): so o nascimento confirma
+        const mesmo = conf.candidatos.find((c) => (conf.via === 'telefone' && nomesCombinam(nomeCadastro(c.paciente), input.nome)) || mesmoNasc(c));
+        if (mesmo) return { ok: false, jaCadastrado: true, patientId: mesmo.patientId, erro: 'Esse paciente JA tem cadastro no Clinicorp - nao foi criado outro. Use este patientId e siga pro agendamento (confira com clinicorp_situacao_do_paciente se ja tem agendamento).' };
+        if (!input.confirmadoPacienteNovo) {
+          const nomes = conf.candidatos.map((c) => nomeCadastro(c.paciente)).filter(Boolean).join(', ');
+          return { ok: false, possivelDuplicado: true, erro: `Ja existe cadastro ${conf.via === 'telefone' ? `neste telefone (${nomes || 'outro nome'}) - pode ser familiar usando o mesmo numero ou a mesma pessoa com outro nome` : 'com esse nome exato (outro telefone e outro nascimento)'}. Nada foi criado. Confirme com o contato se e a mesma pessoa (use o patientId existente); se for OUTRA pessoa, chame de novo com confirmadoPacienteNovo: true.` };
+        }
+      }
       try {
         const paciente = await clinicorp.createPatient(tenantId, {
           name: input.nome,
@@ -518,13 +663,41 @@ async function runTool(name, input, contexto) {
 
           // olha quem ja esta marcado com esse medico nesse dia, pra checar duplicidade e o
           // limite de 2 pessoas diferentes no mesmo horario antes de tentar criar de verdade
-          const doDia = await clinicorp.listAppointments(tenantId, { from: data, to: data });
+          // trava anti-duplicidade: acha o cadastro pelo telefone (vincula o agendamento a ele em vez de criar outro
+          // cadastro pelo nome) e nao marca de novo quem ja tem consulta futura
+          let patientIdFinal = input.patientId || undefined;
+          let guardaFalhou = null;
+          if (!input.permitirOutroAgendamento) {
+            let conf = patientIdFinal ? { status: 'encontrado', patientId: patientIdFinal } : await acharPacienteClinicorp(tenantId, { telefone: input.pacienteTelefone || contexto.numero });
+            if (conf.status === 'erro') guardaFalhou = conf.erro;
+            if (conf.status === 'encontrado' && !patientIdFinal) {
+              // telefone compartilhado (mae agendando pro filho): so vincula/confere o cadastro do MESMO nome de quem esta sendo agendado
+              const mesmo = conf.candidatos.find((c) => nomesCombinam(nomeCadastro(c.paciente), input.pacienteNome));
+              conf = mesmo ? { status: 'encontrado', patientId: mesmo.patientId } : { status: 'nao_encontrado' };
+            }
+            if (conf.status === 'encontrado') {
+              patientIdFinal = conf.patientId;
+              try {
+                const futuros = (await agendamentosDoPaciente(tenantId, conf.patientId, { diasAtras: 0 })).filter((a) => !a.cancelado && a.futuro);
+                if (futuros.length) {
+                  resultado.clinicorp = { erro: `Esse paciente JA tem agendamento: ${futuros.map(resumoAg).join('; ')}. Nao criei outro. Avise o contato desse agendamento; se ele quiser mudar o horario, cancele o antigo (cancelar_agendamento, id ${futuros.map((a) => a.id).join('/')}) e crie o novo; se quiser um agendamento ADICIONAL de verdade, chame de novo com permitirOutroAgendamento: true.`, agendamentosExistentes: futuros };
+                }
+              } catch (err) { guardaFalhou = err.message; }
+            }
+            if (guardaFalhou && config.agendamentoDiretoClinicorp !== false) {
+              resultado.clinicorp = { erro: `Nao consegui conferir se o paciente ja tem agendamento (${guardaFalhou}). Por seguranca nao criei nada - tente de novo em instantes ou avise que uma atendente conclui o agendamento.` };
+            }
+          }
+
+          const doDia = resultado.clinicorp ? [] : await clinicorp.listAppointments(tenantId, { from: data, to: data });
           const domedico = doDia.filter((a) => String(a.Dentist_PersonId) === String(medico.id));
           const mesmoHorario = domedico.filter((a) => a.fromTime === de);
           const nomeNovoPaciente = normalizarNome(input.pacienteNome);
 
           const jaTemEsseMesmoPaciente = mesmoHorario.some((a) => normalizarNome(a.PatientName) === nomeNovoPaciente);
-          if (jaTemEsseMesmoPaciente) {
+          if (resultado.clinicorp) {
+            // a trava acima ja respondeu (agendamento existente ou conferencia falhou)
+          } else if (jaTemEsseMesmoPaciente) {
             resultado.clinicorp = { erro: `${input.pacienteNome} ja tem um agendamento marcado com ${medico.name} nesse mesmo horario - nao duplica.` };
           } else {
             const pacientesDiferentes = new Set(mesmoHorario.map((a) => normalizarNome(a.PatientName)));
@@ -537,7 +710,7 @@ async function runTool(name, input, contexto) {
               resultado.clinicorp = { preAgendamento: true, medico: medico.name, data, de, ate, paciente: input.pacienteNome, telefone: input.pacienteTelefone || contexto.numero, resumo: input.resumo };
             } else {
               await clinicorp.createAppointment(tenantId, {
-                patientId: input.patientId || undefined,
+                patientId: patientIdFinal,
                 patientName: input.pacienteNome,
                 mobilePhone: input.pacienteTelefone || contexto.numero,
                 date: data,
@@ -984,7 +1157,9 @@ REGRA CRITICA sobre confirmar agendamento: so diga pro contato que o agendamento
 
 REGRA CRITICA sobre cancelar agendamento: quando o contato pedir pra cancelar/remover um agendamento, voce TEM a ferramenta cancelar_agendamento pra fazer isso de verdade - nunca diga que "nao tem como excluir por aqui" ou que vai "sinalizar pra equipe cancelar manualmente", isso e falso, voce pode cancelar direto. Fluxo: use verificar_comparecimento (com o periodo cobrindo a data do agendamento, que pode ser futura) pra achar o id certo, confirme com o contato qual agendamento exatamente se houver mais de um, chame cancelar_agendamento com esse id, e so confirme o cancelamento pro contato depois de ver ok:true no resultado.
 
-REGRA CRITICA sobre evitar cadastro de paciente duplicado: a busca do Clinicorp por nome (clinicorp_buscar_paciente) exige o nome EXATO como esta cadastrado - um nome parecido mas nao identico (ex: contato diz "Vivekananda Silva" mas o cadastro real e "Vivekananda Francisco da Silva Filho") NAO aparece na busca, entao "nao encontrado" nao significa necessariamente que o contato e paciente novo. Por isso, antes de cadastrar um paciente novo (clinicorp_cadastrar_paciente), SEMPRE pergunte diretamente pro contato "voce ja e paciente da clinica ou seria seu primeiro cadastro?" - se ele disser que ja e paciente, peça o nome completo EXATO (ou telefone que costuma usar) e tente a busca de novo antes de criar um cadastro novo. So cadastre quando o contato confirmar que e cliente/paciente novo.`;
+REGRA CRITICA sobre evitar cadastro de paciente duplicado: a busca do Clinicorp por nome (clinicorp_buscar_paciente) exige o nome EXATO como esta cadastrado - um nome parecido mas nao identico (ex: contato diz "Vivekananda Silva" mas o cadastro real e "Vivekananda Francisco da Silva Filho") NAO aparece na busca, entao "nao encontrado" nao significa necessariamente que o contato e paciente novo. Por isso, antes de cadastrar um paciente novo (clinicorp_cadastrar_paciente), SEMPRE pergunte diretamente pro contato "voce ja e paciente da clinica ou seria seu primeiro cadastro?" - se ele disser que ja e paciente, peça o nome completo EXATO (ou telefone que costuma usar) e tente a busca de novo antes de criar um cadastro novo. So cadastre quando o contato confirmar que e cliente/paciente novo.
+
+REGRA CRITICA sobre agendar e confirmar (Clinicorp): assim que o contato demonstrar interesse em agendar, ou falar de confirmar, remarcar ou "minha consulta", va direto ao agendamento sem enrolar e, ANTES de oferecer horario, chame clinicorp_situacao_do_paciente. Se ele ja tiver agendamento futuro, traga essa informacao (dia, horario e profissional) e pergunte se quer confirmar, remarcar ou marcar outro - nunca ofereca horario novo como se nao houvesse nada marcado e nunca crie um segundo agendamento por conta propria. Se ja for paciente, use o patientId encontrado - nunca cadastre de novo. O sistema tambem barra no codigo cadastro duplicado e agendamento duplicado: se uma ferramenta devolver aviso de duplicidade ou erro de conferencia, siga o que o aviso diz, nao tente contornar e nunca afirme que "nao tem agendamento" quando a consulta ao Clinicorp falhou. Ao falar de agendamentos, mostre so os do proprio contato; se o cadastro so foi achado pelo nome (telefone diferente), confirme a data de nascimento antes de revelar qualquer dado.`;
 
 // O system prompt sai em DOIS blocos pra dar pra usar prompt caching (ver docs da Anthropic: o
 // cache e um casamento de prefixo - qualquer byte diferente no inicio invalida tudo que vem
