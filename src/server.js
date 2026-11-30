@@ -2481,7 +2481,7 @@ app.delete('/api/fu-inteligente/arquivos/:id', async (req, res) => {
 // ---- Lembretes da consulta agendada (vivem na aba Follow Up Inteligente, mesmo prefixo = mesma liberacao de aba) ----
 app.get('/api/fu-inteligente/lembretes', async (req, res) => {
   try {
-    res.json({ config: await lembretesConsulta.obterConfig(req.tenantId), arquivos: await lembretesConsulta.listarArquivos(req.tenantId), consultas: await lembretesConsulta.listarConsultas(req.tenantId) });
+    res.json({ config: await lembretesConsulta.obterConfig(req.tenantId), arquivos: await lembretesConsulta.listarArquivos(req.tenantId), consultas: await lembretesConsulta.listarConsultas(req.tenantId), profissionais: await lembretesConsulta.listarProfissionais(req.tenantId) });
   } catch (err) {
     res.status(500).json({ erro: err.message });
   }
@@ -2497,12 +2497,45 @@ app.post('/api/fu-inteligente/lembretes', async (req, res) => {
 });
 
 app.post('/api/fu-inteligente/lembretes/arquivos', async (req, res) => {
-  const { marco, nomeArquivo, mediaType, base64 } = req.body || {};
+  const { marco, nomeArquivo, mediaType, base64, profissional } = req.body || {};
   if (!marco || !nomeArquivo || !mediaType || !base64) return res.status(400).json({ erro: 'marco, nomeArquivo, mediaType e base64 sao obrigatorios' });
   try {
-    res.json({ ok: true, arquivo: await lembretesConsulta.salvarArquivo(req.tenantId, marco, nomeArquivo, Buffer.from(base64, 'base64'), mediaType) });
+    res.json({ ok: true, arquivo: await lembretesConsulta.salvarArquivo(req.tenantId, marco, nomeArquivo, Buffer.from(base64, 'base64'), mediaType, profissional || null) });
   } catch (err) {
     res.status(400).json({ erro: err.message });
+  }
+});
+
+// confirmacao e lembretes proprios por profissional (vale o do profissional do agendamento; sem config, o padrao da clinica)
+app.post('/api/fu-inteligente/lembretes/profissionais', async (req, res) => {
+  try {
+    res.json({ ok: true, profissional: await lembretesConsulta.salvarProfissional(req.tenantId, req.body || {}) });
+  } catch (err) {
+    res.status(400).json({ erro: err.message });
+  }
+});
+
+app.delete('/api/fu-inteligente/lembretes/profissionais/:chave', async (req, res) => {
+  try {
+    await lembretesConsulta.apagarProfissional(req.tenantId, req.params.chave);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ erro: err.message });
+  }
+});
+
+// nomes dos profissionais do Clinicorp (pra escolher na tela); sem Clinicorp ou com o limite estourado devolve lista vazia (da pra digitar o nome)
+const cacheProfissionaisLc = new Map();
+app.get('/api/fu-inteligente/lembretes/profissionais-clinicorp', async (req, res) => {
+  const c = cacheProfissionaisLc.get(req.tenantId);
+  if (c && Date.now() - c.em < 10 * 60 * 1000) return res.json({ nomes: c.nomes });
+  try {
+    const lista = await clinicorp.listProfessionals(req.tenantId);
+    const nomes = [...new Set((Array.isArray(lista) ? lista : []).map((p) => String(p.name || '').trim()).filter(Boolean))].sort();
+    cacheProfissionaisLc.set(req.tenantId, { nomes, em: Date.now() });
+    res.json({ nomes });
+  } catch {
+    res.json({ nomes: [] });
   }
 });
 

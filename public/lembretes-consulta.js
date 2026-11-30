@@ -1,7 +1,7 @@
 // Lembretes da consulta agendada - secao dentro da aba "Follow Up Inteligente" (src/lembretesConsulta.js).
 // Usa helpers do app.js (appPassword, arquivoParaBase64, mostrarAviso, marcarSalvo) - carregado depois dele.
 const lcH = () => ({ 'x-app-password': appPassword, 'Content-Type': 'application/json' });
-let lcEstado = { config: null, arquivos: [], consultas: [] };
+let lcEstado = { config: null, arquivos: [], consultas: [], profissionais: [] };
 
 function lcEl(tag, cls, txt) {
   const e = document.createElement(tag);
@@ -12,11 +12,12 @@ function lcEl(tag, cls, txt) {
 
 const LC_MOMENTOS = [
   { marco: 'conf', titulo: 'Na hora em que a IA agenda — confirmação', dica: 'Sai na hora, com data, hora e o nome da doutora.', campos: [['conf', 'Texto']] },
-  { marco: 'd96', titulo: '96h antes — depoimento ou antes e depois', dica: 'Anexe aqui o depoimento ou as fotos aprovadas. Só use antes e depois com autorização do paciente e dentro das regras do CFO.', campos: [['d96', 'Texto']] },
-  { marco: 'd72', titulo: '72h antes — história de transformação', dica: 'A Lumia usa a versão feminina ou masculina conforme o nome do paciente. Conte só histórias reais e autorizadas, ou mantenha o relato geral.', campos: [['d72f', 'Versão para mulher'], ['d72m', 'Versão para homem']] },
-  { marco: null, titulo: 'Nos outros dias — mensagem leve diária', dica: 'A IA escreve uma mensagem curta e diferente por dia, seguindo estas instruções. Os dias de 96h, 72h, 24h e o dia da consulta usam os textos próprios.', campos: [['diaria', 'Instruções para a IA']] },
-  { marco: 'd24', titulo: '24h antes — pedir confirmação de presença', dica: '', campos: [['d24', 'Texto']] },
-  { marco: 'dia', titulo: 'No dia da consulta — lembrete + áudio da doutora + endereço', dica: 'Anexe aqui o ÁUDIO da doutora (gravado por ela). Logo depois do áudio sai o endereço, o ponto de referência e o link do mapa preenchidos acima.', campos: [['dia', 'Texto do lembrete']] },
+  { marco: 'd4', titulo: '4 dias antes — depoimento ou antes e depois', dica: 'Anexe aqui o depoimento ou as fotos aprovadas. Só use antes e depois com autorização do paciente e dentro das regras do CFO.', campos: [['d4', 'Texto']] },
+  { marco: 'd3', titulo: '3 dias antes — história de transformação', dica: 'A Lumia usa a versão feminina ou masculina conforme o nome do paciente. Conte só histórias reais e autorizadas, ou mantenha o relato geral.', campos: [['d3f', 'Versão para mulher'], ['d3m', 'Versão para homem']] },
+  { marco: 'd2', titulo: '2 dias antes — lembrete caloroso', dica: 'Mensagem curta lembrando data e hora e oferecendo ajuda com dúvidas ou com o caminho até a clínica.', campos: [['d2', 'Texto']] },
+  { marco: 'd1', titulo: '1 dia antes — pedir confirmação de presença', dica: '', campos: [['d1', 'Texto']] },
+  { marco: 'dia', titulo: 'No dia da consulta — lembrete + áudio da doutora + endereço', dica: 'Anexe aqui o ÁUDIO da doutora (gravado por ela). Logo depois do áudio sai o endereço, o ponto de referência e o link do mapa preenchidos acima. Se o paciente agendar para o MESMO dia, esta mensagem sai logo depois da confirmação.', campos: [['dia', 'Texto do lembrete']] },
+  { marco: null, titulo: 'Nos outros dias — mensagem leve diária', dica: 'Para quem agenda com mais de 4 dias de antecedência: a IA escreve uma mensagem curta e diferente por dia, nos dias que sobram antes do "4 dias antes", seguindo estas instruções.', campos: [['diaria', 'Instruções para a IA']] },
 ];
 
 async function lcCarregar() {
@@ -43,12 +44,12 @@ function lcCampoTexto(rotulo, valor, { tipo = 'text', placeholder = '' } = {}) {
   return { wrap, inp };
 }
 
-function lcAnexos(marco) {
+function lcAnexos(marco, profissional = null) {
   const caixa = lcEl('div', 'lc-anexos');
   const lista = lcEl('div');
   const desenharLista = () => {
     lista.textContent = '';
-    for (const a of lcEstado.arquivos.filter((x) => x.marco === marco)) {
+    for (const a of lcEstado.arquivos.filter((x) => x.marco === marco && (x.profissional || null) === profissional)) {
       const linha = lcEl('div', 'fui-anexo');
       linha.appendChild(lcEl('span', '', `📎 ${a.nome} (${Math.max(1, Math.round(a.tamanho / 1024))} KB)`));
       const x = lcEl('button', 'crm-btn-secundario', '✕');
@@ -76,7 +77,7 @@ function lcAnexos(marco) {
       const base64 = await arquivoParaBase64(file);
       const r = await fetch('/api/fu-inteligente/lembretes/arquivos', {
         method: 'POST', headers: lcH(),
-        body: JSON.stringify({ marco, nomeArquivo: file.name, mediaType: file.type || 'application/octet-stream', base64 }),
+        body: JSON.stringify({ marco, profissional, nomeArquivo: file.name, mediaType: file.type || 'application/octet-stream', base64 }),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro || 'erro desconhecido');
@@ -93,14 +94,14 @@ function lcAnexos(marco) {
   return caixa;
 }
 
-const LC_NOME_MARCO = { conf: 'Confirmação', d96: '96h', d72: '72h', d24: '24h', dia: 'Dia da consulta' };
+const LC_NOME_MARCO = { conf: 'Confirmação', d4: '4 dias antes', d3: '3 dias antes', d2: '2 dias antes', d1: '1 dia antes', dia: 'Dia da consulta' };
 
 function lcDesenhar(raiz) {
   raiz.textContent = '';
   const c = lcEstado.config;
   raiz.appendChild(lcEl('label', 'auto-label', 'Lembretes da consulta agendada'));
   raiz.appendChild(lcEl('div', 'auto-aviso',
-    'Quando a Lumia agenda um paciente (direto, pré-agendamento ou agenda interna), ela acompanha até o dia da consulta: confirmação na hora, depois mensagens contadas de trás para frente a partir da data marcada (96h, 72h, 24h, e no dia). Para sozinha se a consulta for cancelada ou remarcada. Use [NOME], [DATA], [HORA], [MEDICA] e [CLINICA] nos textos.'));
+    'Quando a Lumia agenda um paciente (direto, pré-agendamento ou agenda interna), ela acompanha até o dia da consulta: confirmação na hora, depois mensagens por dia, contadas de trás para frente a partir da data marcada (4, 3, 2 e 1 dia antes, e no dia) e, se a consulta for daqui a mais de 4 dias, uma mensagem leve nos outros dias. Para sozinha se a consulta for cancelada ou remarcada. Cada profissional pode ter a sua própria confirmação, vídeo e lembretes (veja mais abaixo). Use [NOME], [DATA], [HORA], [MEDICA] e [CLINICA] nos textos.'));
 
   const tg = lcEl('div', 'auto-toggle-row');
   const sw = lcEl('label', 'auto-switch');
@@ -120,7 +121,7 @@ function lcDesenhar(raiz) {
   const hIni = lcCampoTexto('Enviar a partir das', c.horaInicio, { tipo: 'time' });
   const hFim = lcCampoTexto('Enviar até às', c.horaFim, { tipo: 'time' });
   const hDia = lcCampoTexto('Lembrete do dia sai às', c.horaDia, { tipo: 'time' });
-  const hDiaria = lcCampoTexto('Mensagem leve diária sai às', c.horaDiaria, { tipo: 'time' });
+  const hDiaria = lcCampoTexto('Mensagens dos dias antes (4, 3, 2, 1 e nos outros dias) saem às', c.horaDiaria, { tipo: 'time' });
   for (const f of [clinica, medica, endereco, referencia, mapa]) raiz.appendChild(f.wrap);
   const linhaHoras = lcEl('div', 'auto-upload-row');
   for (const f of [hIni, hFim]) linhaHoras.appendChild(f.wrap);
@@ -131,7 +132,7 @@ function lcDesenhar(raiz) {
 
   const tgD = lcEl('label', 'auto-checkbox-row');
   const diaria = lcEl('input'); diaria.type = 'checkbox'; diaria.checked = c.diariaAtiva !== false;
-  tgD.append(diaria, lcEl('span', '', 'Mandar uma mensagem leve nos outros dias, todos os dias até a consulta'));
+  tgD.append(diaria, lcEl('span', '', 'Nos outros dias (consulta marcada para mais de 4 dias), mandar uma mensagem leve por dia para manter o contato'));
   raiz.appendChild(tgD);
 
   const areas = {};
@@ -177,6 +178,8 @@ function lcDesenhar(raiz) {
   });
   raiz.append(salvar, erro);
 
+  lcDesenharProfissionais(raiz);
+
   // acompanhamento: consultas que a Lumia esta seguindo
   raiz.appendChild(lcEl('label', 'auto-label', 'Consultas em acompanhamento'));
   if (!lcEstado.consultas.length) {
@@ -192,5 +195,92 @@ function lcDesenhar(raiz) {
       raiz.appendChild(linha);
     }
   }
+}
+
+// ---------- confirmacao e lembretes proprios por profissional ----------
+const LC_CAMPOS_PROF = [
+  ['conf', 'Confirmação (na hora em que agenda)', 'conf'],
+  ['d4', '4 dias antes', 'd4'],
+  ['d3f', '3 dias antes — versão para mulher', 'd3'],
+  ['d3m', '3 dias antes — versão para homem', null],
+  ['d2', '2 dias antes', 'd2'],
+  ['d1', '1 dia antes', 'd1'],
+  ['dia', 'No dia da consulta', 'dia'],
+];
+
+function lcDesenharProfissionais(raiz) {
+  raiz.appendChild(lcEl('label', 'auto-label', 'Confirmação e lembretes por profissional'));
+  raiz.appendChild(lcEl('div', 'auto-aviso',
+    'Escolha o profissional e defina a mensagem e o vídeo (ou áudio, foto, PDF) que o paciente recebe quando agenda com ele. Na hora de enviar, a Lumia olha com qual profissional o paciente ficou agendado e usa o conteúdo dele; o que ficar vazio usa o padrão da clínica acima. Dica: deixe no padrão da clínica só o que serve para todos.'));
+
+  const lista = lcEl('div');
+  raiz.appendChild(lista);
+  for (const p of lcEstado.profissionais || []) lista.appendChild(lcCartaoProfissional(p));
+
+  const nova = lcEl('div', 'lc-bloco');
+  nova.appendChild(lcEl('label', 'auto-label', 'Adicionar profissional'));
+  const inp = lcEl('input');
+  inp.type = 'text'; inp.placeholder = 'Ex: Dra. Luanny Calheiros'; inp.setAttribute('list', 'lcNomesClinicorp');
+  const dl = lcEl('datalist'); dl.id = 'lcNomesClinicorp';
+  fetch('/api/fu-inteligente/lembretes/profissionais-clinicorp', { headers: lcH() }).then((r) => r.json()).then((d) => { for (const n of d.nomes || []) dl.appendChild(Object.assign(document.createElement('option'), { value: n })); }).catch(() => {});
+  const btn = lcEl('button', 'crm-btn-secundario', '+ Adicionar');
+  btn.type = 'button';
+  btn.addEventListener('click', async () => {
+    const nome = inp.value.trim();
+    if (!nome) return mostrarAviso('Digite ou escolha o nome do profissional.', 'erro');
+    btn.disabled = true;
+    try {
+      const r = await fetch('/api/fu-inteligente/lembretes/profissionais', { method: 'POST', headers: lcH(), body: JSON.stringify({ nome, textos: {} }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.erro || 'erro desconhecido');
+      if (!lcEstado.profissionais.some((x) => x.chave === d.profissional.chave)) lcEstado.profissionais.push(d.profissional);
+      inp.value = '';
+      lista.textContent = '';
+      for (const p of lcEstado.profissionais) lista.appendChild(lcCartaoProfissional(p, p.chave === d.profissional.chave));
+    } catch (err) { mostrarAviso(err.message, 'erro'); }
+    btn.disabled = false;
+  });
+  nova.append(inp, dl, btn);
+  raiz.appendChild(nova);
+}
+
+function lcCartaoProfissional(p, aberto = false) {
+  const det = lcEl('details', 'lc-bloco');
+  det.open = aberto;
+  det.appendChild(lcEl('summary', 'auto-label', `👩‍⚕️ ${p.nome}`));
+  const areas = {};
+  for (const [chave, rotulo, marcoAnexo] of LC_CAMPOS_PROF) {
+    det.appendChild(lcEl('p', 'agenda-vazia', rotulo));
+    const ta = lcEl('textarea');
+    ta.rows = 4; ta.value = p.textos[chave] || '';
+    ta.placeholder = 'Vazio = usa o texto padrão da clínica';
+    areas[chave] = ta;
+    det.appendChild(ta);
+    if (marcoAnexo) det.appendChild(lcAnexos(marcoAnexo, p.chave));
+  }
+  const salvar = lcEl('button', '', `Salvar ${p.nome}`);
+  salvar.type = 'button';
+  salvar.addEventListener('click', async () => {
+    salvar.disabled = true;
+    try {
+      const textos = {};
+      for (const k of Object.keys(areas)) textos[k] = areas[k].value;
+      const r = await fetch('/api/fu-inteligente/lembretes/profissionais', { method: 'POST', headers: lcH(), body: JSON.stringify({ nome: p.nome, textos }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.erro || 'erro desconhecido');
+      p.textos = d.profissional.textos;
+      marcarSalvo(salvar, `${p.nome} salvo`);
+    } catch (err) { mostrarAviso(err.message, 'erro'); }
+    salvar.disabled = false;
+  });
+  const apagar = lcEl('button', 'crm-btn-secundario', 'Remover este profissional');
+  apagar.type = 'button';
+  apagar.addEventListener('click', async () => {
+    if (!confirm(`Remover as mensagens e os anexos próprios de ${p.nome}? Os pacientes dele passam a receber o padrão da clínica.`)) return;
+    const r = await fetch(`/api/fu-inteligente/lembretes/profissionais/${encodeURIComponent(p.chave)}`, { method: 'DELETE', headers: lcH() });
+    if (r.ok) { lcEstado.profissionais = lcEstado.profissionais.filter((x) => x.chave !== p.chave); lcEstado.arquivos = lcEstado.arquivos.filter((x) => x.profissional !== p.chave); det.remove(); } else mostrarAviso('Não consegui remover.', 'erro');
+  });
+  det.append(salvar, apagar);
+  return det;
 }
 window.lcCarregar = lcCarregar;
