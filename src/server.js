@@ -2481,7 +2481,7 @@ app.delete('/api/fu-inteligente/arquivos/:id', async (req, res) => {
 // ---- Lembretes da consulta agendada (vivem na aba Follow Up Inteligente, mesmo prefixo = mesma liberacao de aba) ----
 app.get('/api/fu-inteligente/lembretes', async (req, res) => {
   try {
-    res.json({ config: await lembretesConsulta.obterConfig(req.tenantId), arquivos: await lembretesConsulta.listarArquivos(req.tenantId), consultas: await lembretesConsulta.listarConsultas(req.tenantId), profissionais: await lembretesConsulta.listarProfissionais(req.tenantId) });
+    res.json({ config: await lembretesConsulta.obterConfig(req.tenantId), arquivos: await lembretesConsulta.listarArquivos(req.tenantId), consultas: await lembretesConsulta.listarConsultas(req.tenantId), profissionais: await lembretesConsulta.listarProfissionais(req.tenantId), agendadosSemConsulta: await lembretesConsulta.listarAgendadosSemConsulta(req.tenantId) });
   } catch (err) {
     res.status(500).json({ erro: err.message });
   }

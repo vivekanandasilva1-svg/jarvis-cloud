@@ -12,11 +12,14 @@
 //   - nos outros dias (consulta marcada para mais de 4 dias): mensagem leve diaria (a IA varia o texto), se ligada
 // Os marcos sao por DIA DO CALENDARIO (saem na hora configurada) e cada profissional pode ter texto e anexos proprios
 // (lc_profissionais + lc_arquivos.profissional_chave): vale o do profissional do agendamento, senao o padrao da clinica.
+// Tambem acompanha quem a recepcao agendou A MAO: todo lead na coluna "Agendado" do CRM com consulta futura no Clinicorp (achada pelo
+// telefone) entra no mesmo funil (sincronizacao a cada 30 min, 2 consultas ao Clinicorp); remarcou = recomeca, cancelou = para.
 // Para sozinho se a consulta for cancelada/remarcada. Tudo isolado por tenant; textos e anexos editaveis na tela.
 import { anthropic } from './anthropicClient.js';
 import { pool } from './db.js';
 import * as evolutionApi from './evolutionApi.js';
 import * as crm from './crm.js';
+import * as clinicorp from './clinicorp.js';
 import { tabelasProntas as tenantsProntos } from './tenants.js';
 
 const MODEL = 'claude-sonnet-5';
@@ -40,7 +43,7 @@ const TEXTOS_PADRAO = {
 };
 const CONFIG_PADRAO = {
   ativo: false, clinica: '', medica: '', endereco: '', pontoReferencia: '', linkMapa: '',
-  horaInicio: '08:00', horaFim: '20:00', horaDia: '08:00', horaDiaria: '10:00', diariaAtiva: true,
+  horaInicio: '08:00', horaFim: '20:00', horaDia: '08:00', horaDiaria: '10:00', diariaAtiva: true, incluirManuais: true, syncInicialEm: null,
   textos: TEXTOS_PADRAO,
 };
 
@@ -103,6 +106,10 @@ async function garantirTabelas() {
     );
   `);
   await pool.query(`ALTER TABLE lc_arquivos ADD COLUMN IF NOT EXISTS profissional_chave TEXT;`);
+  // agendados a mao (coluna Agendado + consulta no Clinicorp): id da consulta no Clinicorp e controle da 1a sincronizacao
+  await pool.query(`ALTER TABLE lc_consultas ADD COLUMN IF NOT EXISTS clinicorp_id TEXT;`);
+  await pool.query(`ALTER TABLE lc_config ADD COLUMN IF NOT EXISTS incluir_manuais BOOLEAN NOT NULL DEFAULT true;`);
+  await pool.query(`ALTER TABLE lc_config ADD COLUMN IF NOT EXISTS sync_inicial_em TIMESTAMPTZ;`);
   await migrarMarcosPorDia();
 }
 
@@ -126,6 +133,7 @@ function lerConfig(r) {
   return {
     ativo: !!r.ativo, clinica: r.clinica || '', medica: r.medica || '', endereco: r.endereco || '', pontoReferencia: r.ponto_referencia || '', linkMapa: r.link_mapa || '',
     horaInicio: r.hora_inicio, horaFim: r.hora_fim, horaDia: r.hora_dia, horaDiaria: r.hora_diaria, diariaAtiva: r.diaria_ativa !== false,
+    incluirManuais: r.incluir_manuais !== false, syncInicialEm: r.sync_inicial_em || null,
     textos: { ...TEXTOS_PADRAO, ...(r.textos || {}) },
   };
 }
@@ -147,11 +155,11 @@ export async function salvarConfig(tenantId, d) {
   const textos = {};
   for (const k of Object.keys(TEXTOS_PADRAO)) textos[k] = cortar(d.textos?.[k] ?? TEXTOS_PADRAO[k], 3000) || TEXTOS_PADRAO[k];
   await pool.query(
-    `INSERT INTO lc_config (tenant_id, ativo, clinica, medica, endereco, ponto_referencia, link_mapa, hora_inicio, hora_fim, hora_dia, hora_diaria, diaria_ativa, textos, atualizado_em)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,now())
-     ON CONFLICT (tenant_id) DO UPDATE SET ativo=$2, clinica=$3, medica=$4, endereco=$5, ponto_referencia=$6, link_mapa=$7, hora_inicio=$8, hora_fim=$9, hora_dia=$10, hora_diaria=$11, diaria_ativa=$12, textos=$13, atualizado_em=now()`,
+    `INSERT INTO lc_config (tenant_id, ativo, clinica, medica, endereco, ponto_referencia, link_mapa, hora_inicio, hora_fim, hora_dia, hora_diaria, diaria_ativa, textos, incluir_manuais, atualizado_em)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now())
+     ON CONFLICT (tenant_id) DO UPDATE SET ativo=$2, clinica=$3, medica=$4, endereco=$5, ponto_referencia=$6, link_mapa=$7, hora_inicio=$8, hora_fim=$9, hora_dia=$10, hora_diaria=$11, diaria_ativa=$12, textos=$13, incluir_manuais=$14, atualizado_em=now()`,
     [tenantId, !!d.ativo, cortar(d.clinica, 120), cortar(d.medica, 120), cortar(d.endereco, 300), cortar(d.pontoReferencia, 200), cortar(d.linkMapa, 300),
-      horas.horaInicio, horas.horaFim, horas.horaDia, horas.horaDiaria, d.diariaAtiva !== false, JSON.stringify(textos)],
+      horas.horaInicio, horas.horaFim, horas.horaDia, horas.horaDiaria, d.diariaAtiva !== false, JSON.stringify(textos), d.incluirManuais !== false],
   );
 }
 
@@ -404,13 +412,20 @@ export async function registrarConsulta(tenantId, { numero, instancia, nome, ini
   if (!config.ativo) return;
   const ini = paraData(inicio);
   if (!ini || ini.getTime() <= Date.now()) return;
+  await criarConsulta(tenantId, config, { numero, instancia, nome, inicio: ini, fim: paraData(fim), medico, origem }, { enviarConfirmacao: true });
+}
+
+// cria a consulta acompanhada (vinda da IA ou da sincronizacao com o Clinicorp). enviarConfirmacao=false: entra "em silencio"
+// (primeira sincronizacao: quem ja estava agendado nao recebe uma confirmacao fora de hora, mas segue o funil dali pra frente)
+async function criarConsulta(tenantId, config, { numero, instancia, nome, inicio, fim, medico, origem, clinicorpId = null }, { enviarConfirmacao }) {
   // remarcou: as consultas anteriores ainda ativas desse contato deixam de valer
   await pool.query(`UPDATE lc_consultas SET status = 'remarcada' WHERE tenant_id = $1 AND numero = $2 AND instancia = $3 AND status = 'ativa'`, [tenantId, numero, instancia]);
   const { rows: [c] } = await pool.query(
-    `INSERT INTO lc_consultas (tenant_id, numero, instancia, nome, medico, inicio, fim, origem, enviados)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'{}'::jsonb) RETURNING *`,
-    [tenantId, numero, instancia, String(nome || '').slice(0, 120), String(medico || '').trim().slice(0, 120) || null, ini, paraData(fim), origem || null],
+    `INSERT INTO lc_consultas (tenant_id, numero, instancia, nome, medico, inicio, fim, origem, clinicorp_id, enviados)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING *`,
+    [tenantId, numero, instancia, String(nome || '').slice(0, 120), String(medico || '').trim().slice(0, 120) || null, inicio, fim || null, origem || null, clinicorpId, JSON.stringify(enviarConfirmacao ? {} : { conf: new Date().toISOString() })],
   );
+  if (!enviarConfirmacao) return c;
   const marcar = (marco) => pool.query(`UPDATE lc_consultas SET enviados = enviados || $2::jsonb, ultima_em = now() WHERE id = $1`, [c.id, JSON.stringify({ [marco]: new Date().toISOString() })]);
   try {
     await enviarMarco(tenantId, config, c, 'conf'); // confirmacao na hora, mesmo fora do horario (e resposta ao que acabou de acontecer)
@@ -420,7 +435,7 @@ export async function registrarConsulta(tenantId, { numero, instancia, nome, ini
   }
   // marcada para o PROPRIO DIA: a mensagem "no dia da consulta" sai logo depois da confirmacao (sem esperar o horario do dia,
   // sem regra de janela e mesmo com a consulta chegando perto). Reserva antes de enviar pra o agendador nao mandar de novo.
-  if (dataLocal(ini) === dataLocal(new Date())) {
+  if (dataLocal(inicio) === dataLocal(new Date())) {
     try {
       await marcar('dia');
       await pausa(3000);
@@ -430,6 +445,137 @@ export async function registrarConsulta(tenantId, { numero, instancia, nome, ini
       await pool.query(`UPDATE lc_consultas SET enviados = enviados - 'dia' WHERE id = $1`, [c.id]).catch(() => {}); // o agendador tenta de novo
     }
   }
+  return c;
+}
+
+// ---------------------------------------------------------------- agendados a mao (coluna Agendado + Clinicorp)
+
+// chave de comparacao de telefone: ultimos 8 digitos (ignora 55, o 9 extra e mascaras) + DDD quando os dois lados tem
+export function chaveTelefone(n) {
+  let d = String(n || '').replace(/\D/g, '');
+  if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+  if (d.length < 8) return null;
+  return { core: d.slice(-8), ddd: d.length >= 10 ? d.slice(0, 2) : null };
+}
+const mesmoTelefone = (a, b) => !!a && !!b && a.core === b.core && (!a.ddd || !b.ddd || a.ddd === b.ddd);
+
+const cacheNomesProfissionais = new Map();
+async function nomesDosProfissionais(tenantId) {
+  const c = cacheNomesProfissionais.get(tenantId);
+  if (c && Date.now() - c.em < 60 * 60 * 1000) return c.mapa;
+  const lista = await clinicorp.listProfessionals(tenantId);
+  const mapa = new Map((Array.isArray(lista) ? lista : []).map((p) => [String(p.id), String(p.name || '').trim()]));
+  cacheNomesProfissionais.set(tenantId, { mapa, em: Date.now() });
+  return mapa;
+}
+
+const emSincronizacao = new Set();
+
+// leads na coluna "Agendado" com consulta futura no Clinicorp entram no funil, mesmo agendados a mao. Retorna um resumo.
+export async function sincronizarAgendados(tenantId, config) {
+  if (emSincronizacao.has(tenantId)) return null;
+  emSincronizacao.add(tenantId);
+  const resumo = { novos: 0, remarcados: 0, adotados: 0, cancelados: 0, semConsulta: 0, silenciosos: 0 };
+  try {
+    const hoje = dataLocal(new Date());
+    const apps = await clinicorp.comoAutomatico(async () => {
+      const out = [];
+      for (const [de, ate] of [[hoje, somaDias(hoje, 30)], [somaDias(hoje, 31), somaDias(hoje, 60)]]) {
+        out.push(...await clinicorp.listAppointments(tenantId, { from: de, to: ate, includeCanceled: 'X' }));
+      }
+      return out;
+    });
+    const nomes = await clinicorp.comoAutomatico(() => nomesDosProfissionais(tenantId)).catch(() => new Map());
+
+    const agora = Date.now();
+    const futuras = [];
+    const canceladas = new Set();
+    for (const a of apps) {
+      const id = String(a.id ?? '');
+      if (a.Canceled === 'X') { if (id) canceladas.add(id); continue; }
+      if (a.Deleted === 'X' || a.Deleted === true) continue;
+      const inicio = paraData(`${String(a.date || '').slice(0, 10)}T${a.fromTime || '00:00'}:00`);
+      const tel = chaveTelefone(a.MobilePhone);
+      if (!inicio || inicio.getTime() <= agora || !tel || !id) continue;
+      const fim = a.toTime ? paraData(`${String(a.date).slice(0, 10)}T${a.toTime}:00`) : null;
+      futuras.push({ id, inicio, fim, tel, nome: a.PatientName, medico: nomes.get(String(a.Dentist_PersonId)) || null });
+    }
+    futuras.sort((x, y) => x.inicio - y.inicio);
+
+    // consulta cancelada no Clinicorp: o acompanhamento para
+    if (canceladas.size) {
+      const r = await pool.query(`UPDATE lc_consultas SET status = 'cancelada' WHERE tenant_id = $1 AND status = 'ativa' AND clinicorp_id = ANY($2::text[])`, [tenantId, [...canceladas]]);
+      resumo.cancelados = r.rowCount || 0;
+    }
+
+    const primeira = !config.syncInicialEm; // 1a vez: quem ja estava agendado entra em silencio (sem confirmacao fora de hora)
+    const { rows: contatos } = await pool.query(
+      `SELECT id, numero, instancia, nome FROM crm_contatos WHERE tenant_id = $1 AND etapa = 'agendado' AND oculto = false AND instancia NOT LIKE 'ig:%'`, [tenantId]);
+    for (const ct of contatos) {
+      const tel = chaveTelefone(ct.numero);
+      const app = futuras.find((f) => mesmoTelefone(f.tel, tel));
+      if (!app) { resumo.semConsulta++; continue; }
+      const dados = { numero: ct.numero, instancia: ct.instancia, nome: app.nome || ct.nome, inicio: app.inicio, fim: app.fim, medico: app.medico, origem: 'clinicorp', clinicorpId: app.id };
+      const { rows: [ativa] } = await pool.query(`SELECT * FROM lc_consultas WHERE tenant_id = $1 AND numero = $2 AND instancia = $3 AND status = 'ativa' ORDER BY id DESC LIMIT 1`, [tenantId, ct.numero, ct.instancia]);
+      if (!ativa) {
+        await criarConsulta(tenantId, config, dados, { enviarConfirmacao: !primeira });
+        resumo[primeira ? 'silenciosos' : 'novos']++;
+        continue;
+      }
+      if (ativa.clinicorp_id === app.id) {
+        if (Math.abs(new Date(ativa.inicio).getTime() - app.inicio.getTime()) > 60 * 1000) {
+          await criarConsulta(tenantId, config, dados, { enviarConfirmacao: true }); // remarcada no Clinicorp: recomeca com a nova data
+          resumo.remarcados++;
+        } else if (app.medico && app.medico !== ativa.medico) {
+          await pool.query('UPDATE lc_consultas SET medico = $2 WHERE id = $1', [ativa.id, app.medico]);
+        }
+        continue;
+      }
+      // consulta feita pela IA (ou pre-agendamento que a atendente acabou de lancar): mesma consulta se for no mesmo dia e perto
+      const dif = Math.abs(new Date(ativa.inicio).getTime() - app.inicio.getTime());
+      if (!ativa.clinicorp_id && dif <= 3 * H && dataLocal(new Date(ativa.inicio)) === dataLocal(app.inicio)) {
+        await pool.query('UPDATE lc_consultas SET clinicorp_id = $2, inicio = $3, fim = COALESCE($4, fim), medico = COALESCE($5, medico) WHERE id = $1', [ativa.id, app.id, app.inicio, app.fim, app.medico]);
+        resumo.adotados++;
+        continue;
+      }
+      await criarConsulta(tenantId, config, dados, { enviarConfirmacao: true }); // outra consulta (outro dia/id)
+      resumo.novos++;
+    }
+    if (primeira) await pool.query('UPDATE lc_config SET sync_inicial_em = now() WHERE tenant_id = $1', [tenantId]);
+    return resumo;
+  } finally {
+    emSincronizacao.delete(tenantId);
+  }
+}
+
+export async function rodarSincronizacao() {
+  if (!pool) return;
+  await tabelasProntas;
+  const { rows } = await pool.query(`SELECT l.tenant_id FROM lc_config l JOIN tenants t ON t.id = l.tenant_id WHERE l.ativo = true AND l.incluir_manuais = true AND (t.ativo OR t.super_admin)`);
+  for (const { tenant_id: tenantId } of rows) {
+    try {
+      const consumo = await clinicorp.consumoClinicorp(tenantId).catch(() => null);
+      if (consumo && consumo.restantes < 12) continue; // limite por hora apertado: espera a proxima rodada
+      const r = await sincronizarAgendados(tenantId, await obterConfig(tenantId));
+      if (r && (r.novos || r.remarcados || r.cancelados || r.silenciosos)) console.log(`[lembretes] sincronizacao com o Clinicorp (tenant ${tenantId}):`, JSON.stringify(r));
+    } catch (err) {
+      if (!/limite de consultas|adiada|n[aã]o configurad|credenciais/i.test(err.message)) console.error(`[lembretes] erro na sincronizacao do tenant ${tenantId}:`, err.message);
+    }
+  }
+}
+
+// leads em "Agendado" que NAO estao sendo acompanhados (sem consulta futura achada no Clinicorp): a tela mostra pra clinica conferir
+export async function listarAgendadosSemConsulta(tenantId) {
+  if (!pool) return [];
+  await tabelasProntas;
+  const { rows } = await pool.query(
+    `SELECT c.id, c.nome, c.numero FROM crm_contatos c
+      WHERE c.tenant_id = $1 AND c.etapa = 'agendado' AND c.oculto = false AND c.instancia NOT LIKE 'ig:%'
+        AND NOT EXISTS (SELECT 1 FROM lc_consultas l WHERE l.tenant_id = c.tenant_id AND l.numero = c.numero AND l.instancia = c.instancia AND l.status = 'ativa')
+      ORDER BY c.ultima_mensagem_em DESC NULLS LAST LIMIT 50`,
+    [tenantId],
+  );
+  return rows.map((r) => ({ id: r.id, nome: r.nome, numero: r.numero }));
 }
 
 export async function cancelarConsultasDoContato(tenantId, numero, instancia) {
@@ -489,6 +635,7 @@ async function processarConsulta(tenantId, config, c, agora) {
   const { rows: [ct] } = await pool.query('SELECT oculto, etapa FROM crm_contatos WHERE tenant_id = $1 AND numero = $2 AND instancia = $3', [tenantId, c.numero, c.instancia]);
   if (ct?.oculto) return;
   if (ct && ['compareceu', 'nao_compareceu', 'comprou', 'nao_comprou', 'perdido'].includes(ct.etapa)) { await pool.query(`UPDATE lc_consultas SET status = 'concluida' WHERE id = $1`, [c.id]); return; }
+  if (c.origem === 'clinicorp' && ct && !['agendado', 'pre_agendado'].includes(ct.etapa)) return; // saiu da coluna Agendado: pausa o funil
   const enviados = c.enviados || {};
   const ultima = c.ultima_em ? new Date(c.ultima_em) : null;
 
@@ -529,4 +676,7 @@ export async function rodarLembretes(agora = new Date()) {
 
 export function iniciarSchedulerLembretesConsulta() {
   setInterval(() => rodarLembretes().catch((e) => console.error('[lembretes] erro:', e.message)), 5 * 60 * 1000).unref();
+  // quem a recepcao agendou a mao (coluna Agendado): descobre a consulta no Clinicorp a cada 30 min
+  setInterval(() => rodarSincronizacao().catch((e) => console.error('[lembretes] erro na sincronizacao:', e.message)), 30 * 60 * 1000).unref();
+  setTimeout(() => rodarSincronizacao().catch((e) => console.error('[lembretes] erro na sincronizacao:', e.message)), 3 * 60 * 1000).unref();
 }

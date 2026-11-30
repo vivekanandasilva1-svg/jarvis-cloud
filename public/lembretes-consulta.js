@@ -1,7 +1,7 @@
 // Lembretes da consulta agendada - secao dentro da aba "Follow Up Inteligente" (src/lembretesConsulta.js).
 // Usa helpers do app.js (appPassword, arquivoParaBase64, mostrarAviso, marcarSalvo) - carregado depois dele.
 const lcH = () => ({ 'x-app-password': appPassword, 'Content-Type': 'application/json' });
-let lcEstado = { config: null, arquivos: [], consultas: [], profissionais: [] };
+let lcEstado = { config: null, arquivos: [], consultas: [], profissionais: [], agendadosSemConsulta: [] };
 
 function lcEl(tag, cls, txt) {
   const e = document.createElement(tag);
@@ -135,6 +135,11 @@ function lcDesenhar(raiz) {
   tgD.append(diaria, lcEl('span', '', 'Nos outros dias (consulta marcada para mais de 4 dias), mandar uma mensagem leve por dia para manter o contato'));
   raiz.appendChild(tgD);
 
+  const tgM = lcEl('label', 'auto-checkbox-row');
+  const manuais = lcEl('input'); manuais.type = 'checkbox'; manuais.checked = c.incluirManuais !== false;
+  tgM.append(manuais, lcEl('span', '', 'Incluir também quem a recepção agendou à mão: todo lead na coluna "Agendado" com consulta futura no Clinicorp recebe este mesmo funil (confere o Clinicorp a cada 30 min)'));
+  raiz.appendChild(tgM);
+
   const areas = {};
   for (const m of LC_MOMENTOS) {
     const bloco = lcEl('div', 'lc-bloco');
@@ -163,7 +168,7 @@ function lcDesenhar(raiz) {
         method: 'POST', headers: lcH(),
         body: JSON.stringify({
           ativo: ativo.checked, clinica: clinica.inp.value, medica: medica.inp.value, endereco: endereco.inp.value, pontoReferencia: referencia.inp.value, linkMapa: mapa.inp.value,
-          horaInicio: hIni.inp.value, horaFim: hFim.inp.value, horaDia: hDia.inp.value, horaDiaria: hDiaria.inp.value, diariaAtiva: diaria.checked, textos,
+          horaInicio: hIni.inp.value, horaFim: hFim.inp.value, horaDia: hDia.inp.value, horaDiaria: hDiaria.inp.value, diariaAtiva: diaria.checked, incluirManuais: manuais.checked, textos,
         }),
       });
       const d = await r.json();
@@ -180,18 +185,26 @@ function lcDesenhar(raiz) {
 
   lcDesenharProfissionais(raiz);
 
+  // leads na coluna Agendado que ainda nao estao no funil (nao achei a consulta futura deles no Clinicorp pelo telefone)
+  if ((lcEstado.agendadosSemConsulta || []).length) {
+    raiz.appendChild(lcEl('label', 'auto-label', 'Em "Agendado" sem consulta futura encontrada no Clinicorp'));
+    raiz.appendChild(lcEl('p', 'agenda-vazia', 'Estes leads estão na coluna Agendado, mas não achei uma consulta futura com o telefone deles no Clinicorp (consulta no passado, cancelada, telefone diferente ou ainda não lançada). Confira o cadastro e a agenda: sem a consulta, eles não recebem o funil.'));
+    for (const q of lcEstado.agendadosSemConsulta) raiz.appendChild(lcEl('div', 'fui-anexo', `${q.nome || q.numero} — ${q.numero}`));
+  }
+
   // acompanhamento: consultas que a Lumia esta seguindo
   raiz.appendChild(lcEl('label', 'auto-label', 'Consultas em acompanhamento'));
   if (!lcEstado.consultas.length) {
     raiz.appendChild(lcEl('p', 'agenda-vazia', 'Nenhuma consulta agendada pela Lumia ainda.'));
   } else {
     const rotulos = { ativa: 'em acompanhamento', cancelada: 'cancelada', remarcada: 'remarcada', concluida: 'concluída' };
+    const origens = { clinicorp: 'agendada no Clinicorp', ia: 'agendada pela Lumia', ia_pre: 'pré-agendada pela Lumia' };
     for (const q of lcEstado.consultas) {
       const linha = lcEl('div', 'fui-anexo');
       const quando = new Date(q.inicio).toLocaleString('pt-BR', { timeZone: 'America/Maceio', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
       const enviados = q.enviados.filter((k) => LC_NOME_MARCO[k]).map((k) => LC_NOME_MARCO[k]);
       const diarias = q.enviados.filter((k) => k.startsWith('diaria')).length;
-      linha.appendChild(lcEl('span', '', `${q.nome || q.numero} — ${quando}${q.medico ? ` — ${q.medico}` : ''} — ${rotulos[q.status] || q.status}${enviados.length ? ` — enviados: ${enviados.join(', ')}` : ''}${diarias ? ` + ${diarias} diária(s)` : ''}`));
+      linha.appendChild(lcEl('span', '', `${q.nome || q.numero} — ${quando}${q.medico ? ` — ${q.medico}` : ''} — ${rotulos[q.status] || q.status}${origens[q.origem] ? ` (${origens[q.origem]})` : ''}${enviados.length ? ` — enviados: ${enviados.join(', ')}` : ''}${diarias ? ` + ${diarias} diária(s)` : ''}`));
       raiz.appendChild(linha);
     }
   }
