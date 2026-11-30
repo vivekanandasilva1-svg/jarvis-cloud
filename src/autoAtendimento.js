@@ -11,7 +11,7 @@ import * as arquivos from './autoAtendimentoArquivos.js';
 import * as clinicorp from './clinicorp.js';
 import * as crm from './crm.js';
 import * as followUp from './followUp.js';
-import { blocoConversaAnterior } from './conversaAnterior.js';
+import { blocoConversaAnterior, blocoConversaDesdeUltimaVez } from './conversaAnterior.js';
 import { contatoEhFaltoso, blocoPosturaFaltoso, AVISO_AGENDAMENTO_FALTOSO } from './faltosos.js';
 import { transcrever } from './whisper.js';
 import { synthesizeSpeechKokoro } from './kokoro.js';
@@ -871,7 +871,7 @@ async function obterSessao(tenantId, numero) {
   if (!pool) return { history: [], contagem: 0, iniciadoEm: null, fatosAgendamento: null, fatosAgendamentoEm: null };
   await tabelasProntas;
   const { rows } = await pool.query(
-    'SELECT history, contagem_mensagens, iniciado_em, fatos_agendamento, fatos_agendamento_em FROM auto_atendimento_sessions WHERE tenant_id = $1 AND numero = $2',
+    'SELECT history, contagem_mensagens, iniciado_em, updated_at, fatos_agendamento, fatos_agendamento_em FROM auto_atendimento_sessions WHERE tenant_id = $1 AND numero = $2',
     [tenantId, numero],
   );
   if (!rows.length) return { history: [], contagem: 0, iniciadoEm: null, fatosAgendamento: null, fatosAgendamentoEm: null };
@@ -882,6 +882,7 @@ async function obterSessao(tenantId, numero) {
     history: repararHistorico(rows[0].history || []),
     contagem: rows[0].contagem_mensagens || 0,
     iniciadoEm: rows[0].iniciado_em,
+    atualizadoEm: rows[0].updated_at,
     fatosAgendamento: rows[0].fatos_agendamento,
     fatosAgendamentoEm: rows[0].fatos_agendamento_em,
   };
@@ -1300,7 +1301,10 @@ export async function processarMensagem(tenantId, numero, instancia, { texto, ti
   const TOOLS = montarTools(configTurno, listaArquivos);
   const contexto = { tenantId, instancia, numero, config: configTurno };
   // sem memoria da IA sobre esse contato (importado do WhatsApp, atendido pela equipe antes ou sessao apagada): traz o historico do CRM
-  const conversaAnterior = sessao.contagem === 0 ? await blocoConversaAnterior(tenantId, numero, instancia, { todasEntradasFinais: !!retomarPendente }).catch(() => '') : '';
+  // (sessao ja existente: se a equipe falou com o contato DEPOIS da ultima resposta da IA, essa parte entra como atualizacao)
+  const conversaAnterior = sessao.contagem === 0
+    ? await blocoConversaAnterior(tenantId, numero, instancia, { todasEntradasFinais: !!retomarPendente }).catch(() => '')
+    : await blocoConversaDesdeUltimaVez(tenantId, numero, instancia, sessao.atualizadoEm, { todasEntradasFinais: !!retomarPendente }).catch(() => '');
   const contextoTemporal = await montarContextoTemporal(tenantId, numero, config, sessao, !!conversaAnterior);
   // anotacoes da equipe sobre o paciente entram no bloco DINAMICO (nao quebra o cache do bloco fixo)
   const notasEquipe = await crm.notasParaIA(tenantId, { numero, instancia }).catch(() => '');
