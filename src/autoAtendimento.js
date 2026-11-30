@@ -478,6 +478,9 @@ async function agendamentosDoPaciente(tenantId, patientId, { diasAtras = 30, dia
 }
 const resumoAg = (a) => `${a.data.split('-').reverse().join('/')} as ${a.de}${a.profissional ? ` com ${a.profissional}` : ''}`;
 
+// resposta da IA que AFIRMA que o agendamento/pre-agendamento foi feito (usada pela rede de seguranca em processarMensagem)
+const AFIRMA_AGENDAMENTO = /(deixei|registrei|anotei|reservei|fiz|fechei)\b[^.!?\n]{0,40}(pr[eé]-?agend|agend|hor[aá]rio)|(ficou|est[aá]|foi|ficam|fica)\s+(pr[eé]-?)?agendad|(pr[eé]-?agendamento|agendamento)\s+(est[aá]\s+|foi\s+|ficou\s+)?(feito|confirmad|marcad|registrad|realizad)|seu\s+(pr[eé]-?)?agendamento\s+(para|de|em)/i;
+
 async function runTool(name, input, contexto) {
   const tenantId = contexto.tenantId;
   try {
@@ -507,6 +510,7 @@ async function runTool(name, input, contexto) {
     }
 
     if (name === 'clinicorp_situacao_do_paciente') {
+      contexto.mexeuNaAgenda = true;
       const r = await acharPacienteClinicorp(tenantId, { telefone: input.telefone || contexto.numero, nome: input.nome });
       if (r.status === 'erro') return { erro: r.erro, aviso: 'Nao deu pra consultar o Clinicorp agora - NAO diga que ele nao tem agendamento; tente de novo mais tarde ou avise que uma atendente vai conferir.' };
       if (r.status === 'nao_encontrado') return { cadastrado: false, aviso: 'Nenhum cadastro com esse telefone/nome. Se o contato disser que ja e paciente, peca o nome completo exato e consulte de novo.' };
@@ -562,6 +566,7 @@ async function runTool(name, input, contexto) {
     }
 
     if (name === 'verificar_comparecimento') {
+      contexto.mexeuNaAgenda = true;
       const hoje = new Date();
       const from = input.from || new Date(hoje.getTime() - 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const to = input.to || hoje.toISOString().slice(0, 10);
@@ -643,6 +648,7 @@ async function runTool(name, input, contexto) {
 
     if (name === 'criar_agendamento') {
       const config = contexto.config;
+      contexto.mexeuNaAgenda = true;
 
       // regra de negocio que vale pros dois destinos: nunca marcar no passado - checa server
       // side, nao confia so na IA calcular certo a partir do "agora" do prompt
@@ -656,7 +662,15 @@ async function runTool(name, input, contexto) {
 
       if (config.agendarClinicorp) {
         try {
-          const medico = await resolverMedico(tenantId, input.medico);
+          let medico;
+          try {
+            medico = await resolverMedico(tenantId, input.medico);
+          } catch (err) {
+            // modo PRE-agendamento: o profissional e so uma anotacao pra atendente confirmar - nome que nao existe no Clinicorp
+            // (ex: equipe do laboratorio) nao pode impedir o registro nem a ida do card pra Pre-agendamento
+            if (config.agendamentoDiretoClinicorp !== false || !String(input.medico || '').trim()) throw err;
+            medico = { id: null, name: String(input.medico).trim() };
+          }
           const data = input.inicio.slice(0, 10);
           const de = input.inicio.slice(11, 16);
           const ate = input.fim.slice(11, 16);
@@ -680,6 +694,10 @@ async function runTool(name, input, contexto) {
               try {
                 const futuros = (await agendamentosDoPaciente(tenantId, conf.patientId, { diasAtras: 0 })).filter((a) => !a.cancelado && a.futuro);
                 if (futuros.length) {
+                  contexto.mexeuNaAgenda = true;
+                  // ja existe consulta real no Clinicorp: o card tem que estar em Agendado (senao ficava em outra coluna)
+                  const cardAtual = await crm.obterContato(tenantId, contexto.numero, contexto.instancia).catch(() => null);
+                  if (cardAtual && !['agendado', 'compareceu', 'comprou'].includes(cardAtual.etapa)) crm.marcarAgendado(tenantId, contexto.numero, contexto.instancia).catch((err) => console.error('Erro movendo card no CRM:', err.message));
                   resultado.clinicorp = { erro: `Esse paciente JA tem agendamento: ${futuros.map(resumoAg).join('; ')}. Nao criei outro. Avise o contato desse agendamento; se ele quiser mudar o horario, cancele o antigo (cancelar_agendamento, id ${futuros.map((a) => a.id).join('/')}) e crie o novo; se quiser um agendamento ADICIONAL de verdade, chame de novo com permitirOutroAgendamento: true.`, agendamentosExistentes: futuros };
                 }
               } catch (err) { guardaFalhou = err.message; }
@@ -690,7 +708,7 @@ async function runTool(name, input, contexto) {
           }
 
           const doDia = resultado.clinicorp ? [] : await clinicorp.listAppointments(tenantId, { from: data, to: data });
-          const domedico = doDia.filter((a) => String(a.Dentist_PersonId) === String(medico.id));
+          const domedico = medico.id == null ? [] : doDia.filter((a) => String(a.Dentist_PersonId) === String(medico.id));
           const mesmoHorario = domedico.filter((a) => a.fromTime === de);
           const nomeNovoPaciente = normalizarNome(input.pacienteNome);
 
@@ -1336,6 +1354,34 @@ export async function processarMensagem(tenantId, numero, instancia, { texto, ti
     history.push({ role: 'user', content: toolResults });
     response = await anthropic.messages.create({ ...configClaude, messages: history });
     rounds += 1;
+  }
+
+  // REDE DE SEGURANCA: a resposta afirma que o (pre-)agendamento foi feito, mas neste turno a IA nao mexeu na agenda (nao chamou
+  // criar_agendamento) - entao nada foi registrado e o card nao vai pra Pre-agendamento. Uma unica rodada de correcao, so se o card
+  // ainda nao esta em Pre-agendado/Agendado (evita refazer o que ja existe).
+  if ((configTurno.agendarClinicorp || configTurno.agendarAgendaInterna) && !contexto.mexeuNaAgenda && response.stop_reason !== 'tool_use') {
+    const textoAtual = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+    if (AFIRMA_AGENDAMENTO.test(textoAtual)) {
+      const card = await crm.obterContato(tenantId, numero, instancia).catch(() => null);
+      if (card && !['pre_agendado', 'agendado', 'compareceu', 'comprou'].includes(card.etapa)) {
+        console.warn(`[auto-atendimento] tenant ${tenantId}: resposta afirmou agendamento sem chamar criar_agendamento - pedindo correcao`);
+        history.push({ role: 'assistant', content: response.content });
+        history.push({ role: 'user', content: '[AVISO DO SISTEMA - nao foi o contato que escreveu] Sua resposta afirmou que o agendamento/pre-agendamento foi feito, mas voce NAO chamou criar_agendamento neste turno, entao NADA foi registrado. Se ja estao definidos nome, profissional, dia e hora que o contato escolheu, chame criar_agendamento agora e so depois confirme com base no resultado. Se faltar algum dado, NAO afirme que agendou: peca o dado que falta. Se voce so estava informando uma consulta que JA existia, mantenha a resposta anterior sem chamar nada.' });
+        response = await anthropic.messages.create({ ...configClaude, messages: history });
+        let rodadasExtra = 0;
+        while (response.stop_reason === 'tool_use' && rodadasExtra < MAX_RODADAS_FERRAMENTA) {
+          history.push({ role: 'assistant', content: response.content });
+          const resultados = [];
+          for (const block of response.content.filter((b) => b.type === 'tool_use')) {
+            const result = await runTool(block.name, block.input, contexto);
+            resultados.push({ type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(result) });
+          }
+          history.push({ role: 'user', content: resultados });
+          response = await anthropic.messages.create({ ...configClaude, messages: history });
+          rodadasExtra += 1;
+        }
+      }
+    }
   }
 
   const respostaTexto = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim()
