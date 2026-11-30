@@ -423,6 +423,14 @@ export async function adicionarEtiqueta(tenantId, contatoId, etiqueta) {
   );
 }
 
+export const ETIQUETA_SEM_WHATSAPP = 'Sem WhatsApp';
+// numero que nao tem WhatsApp: o card ganha a etiqueta (a equipe ve e corrige o telefone) e os envios automaticos param
+export async function marcarSemWhatsapp(tenantId, numero, instancia) {
+  const c = await obterContato(tenantId, numero, instancia).catch(() => null);
+  if (c) await adicionarEtiqueta(tenantId, c.id, ETIQUETA_SEM_WHATSAPP).catch(() => {});
+  return c?.id || null;
+}
+
 // etapa atual + etiquetas do contato (usado pela postura de resgate do Follow Up)
 export async function etapaEEtiquetas(tenantId, { numero, instancia }) {
   if (!pool) return null;
@@ -1318,6 +1326,26 @@ export async function mesclarRepetidos(tenantId = null) {
     }
   }
   return { grupos: grupos.length, mesclados };
+}
+
+// midia (foto/audio/video) guardada dentro do banco em base64: depois de MIDIA_RETENCAO_DIAS o arquivo sai e o TEXTO da conversa fica.
+// (sem isso o banco so cresce - ja eram 153 MB de 200 MB - e os backups ficam cada vez mais pesados)
+const MIDIA_RETENCAO_DIAS = 90;
+export async function limparMidiaAntiga() {
+  if (!pool) return 0;
+  await tabelasProntas;
+  const r = await pool.query(`UPDATE crm_mensagens SET midia_base64 = NULL WHERE midia_base64 IS NOT NULL AND criado_em < now() - ($1 || ' days')::interval`, [String(MIDIA_RETENCAO_DIAS)]);
+  return r.rowCount || 0;
+}
+export function iniciarLimpezaMidia() {
+  const rodar = async () => {
+    try {
+      const n = await limparMidiaAntiga();
+      if (n) console.log(`[crm] midia antiga removida do banco: ${n} arquivo(s) com mais de ${MIDIA_RETENCAO_DIAS} dias`);
+    } catch (err) { console.error('[crm] limpeza de midia:', err.message); }
+  };
+  setTimeout(rodar, 10 * 60 * 1000).unref();
+  setInterval(rodar, 24 * 60 * 60 * 1000).unref();
 }
 
 export function iniciarVarreduraRepetidos() {

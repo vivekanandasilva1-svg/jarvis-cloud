@@ -320,6 +320,8 @@ async function enviarArquivo(instancia, numero, arq) {
 }
 
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+// o numero do lembrete pode estar no formato do WhatsApp (sem o 9) e o card no outro (com o 9): toda busca aceita os dois
+const numsDe = (n) => [String(n), crm.varianteNonoDigito(String(n))].filter(Boolean);
 
 async function enviarTexto(tenantId, c, texto) {
   const resposta = await evolutionApi.enviarMensagemTextoPor(c.instancia, c.numero, texto);
@@ -419,7 +421,7 @@ export async function registrarConsulta(tenantId, { numero, instancia, nome, ini
 // (primeira sincronizacao: quem ja estava agendado nao recebe uma confirmacao fora de hora, mas segue o funil dali pra frente)
 async function criarConsulta(tenantId, config, { numero, instancia, nome, inicio, fim, medico, origem, clinicorpId = null }, { enviarConfirmacao }) {
   // remarcou: as consultas anteriores ainda ativas desse contato deixam de valer
-  await pool.query(`UPDATE lc_consultas SET status = 'remarcada' WHERE tenant_id = $1 AND numero = $2 AND instancia = $3 AND status = 'ativa'`, [tenantId, numero, instancia]);
+  await pool.query(`UPDATE lc_consultas SET status = 'remarcada' WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3 AND status = 'ativa'`, [tenantId, numsDe(numero), instancia]);
   const { rows: [c] } = await pool.query(
     `INSERT INTO lc_consultas (tenant_id, numero, instancia, nome, medico, inicio, fim, origem, clinicorp_id, enviados)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING *`,
@@ -516,7 +518,7 @@ export async function sincronizarAgendados(tenantId, config) {
       const app = futuras.find((f) => mesmoTelefone(f.tel, tel));
       if (!app) { resumo.semConsulta++; continue; }
       const dados = { numero: ct.numero, instancia: ct.instancia, nome: app.nome || ct.nome, inicio: app.inicio, fim: app.fim, medico: app.medico, origem: 'clinicorp', clinicorpId: app.id };
-      const { rows: [ativa] } = await pool.query(`SELECT * FROM lc_consultas WHERE tenant_id = $1 AND numero = $2 AND instancia = $3 AND status = 'ativa' ORDER BY id DESC LIMIT 1`, [tenantId, ct.numero, ct.instancia]);
+      const { rows: [ativa] } = await pool.query(`SELECT * FROM lc_consultas WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3 AND status = 'ativa' ORDER BY id DESC LIMIT 1`, [tenantId, numsDe(ct.numero), ct.instancia]);
       if (!ativa) {
         await criarConsulta(tenantId, config, dados, { enviarConfirmacao: !primeira });
         resumo[primeira ? 'silenciosos' : 'novos']++;
@@ -581,7 +583,7 @@ export async function listarAgendadosSemConsulta(tenantId) {
 export async function cancelarConsultasDoContato(tenantId, numero, instancia) {
   if (!pool) return;
   await tabelasProntas;
-  await pool.query(`UPDATE lc_consultas SET status = 'cancelada' WHERE tenant_id = $1 AND numero = $2 AND instancia = $3 AND status = 'ativa'`, [tenantId, numero, instancia]);
+  await pool.query(`UPDATE lc_consultas SET status = 'cancelada' WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3 AND status = 'ativa'`, [tenantId, numsDe(numero), instancia]);
 }
 
 export async function listarConsultas(tenantId) {
@@ -632,7 +634,7 @@ export function momentosDaConsulta(c, config) {
 async function processarConsulta(tenantId, config, c, agora) {
   const inicio = new Date(c.inicio);
   if (inicio <= agora) { await pool.query(`UPDATE lc_consultas SET status = 'concluida' WHERE id = $1`, [c.id]); return; }
-  const { rows: [ct] } = await pool.query('SELECT oculto, etapa FROM crm_contatos WHERE tenant_id = $1 AND numero = $2 AND instancia = $3', [tenantId, c.numero, c.instancia]);
+  const { rows: [ct] } = await pool.query('SELECT oculto, etapa FROM crm_contatos WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3', [tenantId, numsDe(c.numero), c.instancia]);
   if (ct?.oculto) return;
   if (ct && ['compareceu', 'nao_compareceu', 'comprou', 'nao_comprou', 'perdido'].includes(ct.etapa)) { await pool.query(`UPDATE lc_consultas SET status = 'concluida' WHERE id = $1`, [c.id]); return; }
   if (c.origem === 'clinicorp' && ct && !['agendado', 'pre_agendado'].includes(ct.etapa)) return; // saiu da coluna Agendado: pausa o funil
@@ -652,7 +654,14 @@ async function processarConsulta(tenantId, config, c, agora) {
     await enviarMarco(tenantId, config, c, devido.marco);
     await pool.query(`UPDATE lc_consultas SET enviados = enviados || $2::jsonb, ultima_em = now() WHERE id = $1`, [c.id, JSON.stringify({ [devido.marco]: new Date().toISOString() })]);
   } catch (err) {
-    console.error(`[lembretes] erro no momento ${devido.marco} (consulta ${c.id}, tenant ${tenantId}):`, err.message);
+    if (evolutionApi.ehNumeroSemWhatsapp(err)) {
+      // numero sem WhatsApp: nao adianta tentar de novo a cada rodada - encerra os lembretes dessa consulta e etiqueta o card
+      await pool.query(`UPDATE lc_consultas SET status = 'concluida' WHERE id = $1`, [c.id]).catch(() => {});
+      await crm.marcarSemWhatsapp(tenantId, c.numero, c.instancia).catch(() => {});
+      console.log(`[lembretes] consulta ${c.id} (tenant ${tenantId}): numero sem WhatsApp - lembretes encerrados e card etiquetado`);
+    } else {
+      console.error(`[lembretes] erro no momento ${devido.marco} (consulta ${c.id}, tenant ${tenantId}):`, err.message);
+    }
   }
 }
 

@@ -25,6 +25,7 @@ import * as autoAtendimento from './autoAtendimento.js';
 import * as autoArquivos from './autoAtendimentoArquivos.js';
 import * as crm from './crm.js';
 import * as chamadas from './chamadas.js';
+import * as errosSistema from './errosSistema.js';
 import * as disparos from './disparos.js';
 import * as clinicorp from './clinicorp.js';
 import * as relatoriosProgramados from './relatoriosProgramados.js';
@@ -66,6 +67,7 @@ const execAsync = promisify(exec);
 // pra TODOS os tenants de uma vez por causa de um erro isolado que nem precisava ser fatal. Loga
 // e segue rodando em vez de crashar - exceto uncaughtException, que deixa o processo num estado
 // desconhecido demais pra confiar; ai sim deixa o Docker Swarm reiniciar um processo limpo.
+errosSistema.instalarCapturaDeErros(); // todo console.error passa a ficar registrado (resumo diario no WhatsApp do dono)
 process.on('unhandledRejection', (err) => {
   console.error('Unhandled promise rejection (processo continua rodando):', err);
 });
@@ -1525,6 +1527,17 @@ async function processarMensagemEvolution(instanciaDoWebhook, data) {
           new Promise((_, reject) => setTimeout(() => reject(new Error('Demorou demais pra gerar uma resposta (mais de 55s)')), 55000)),
         ]);
         if (!resultado) return;
+        // o lead demonstrou interesse (o card ja foi pra "Em atendimento"): quem tem agenda/Clinicorp e cria o pre-agendamento e o
+        // Auto Atendimento. Passa ESTA MESMA mensagem pra ele (senao o lead que ja escolheu dia e hora ficava sem o pre-agendamento
+        // ate escrever de novo) e nao manda a resposta do Follow Up, que nao tem ferramenta de agenda.
+        if (resultado.interesse) {
+          const auto = await autoAtendimento.obterConfig(tenantId).catch(() => null);
+          const pausadoAgora = await crm.estaPausado(tenantId, numero, instanciaDoWebhook).catch(() => false);
+          if (auto?.ativo && auto.instancia === instanciaDoWebhook && !pausadoAgora && autoAtendimento.dentroDoHorario(auto)) {
+            await atenderContato(tenantId, numero, instanciaDoWebhook, auto, { texto, tipo, data });
+            return;
+          }
+        }
         await evolutionApi.enviarMensagemTextoPor(instanciaDoWebhook, numero, resultado.texto);
         crm.registrarMensagem(tenantId, { numero, instancia: instanciaDoWebhook, direcao: 'saida', tipo: 'text', texto: resultado.texto, autor: 'ia' })
           .catch((err) => console.error('Erro registrando mensagem no CRM:', err.message));
@@ -4113,6 +4126,8 @@ followUp.iniciarSchedulerFollowUp();
 // Scheduler do Follow Up Inteligente (cards por etapa do funil) - desativado por tenant por padrao.
 followUpInteligente.iniciarSchedulerFollowUpInteligente();
 lembretesConsulta.iniciarSchedulerLembretesConsulta();
+errosSistema.iniciarResumoDiario();
+crm.iniciarLimpezaMidia();
 chamadas.iniciarVigiaChamadas(); // fecha ligacoes que ficaram "tocando" sem aviso de encerramento
 funilFU.iniciarSchedulerFunilFollowUp();
 indicacoes.iniciarSchedulerIndicacoes();

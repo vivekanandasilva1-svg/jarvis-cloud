@@ -118,6 +118,9 @@ export async function desconectarInstancia(nome) {
 
 // numero no formato so-digitos com DDI (ex: 5582991184771) - a propria API aceita nesse
 // formato e resolve pro jid do WhatsApp internamente
+// o WhatsApp respondeu {"exists":false}: o telefone nao tem conta no WhatsApp - tentar de novo nunca vai funcionar
+export const ehNumeroSemWhatsapp = (err) => /"exists"\s*:\s*false/.test(String(err?.message || err || ''));
+
 export async function enviarMensagemTextoPor(instancia, numero, texto) {
   await exigirContaAtiva(instancia);
   return chamar('POST', `/message/sendText/${instancia}`, {

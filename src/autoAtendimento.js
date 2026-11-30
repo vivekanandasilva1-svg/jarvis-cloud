@@ -967,7 +967,8 @@ export async function limparPendente(tenantId, numero) {
 // true se alguem (atendente humana pelo WhatsApp/CRM) ja mandou mensagem pra esse contato
 // depois que ele ficou pendente - nesse caso a IA nao deve responder por cima
 export async function pendenteJaRespondido(tenantId, numero, instancia, desde) {
-  const { rows } = await pool.query("SELECT 1 FROM crm_mensagens WHERE tenant_id = $1 AND numero = $2 AND instancia = $3 AND direcao = 'saida' AND criado_em > $4 LIMIT 1", [tenantId, numero, instancia, desde]);
+  const nums = [numero, crm.varianteNonoDigito(numero)].filter(Boolean); // a resposta da equipe pode estar gravada no numero do card (outro formato)
+  const { rows } = await pool.query("SELECT 1 FROM crm_mensagens WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3 AND direcao = 'saida' AND criado_em > $4 LIMIT 1", [tenantId, nums, instancia, desde]);
   return rows.length > 0;
 }
 

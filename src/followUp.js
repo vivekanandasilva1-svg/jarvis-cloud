@@ -346,6 +346,15 @@ export async function iniciarPendentesDoFollowUp(tenantId) {
 
 // chamado quando um card SAI da coluna "follow_up" (pra qualquer outra) - para o agendador de
 // mandar mais tentativas pra esse contato. No-op silencioso se nunca teve registro.
+// falha de envio: se o numero nao tem WhatsApp, encerra o acompanhamento (senao tentava de novo a cada rodada, pra sempre) e etiqueta o card
+export async function tratarFalhaDeEnvio(tenantId, contato, err) {
+  if (!evolutionApi.ehNumeroSemWhatsapp(err)) return false;
+  await encerrarAcompanhamento(tenantId, contato.contato_id);
+  await crm.marcarSemWhatsapp(tenantId, contato.numero, contato.instancia);
+  console.log(`[follow-up] contato ${contato.contato_id} (tenant ${tenantId}): numero sem WhatsApp - acompanhamento encerrado e card etiquetado`);
+  return true;
+}
+
 export async function encerrarAcompanhamento(tenantId, contatoId) {
   if (!pool) return;
   await tabelasProntas;
@@ -493,7 +502,7 @@ export async function processarMensagem(tenantId, contatoId, numero, instancia, 
     await encerrarAcompanhamento(tenantId, contatoId);
   }
 
-  return { texto: resposta };
+  return { texto: resposta, interesse: !!demonstrouInteresse };
 }
 
 // ---------- agendador (envio proativo das tentativas, na cadencia configurada) ----------
@@ -613,6 +622,7 @@ async function drenarFila() {
   try {
     while (filaImediata.length) {
       const { tenantId, contatoId } = filaImediata.shift();
+      let rows0 = null;
       try {
         const config = await obterConfig(tenantId);
         if (!config.ativo || !config.promptGeral) continue;
@@ -623,10 +633,12 @@ async function drenarFila() {
           [tenantId, contatoId],
         );
         if (!rows[0]) continue;
+        rows0 = rows[0];
         const enviou = await processarContato(tenantId, rows[0], etapas, config);
         // (varios na fila - ex: importacao de planilha: o espaco seguro entre envios e feito por esperarVez, 45 a 110 s por numero)
         void enviou;
       } catch (err) {
+        if (await tratarFalhaDeEnvio(tenantId, rows0 || { contato_id: contatoId }, err).catch(() => false)) continue;
         console.error(`Erro na primeira tentativa do follow up (contato ${contatoId}, tenant ${tenantId}):`, err.message);
       }
     }
@@ -669,6 +681,7 @@ export function iniciarSchedulerFollowUp() {
             try {
               await processarContato(tenantId, contato, etapas, config);
             } catch (err) {
+              if (await tratarFalhaDeEnvio(tenantId, contato, err).catch(() => false)) continue;
               console.error(`Erro no follow up do contato ${contato.contato_id} (tenant ${tenantId}):`, err.message);
             }
             await new Promise((r) => setTimeout(r, 1000)); // o espaco seguro entre envios e feito por esperarVez (45 a 110 s por numero)
