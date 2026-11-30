@@ -3,6 +3,9 @@
 // que uma chamada aconteceu (tocou, atendida, recusada, perdida, encerrada). Entao aqui a gente
 // REGISTRA e mede: quantas ligacoes, que horas, quanto tempo durou, quantas foram perdidas.
 // Ligacao feita por fora (celular, telefone comum) pode ser registrada na mao.
+// LIMITES REAIS: (1) so as RECEBIDAS chegam sozinhas - o WhatsApp nao avisa aparelhos conectados (Evolution/Lumia) das ligacoes que o
+// proprio celular FAZ, e a Evolution tambem nao guarda o registro de chamada da conversa (conferido em producao: 0 ligacoes feitas e
+// nenhum call-log); as feitas entram pelo registro manual. (2) A duracao so existe quando chegam os avisos 'atendeu' e 'encerrou'.
 import { pool } from './db.js';
 import { tabelasProntas as tenantsProntos } from './tenants.js';
 
@@ -29,6 +32,7 @@ async function garantirTabelas() {
       obs TEXT
     );
   `);
+  await pool.query(`ALTER TABLE crm_chamadas ADD COLUMN IF NOT EXISTS canal TEXT;`); // registro manual: 'whatsapp' ou 'celular'
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS crm_chamadas_call_idx ON crm_chamadas (tenant_id, instancia, call_id) WHERE call_id IS NOT NULL;`);
   await pool.query(`CREATE INDEX IF NOT EXISTS crm_chamadas_tenant_inicio_idx ON crm_chamadas (tenant_id, inicio DESC);`);
 }
@@ -84,11 +88,12 @@ export async function registrarEventoChamada(tenantId, instancia, evento) {
 }
 
 // registro manual: ligacao feita/recebida por fora do WhatsApp (celular, telefone) - fica junto no relatorio
-export async function registrarChamadaManual(tenantId, { numero, nome, direcao, status, quando, duracaoSeg, operadorNome, obs, instancia }) {
+export async function registrarChamadaManual(tenantId, { numero, nome, direcao, status, quando, duracaoSeg, operadorNome, obs, instancia, canal }) {
   if (!pool) throw new Error('Precisa do Postgres configurado.');
   await tabelasProntas;
-  const n = String(numero || '').replace(/\D/g, '');
+  let n = String(numero || '').replace(/\D/g, '');
   if (n.length < 8) throw new Error('Informe o telefone (com DDD).');
+  if (n.length === 10 || n.length === 11) n = `55${n}`; // sem o 55: padroniza igual aos avisos do WhatsApp (agrupa o mesmo numero)
   const dir = direcao === 'recebida' ? 'recebida' : 'feita';
   const st = ['atendida', 'perdida', 'recusada'].includes(status) ? status : 'atendida';
   const inicio = quando ? new Date(quando) : new Date();
@@ -96,11 +101,31 @@ export async function registrarChamadaManual(tenantId, { numero, nome, direcao, 
   const dur = st === 'atendida' ? Math.max(0, Math.round(Number(duracaoSeg) || 0)) : null;
   const fim = dur !== null ? new Date(inicio.getTime() + dur * 1000) : inicio;
   const { rows } = await pool.query(
-    `INSERT INTO crm_chamadas (tenant_id, instancia, numero, nome, direcao, status, inicio, atendida_em, fim, duracao_seg, origem, operador_nome, obs)
-     VALUES ($1, $12, $2, $3, $4, $5, $6, $7, $8, $9, 'manual', $10, $11) RETURNING id`,
-    [tenantId, n, String(nome || '').trim().slice(0, 120) || null, dir, st, inicio, st === 'atendida' ? inicio : null, fim, dur, String(operadorNome || '').slice(0, 120) || null, String(obs || '').trim().slice(0, 500) || null, String(instancia || 'manual').slice(0, 120)],
+    `INSERT INTO crm_chamadas (tenant_id, instancia, numero, nome, direcao, status, inicio, atendida_em, fim, duracao_seg, origem, operador_nome, obs, canal)
+     VALUES ($1, $12, $2, $3, $4, $5, $6, $7, $8, $9, 'manual', $10, $11, $13) RETURNING id`,
+    [tenantId, n, String(nome || '').trim().slice(0, 120) || null, dir, st, inicio, st === 'atendida' ? inicio : null, fim, dur, String(operadorNome || '').slice(0, 120) || null, String(obs || '').trim().slice(0, 500) || null, String(instancia || 'manual').slice(0, 120), canal === 'celular' ? 'celular' : 'whatsapp'],
   );
   return rows[0].id;
+}
+
+// ligacao que ficou "tocando" (o aviso de atendeu/encerrou/perdeu nunca chegou): depois de 3 min vira "sem informacao" -
+// nao da pra saber se foi atendida pelo celular ou perdida, entao nao entra nem como atendida nem como perdida
+export async function fecharChamadasPresas() {
+  if (!pool) return 0;
+  await tabelasProntas;
+  const r = await pool.query(`UPDATE crm_chamadas SET status = 'sem_info', fim = COALESCE(fim, inicio + interval '3 minutes') WHERE status = 'tocando' AND inicio < now() - interval '3 minutes'`);
+  return r.rowCount || 0;
+}
+export function iniciarVigiaChamadas() {
+  setInterval(() => fecharChamadasPresas().catch((e) => console.error('[chamadas] erro:', e.message)), 5 * 60 * 1000).unref();
+  setTimeout(() => fecharChamadasPresas().catch((e) => console.error('[chamadas] erro:', e.message)), 30 * 1000).unref();
+}
+
+// chave de agrupamento de um numero (ultimos 8 digitos + DDD quando existe): o mesmo contato com/sem 55 e com/sem o 9 vira um so
+function chaveNumero(n) {
+  let d = String(n || '').replace(/\D/g, '');
+  if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+  return d.length >= 8 ? `${d.length >= 10 ? d.slice(0, 2) : ''}:${d.slice(-8)}` : d;
 }
 
 export async function apagarChamada(tenantId, id) {
@@ -120,13 +145,17 @@ export async function relatorioChamadas(tenantId, { de, ate, instancia }) {
   // filtro opcional por numero de WhatsApp (ex.: so as ligacoes do numero responsavel pelas Indicacoes)
   const fi = instancia ? ` AND instancia = $${p.push(String(instancia))}` : '';
   const fiCh = instancia ? ` AND ch.instancia = $${p.length}` : '';
-  const [{ rows: [r] }, { rows: horas }, { rows: lista }] = await Promise.all([
+  const [{ rows: [r] }, { rows: horas }, { rows: lista }, { rows: todas }] = await Promise.all([
     pool.query(
       `SELECT count(*)::int AS total,
               (count(*) FILTER (WHERE status = 'atendida'))::int AS atendidas,
               (count(*) FILTER (WHERE status IN ('perdida', 'recusada') AND direcao = 'recebida'))::int AS perdidas,
               (count(*) FILTER (WHERE direcao = 'recebida'))::int AS recebidas,
               (count(*) FILTER (WHERE direcao = 'feita'))::int AS feitas,
+              (count(*) FILTER (WHERE status = 'sem_info'))::int AS sem_info,
+              (count(*) FILTER (WHERE status = 'atendida' AND duracao_seg IS NOT NULL))::int AS atendidas_com_duracao,
+              (count(*) FILTER (WHERE status = 'atendida' AND duracao_seg IS NULL))::int AS atendidas_sem_duracao,
+              (count(*) FILTER (WHERE origem = 'manual'))::int AS manuais,
               COALESCE(sum(duracao_seg), 0)::int AS segundos_total,
               COALESCE(avg(duracao_seg) FILTER (WHERE duracao_seg > 0), 0)::int AS segundos_medio
        FROM crm_chamadas WHERE tenant_id = $1 AND inicio >= $2 AND inicio < $3${fi}`, p),
@@ -134,9 +163,31 @@ export async function relatorioChamadas(tenantId, { de, ate, instancia }) {
       `SELECT extract(hour FROM inicio AT TIME ZONE 'America/Maceio')::int AS hora, count(*)::int AS total
        FROM crm_chamadas WHERE tenant_id = $1 AND inicio >= $2 AND inicio < $3${fi} GROUP BY 1 ORDER BY 1`, p),
     pool.query(
-      `SELECT ch.id, ch.numero, COALESCE(ch.nome, c.nome) AS nome, ch.direcao, ch.video, ch.status, ch.inicio, ch.duracao_seg, ch.origem, ch.operador_nome, ch.obs
+      `SELECT ch.id, ch.numero, COALESCE(ch.nome, c.nome) AS nome, ch.direcao, ch.video, ch.status, ch.inicio, ch.atendida_em, ch.fim, ch.duracao_seg, ch.origem, ch.canal, ch.operador_nome, ch.obs
        FROM crm_chamadas ch LEFT JOIN crm_contatos c ON c.tenant_id = ch.tenant_id AND c.numero = ch.numero AND c.instancia = ch.instancia
        WHERE ch.tenant_id = $1 AND ch.inicio >= $2 AND ch.inicio < $3${fiCh} ORDER BY ch.inicio DESC LIMIT 300`, p),
+    pool.query(`SELECT numero, nome, direcao, status, duracao_seg, inicio, origem FROM crm_chamadas WHERE tenant_id = $1 AND inicio >= $2 AND inicio < $3${fi} ORDER BY inicio DESC LIMIT 5000`, p),
   ]);
-  return { resumo: r, porHora: horas, chamadas: lista };
+
+  // tentativas por numero: quantas vezes cada pessoa ligou (ou foi ligada), quantas foram atendidas e o tempo total
+  const grupos = new Map();
+  for (const c of todas) {
+    const k = chaveNumero(c.numero);
+    const g = grupos.get(k) || { numero: c.numero, nome: null, tentativas: 0, recebidas: 0, feitas: 0, atendidas: 0, naoAtendidas: 0, semInfo: 0, segundos: 0, ultima: c.inicio };
+    g.tentativas += 1;
+    if (c.direcao === 'feita') g.feitas += 1; else g.recebidas += 1;
+    if (c.status === 'atendida') g.atendidas += 1; else if (c.status === 'sem_info' || c.status === 'tocando') g.semInfo += 1; else g.naoAtendidas += 1;
+    g.segundos += Number(c.duracao_seg) || 0;
+    if (!g.nome && c.nome) g.nome = c.nome;
+    if (new Date(c.inicio) > new Date(g.ultima)) g.ultima = c.inicio;
+    grupos.set(k, g);
+  }
+  const porNumero = [...grupos.values()].sort((a, b) => b.tentativas - a.tentativas || new Date(b.ultima) - new Date(a.ultima)).slice(0, 100);
+  // nome do CRM para quem nao tem nome no registro
+  const semNome = porNumero.filter((g) => !g.nome);
+  if (semNome.length) {
+    const { rows: nomes } = await pool.query(`SELECT numero, nome FROM crm_contatos WHERE tenant_id = $1 AND nome IS NOT NULL AND right(numero, 8) = ANY($2::text[])`, [tenantId, semNome.map((g) => String(g.numero).replace(/\D/g, '').slice(-8))]);
+    for (const g of semNome) g.nome = nomes.find((x) => String(x.numero).replace(/\D/g, '').slice(-8) === String(g.numero).replace(/\D/g, '').slice(-8))?.nome || null;
+  }
+  return { resumo: r, porHora: horas, chamadas: lista, porNumero };
 }

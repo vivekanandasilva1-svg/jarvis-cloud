@@ -4104,6 +4104,7 @@ followUp.iniciarSchedulerFollowUp();
 // Scheduler do Follow Up Inteligente (cards por etapa do funil) - desativado por tenant por padrao.
 followUpInteligente.iniciarSchedulerFollowUpInteligente();
 lembretesConsulta.iniciarSchedulerLembretesConsulta();
+chamadas.iniciarVigiaChamadas(); // fecha ligacoes que ficaram "tocando" sem aviso de encerramento
 funilFU.iniciarSchedulerFunilFollowUp();
 indicacoes.iniciarSchedulerIndicacoes();
 resgate.iniciarSchedulerResgate();

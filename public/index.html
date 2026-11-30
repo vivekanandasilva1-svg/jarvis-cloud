@@ -1973,9 +1973,10 @@
     <div class="window-body tab-auto" id="tabChamadas" hidden>
       <div class="auto-coluna-esq">
         <div class="auto-aviso">
-          <strong>Como funciona:</strong> o WhatsApp não permite que um app faça a ligação por você - o que a Lumia faz é
-          <strong>monitorar</strong> as ligações do número conectado (recebidas, feitas pelo celular, atendidas, perdidas),
-          com horário e duração. Ligações feitas por fora (telefone comum, outro celular) você registra aqui na mão pra entrarem no mesmo relatório.
+          <strong>Como funciona:</strong> a Lumia <strong>monitora sozinha as ligações RECEBIDAS</strong> pelo WhatsApp do número
+          conectado (atendidas, perdidas, recusadas), com horário, tipo (voz ou vídeo) e duração quando o WhatsApp avisa o encerramento.
+          O WhatsApp <strong>não informa</strong> as ligações que o próprio celular faz (nem as de operadora), então as <strong>feitas</strong>
+          você registra aqui na mão: elas entram no mesmo relatório, junto com as tentativas por número.
         </div>
         <button type="button" id="chamadasAtivar">Ativar monitoramento nos números conectados</button>
         <p class="agenda-vazia" id="chamadasAtivarMsg"></p>
@@ -1987,9 +1988,10 @@
           <select id="chamadaDirecao"><option value="feita">Feita</option><option value="recebida">Recebida</option></select>
           <select id="chamadaStatus"><option value="atendida">Atendida</option><option value="perdida">Não atendida</option></select>
         </div>
+        <select id="chamadaCanal"><option value="whatsapp">Pelo WhatsApp</option><option value="celular">Pelo celular (operadora)</option></select>
         <div class="auto-upload-row">
           <input type="datetime-local" id="chamadaQuando" />
-          <input type="number" id="chamadaDuracao" min="0" placeholder="duração (min)" />
+          <input type="text" id="chamadaDuracao" placeholder="duração (ex: 3:25)" autocomplete="off" />
         </div>
         <input type="text" id="chamadaObs" placeholder="Observação (opcional)" autocomplete="off" />
         <p class="agenda-erro" id="chamadaErro" hidden></p>
@@ -2006,6 +2008,7 @@
         </div>
         <div id="chamadasResumo" class="chamadas-resumo"></div>
         <div id="chamadasHoras" class="chamadas-horas"></div>
+        <div id="chamadasNumeros"></div>
         <div id="chamadasLista"></div>
       </div>
     </div>
@@ -2446,7 +2449,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261128h"></script>
+  <script src="app.js?v=20261130a"></script>
   <script src="copiar-nome.js?v=20261123a"></script>
   <script src="rolagem.js?v=20261123b"></script>
   <script src="retorno.js?v=20261124a"></script>
