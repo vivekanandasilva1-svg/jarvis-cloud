@@ -113,8 +113,8 @@ function lcDesenhar(raiz) {
   tg.append(sw, rotuloAtivo);
   raiz.appendChild(tg);
 
-  const clinica = lcCampoTexto('Nome da clínica', c.clinica, { placeholder: 'Ex: White Clinic' });
-  const medica = lcCampoTexto('Doutora/doutor da avaliação (nome usado se o agendamento não trouxer)', c.medica, { placeholder: 'Ex: Dra. Luanny Calheiros' });
+  const clinica = lcCampoTexto('Nome da clínica', c.clinica, { placeholder: 'Nome da sua clínica' });
+  const medica = lcCampoTexto('Doutora/doutor da avaliação (nome usado se o agendamento não trouxer)', c.medica, { placeholder: 'Nome do Avaliador' });
   const endereco = lcCampoTexto('Endereço', c.endereco);
   const referencia = lcCampoTexto('Ponto de referência', c.pontoReferencia);
   const mapa = lcCampoTexto('Link da localização (mapa)', c.linkMapa, { placeholder: 'https://...' });
@@ -233,7 +233,7 @@ function lcDesenharProfissionais(raiz) {
   const nova = lcEl('div', 'lc-bloco');
   nova.appendChild(lcEl('label', 'auto-label', 'Adicionar profissional'));
   const inp = lcEl('input');
-  inp.type = 'text'; inp.placeholder = 'Ex: Dra. Luanny Calheiros'; inp.setAttribute('list', 'lcNomesClinicorp');
+  inp.type = 'text'; inp.placeholder = 'Nome do profissional'; inp.setAttribute('list', 'lcNomesClinicorp');
   const dl = lcEl('datalist'); dl.id = 'lcNomesClinicorp';
   fetch('/api/fu-inteligente/lembretes/profissionais-clinicorp', { headers: lcH() }).then((r) => r.json()).then((d) => { for (const n of d.nomes || []) dl.appendChild(Object.assign(document.createElement('option'), { value: n })); }).catch(() => {});
   const btn = lcEl('button', 'crm-btn-secundario', '+ Adicionar');
