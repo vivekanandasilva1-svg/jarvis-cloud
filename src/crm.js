@@ -1348,6 +1348,30 @@ export function iniciarLimpezaMidia() {
   setInterval(rodar, 24 * 60 * 60 * 1000).unref();
 }
 
+// pre-agendamento cuja data ja passou e o card continua em "Pre-agendado" (ninguem confirmou nem moveu): ganha a etiqueta pra equipe ver e resolver
+export const ETIQUETA_PRE_VENCIDO = 'Pré-agend. vencido';
+export async function etiquetarPreAgendamentosVencidos() {
+  if (!pool) return 0;
+  await tabelasProntas;
+  const r = await pool.query(
+    `UPDATE crm_contatos SET etiquetas = array_append(etiquetas, $1)
+      WHERE etapa = 'pre_agendado' AND (pre_agendamento->>'data') < to_char(now() AT TIME ZONE 'America/Maceio', 'YYYY-MM-DD')
+        AND NOT (etiquetas @> ARRAY[$1]::text[])`,
+    [ETIQUETA_PRE_VENCIDO],
+  );
+  return r.rowCount || 0;
+}
+export function iniciarEtiquetaPreAgendamentoVencido() {
+  const rodar = async () => {
+    try {
+      const n = await etiquetarPreAgendamentosVencidos();
+      if (n) console.log(`[crm] pre-agendamentos vencidos etiquetados: ${n}`);
+    } catch (err) { console.error('[crm] etiqueta de pre-agendamento vencido:', err.message); }
+  };
+  setTimeout(rodar, 5 * 60 * 1000).unref();
+  setInterval(rodar, 60 * 60 * 1000).unref();
+}
+
 export function iniciarVarreduraRepetidos() {
   const rodar = async () => {
     try {

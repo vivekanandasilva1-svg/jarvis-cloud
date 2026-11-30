@@ -376,6 +376,13 @@ async function textoDoMarco(tenantId, config, c, inicio, marco, perfil = null) {
   return preencher(doPerfil(marco), dados);
 }
 
+// o anexo PADRAO da clinica (sem perfil) e do avaliador cadastrado em "medica": consulta com OUTRO profissional (sem anexo proprio) nao recebe o video do avaliador
+export function anexoPadraoVale(config, medico) {
+  const a = chaveProfissional(medico), b = chaveProfissional(config.medica);
+  if (!a || !b) return true; // sem profissional no agendamento ou sem avaliador cadastrado: comportamento de sempre
+  return a.includes(b) || b.includes(a);
+}
+
 async function enviarMarco(tenantId, config, c, marco) {
   const inicio = new Date(c.inicio);
   // qual profissional ficou no agendamento? se ele tem confirmacao/anexos proprios, vale o dele; senao o padrao da clinica
@@ -387,7 +394,7 @@ async function enviarMarco(tenantId, config, c, marco) {
     if (perfil) {
       anexos = (await pool.query('SELECT nome_arquivo, media_type, conteudo FROM lc_arquivos WHERE tenant_id = $1 AND marco = $2 AND profissional_chave = $3 ORDER BY id', [tenantId, marco, perfil.chave])).rows;
     }
-    if (!anexos.length) {
+    if (!anexos.length && anexoPadraoVale(config, c.medico)) {
       anexos = (await pool.query('SELECT nome_arquivo, media_type, conteudo FROM lc_arquivos WHERE tenant_id = $1 AND marco = $2 AND profissional_chave IS NULL ORDER BY id', [tenantId, marco])).rows;
     }
     for (const arq of anexos) {

@@ -4127,6 +4127,8 @@ followUp.iniciarSchedulerFollowUp();
 followUpInteligente.iniciarSchedulerFollowUpInteligente();
 lembretesConsulta.iniciarSchedulerLembretesConsulta();
 errosSistema.iniciarResumoDiario();
+errosSistema.iniciarVigiaConexoes();
+crm.iniciarEtiquetaPreAgendamentoVencido();
 crm.iniciarLimpezaMidia();
 chamadas.iniciarVigiaChamadas(); // fecha ligacoes que ficaram "tocando" sem aviso de encerramento
 funilFU.iniciarSchedulerFunilFollowUp();

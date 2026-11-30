@@ -5,7 +5,7 @@
 // so o texto do erro, cortado e sem sequencias longas de digitos.
 import { pool } from './db.js';
 import * as whatsappInstances from './whatsappInstances.js';
-import { enviarMensagemTexto } from './evolutionApi.js';
+import { enviarMensagemTexto, listarInstancias } from './evolutionApi.js';
 
 const FUSO = 'America/Maceio';
 const HORA_RESUMO = 8; // 08:00 de Maceio
@@ -81,6 +81,52 @@ export function instalarCapturaDeErros() {
 const dataLocal = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: FUSO });
 const horaLocal = (d = new Date()) => Number(d.toLocaleString('en-GB', { timeZone: FUSO, hour: '2-digit', hour12: false }));
 
+// ---- vigia das conexoes: se o WhatsApp de uma clinica com Auto Atendimento ligado cair, a IA fica muda sem ninguem saber ----
+const estadoConexao = new Map(); // instancia -> { falhas, alertado, desde }
+const FALHAS_PARA_ALERTAR = 3;   // 3 checagens seguidas (15 min) fora do ar
+async function avisarDono(texto) {
+  const { rows } = await pool.query('SELECT id FROM tenants WHERE super_admin = true AND ativo = true');
+  for (const { id } of rows) {
+    try {
+      const { numeroAdmin } = await whatsappInstances.obterConfig(id);
+      if (numeroAdmin) await enviarMensagemTexto(id, numeroAdmin, texto);
+    } catch (err) { originalError('[erros] falha avisando o dono:', err.message); }
+  }
+}
+export async function checarConexoes({ soLer = false } = {}) {
+  if (!pool) return [];
+  const { rows: usadas } = await pool.query(
+    `SELECT a.instancia, t.nome FROM auto_atendimento_config a JOIN tenants t ON t.id = a.tenant_id WHERE a.ativo = true AND a.instancia IS NOT NULL AND t.ativo = true`,
+  );
+  const lista = await listarInstancias();
+  const porNome = new Map((Array.isArray(lista) ? lista : []).map((i) => [i.nome, i.status]));
+  const situacao = [];
+  for (const { instancia, nome } of usadas) {
+    const status = porNome.get(instancia) || 'inexistente';
+    situacao.push({ instancia, nome, status });
+    if (soLer) continue; // o resumo diario so le: nao conta falha nem avisa
+    const e = estadoConexao.get(instancia) || { falhas: 0, alertado: false, desde: null };
+    if (status === 'open') {
+      if (e.alertado) await avisarDono(`✅ O WhatsApp de ${nome} (${instancia}) voltou a ficar conectado. A IA já está respondendo de novo.`);
+      estadoConexao.set(instancia, { falhas: 0, alertado: false, desde: null });
+      continue;
+    }
+    e.falhas += 1;
+    e.desde = e.desde || Date.now();
+    if (e.falhas >= FALHAS_PARA_ALERTAR && !e.alertado) {
+      e.alertado = true;
+      await avisarDono(`⚠️ O WhatsApp de ${nome} (${instancia}) está DESCONECTADO (${status}) há cerca de ${Math.round((Date.now() - e.desde) / 60000)} min. Enquanto isso a IA não responde nem recebe mensagens. Reconecte lendo o QR Code em Integrações.`);
+    }
+    estadoConexao.set(instancia, e);
+  }
+  return situacao;
+}
+export function iniciarVigiaConexoes() {
+  const rodar = () => checarConexoes().catch((err) => originalError('[erros] vigia de conexoes:', err.message));
+  setTimeout(rodar, 3 * 60 * 1000).unref();
+  setInterval(rodar, 5 * 60 * 1000).unref();
+}
+
 export async function montarResumo() {
   await tabelasProntas();
   await descarregar();
@@ -90,9 +136,11 @@ export async function montarResumo() {
       WHERE e.em > now() - interval '24 hours' GROUP BY e.chave, a.mensagem ORDER BY n DESC LIMIT 8`,
   );
   const { rows: [tot] } = await pool.query(`SELECT count(*)::int n FROM app_erros_eventos WHERE em > now() - interval '24 hours'`);
-  if (!rows.length) return '✅ Resumo diário da Lumia: nenhum erro registrado nas últimas 24h. Sistema funcionando.';
+  let conexoes = '';
+  try { conexoes = '\n\nWhatsApp das clínicas: ' + (await checarConexoes({ soLer: true })).map((c) => `${c.nome}: ${c.status === 'open' ? 'conectado ✅' : `FORA DO AR (${c.status}) ⚠️`}`).join(' | '); } catch { /* sem a linha de conexoes */ }
+  if (!rows.length) return `✅ Resumo diário da Lumia: nenhum erro registrado nas últimas 24h. Sistema funcionando.${conexoes}`;
   const linhas = rows.map((r, i) => `${i + 1}. (${r.n}x) ${r.mensagem.slice(0, 140)}`);
-  return `📋 Resumo diário da Lumia: ${tot.n} ocorrência(s) de erro nas últimas 24h, ${rows.length} tipo(s) principais:\n${linhas.join('\n')}\n\nSe algum se repetir muito, me avise para corrigir.`;
+  return `📋 Resumo diário da Lumia: ${tot.n} ocorrência(s) de erro nas últimas 24h, ${rows.length} tipo(s) principais:\n${linhas.join('\n')}${conexoes}\n\nSe algum se repetir muito, me avise para corrigir.`;
 }
 
 async function enviarResumo() {
