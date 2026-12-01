@@ -335,7 +335,7 @@ function formatarConversa(msgs) {
 }
 
 async function gerarMensagem({ tenantId, config, card, contato, numeroMensagem, totalMensagens, dia, nomeEtapa, reforco }) {
-  const conversa = await crm.ultimasMensagens(tenantId, contato.numero, contato.instancia, 14);
+  const conversa = await crm.ultimasMensagensRecentes(tenantId, contato.numero, contato.instancia, 14);
   const texto = `${config.promptGeral ? `${config.promptGeral}\n\n` : ''}` +
     `Voce esta mandando uma mensagem automatica de FOLLOW-UP por WhatsApp. Etapa do lead no funil: ${nomeEtapa}. ` +
     `Esta e a mensagem ${numeroMensagem} de ${totalMensagens} desse follow-up (enviada no dia ${dia} depois que o lead entrou na etapa).` +

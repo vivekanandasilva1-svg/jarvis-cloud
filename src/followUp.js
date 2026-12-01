@@ -388,7 +388,7 @@ function formatarHistorico(historico) {
 async function gerarMensagemEtapa({ tenantId, config, etapa, contato, historico, primeira, reforco }) {
   const notasEquipe = await crm.notasParaIA(tenantId, { contatoId: contato.contato_id || contato.id }).catch(() => '');
   // conversa recente de WhatsApp do contato (a IA le antes de escrever: lead de planilha ou que ja conversou antes)
-  const conversa = await crm.ultimasMensagens(tenantId, contato.numero, contato.instancia, 14).catch(() => []);
+  const conversa = await crm.ultimasMensagensRecentes(tenantId, contato.numero, contato.instancia, 14).catch(() => []);
   const conversaTxt = conversa.length
     ? conversa.map((m) => `[${m.direcao === 'entrada' ? 'Contato' : 'Nos'}${m.autor === 'followup' ? ' - follow-up automatico' : ''}] ${m.texto || `(${m.tipo})`}`).join('\n')
     : '(nenhuma conversa anterior no WhatsApp)';

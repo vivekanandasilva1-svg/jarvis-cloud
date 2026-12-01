@@ -1125,7 +1125,9 @@ export async function processarMensagem(tenantId, numero, instancia, { texto, ti
   const TOOLS = montarTools(configTurno, listaArquivos);
   const contexto = { tenantId, instancia, numero, config: configTurno };
   // sem memoria da IA sobre esse contato (importado do WhatsApp, atendido pela equipe antes ou sessao apagada): traz o historico do CRM
-  const conversaAnterior = sessao.contagem === 0 ? await blocoConversaAnterior(tenantId, numero, instancia, { todasEntradasFinais: !!retomarPendente }).catch(() => '') : '';
+  // DESLIGADO a pedido do dono (2026-12-01): a IA nao le mais o historico antigo do CRM pra "entender" conversas antigas - gerava erro
+  // (respostas sobre assuntos de dias atras, mensagens fora de hora). Ela usa so a conversa desta sessao.
+  const conversaAnterior = ''; // era: sessao.contagem === 0 ? await blocoConversaAnterior(...) : ''
   const contextoTemporal = await montarContextoTemporal(tenantId, numero, config, sessao, !!conversaAnterior);
   // anotacoes da equipe sobre o paciente entram no bloco DINAMICO (nao quebra o cache do bloco fixo)
   const notasEquipe = await crm.notasParaIA(tenantId, { numero, instancia }).catch(() => '');

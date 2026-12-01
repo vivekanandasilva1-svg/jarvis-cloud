@@ -239,7 +239,7 @@ async function enviarTexto(tenantId, c, texto) {
 async function gerarMensagemDiaria(tenantId, config, c, inicio, diasFaltando) {
   const medica = c.medico || config.medica;
   const instrucao = preencher(config.textos.diaria, { nome: c.nome, inicio, medica, clinica: config.clinica });
-  const conversa = await crm.ultimasMensagens(tenantId, c.numero, c.instancia, 8).catch(() => []);
+  const conversa = await crm.ultimasMensagensRecentes(tenantId, c.numero, c.instancia, 8).catch(() => []);
   const historico = conversa.map((m) => `[${m.direcao === 'entrada' ? 'Paciente' : 'Nos'}] ${m.texto || `(${m.tipo})`}`).join('\n') || '(sem mensagens)';
   const resp = await anthropic.messages.create({
     model: MODEL, max_tokens: 400,
@@ -317,8 +317,10 @@ export async function registrarConsulta(tenantId, { numero, instancia, nome, ini
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'{}'::jsonb) RETURNING *`,
     [tenantId, numero, instancia, String(nome || '').slice(0, 120), String(medico || '').trim().slice(0, 120) || null, ini, paraData(fim), origem || null],
   );
+  // confirmacao na hora - mas so dentro do horario de envio; de madrugada ela fica guardada e sai quando o horario abrir (o agendador cuida)
+  if (!dentroDaJanela(config, new Date())) return;
   try {
-    await enviarMarco(tenantId, config, c, 'conf'); // confirmacao na hora, mesmo fora do horario (e resposta ao que acabou de acontecer)
+    await enviarMarco(tenantId, config, c, 'conf');
     await pool.query(`UPDATE lc_consultas SET enviados = enviados || $2::jsonb, ultima_em = now() WHERE id = $1`, [c.id, JSON.stringify({ conf: new Date().toISOString() })]);
   } catch (err) {
     console.error('[lembretes] erro na confirmacao do agendamento:', err.message);
@@ -351,6 +353,7 @@ export function momentosDaConsulta(c, config) {
   const inicio = new Date(c.inicio);
   const criado = new Date(c.criado_em);
   const out = [];
+  out.push({ marco: 'conf', alvo: criado, tipo: 'conf' }); // confirmacao do agendamento: sai na hora, ou assim que o horario de envio abrir
   const diaConsulta = dataLocal(inicio);
   const rel = (marco, horas) => { const t = new Date(inicio.getTime() - horas * H); if (t > criado) out.push({ marco, alvo: t, tipo: 'rel' }); };
   rel('d96', 96); rel('d72', 72); rel('d24', 24);
@@ -381,6 +384,7 @@ async function processarConsulta(tenantId, config, c, agora) {
 
   const devido = momentosDaConsulta(c, config).find((m) => {
     if (enviados[m.marco] !== undefined || m.alvo > agora) return false;
+    if (m.tipo === 'conf') return inicio.getTime() - agora.getTime() > 60 * 60 * 1000; // confirmacao atrasada so vale se ainda falta mais de 1h
     if (m.tipo === 'dia') return inicio.getTime() - agora.getTime() > 30 * 60 * 1000; // faltando menos de 30 min nao adianta mais
     return agora.getTime() - m.alvo.getTime() < 20 * H; // perdeu a hora por muito tempo (ex: servidor fora) - pula
   });

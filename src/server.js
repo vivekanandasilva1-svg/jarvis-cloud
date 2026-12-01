@@ -1203,6 +1203,9 @@ function desembrulharMensagem(msg) {
 
 // messageTimestamp pode vir como numero (segundos) ou como objeto Long ({low, high}) conforme a
 // versao do Evolution
+// acima disso a mensagem e considerada "antiga" (entregue com atraso) e nao recebe resposta automatica
+const MENSAGEM_ANTIGA_MS = 30 * 60 * 1000;
+
 function horarioDaMensagem(data) {
   const bruto = data?.messageTimestamp;
   const seg = typeof bruto === 'object' && bruto !== null ? Number(bruto.low ?? bruto) : Number(bruto);
@@ -1474,6 +1477,14 @@ async function processarMensagemEvolution(instanciaDoWebhook, data) {
   // documento, figurinha, localizacao etc: ja foi espelhado no CRM acima, mas nao e algo que a IA
   // saiba responder - nao dispara nenhum atendimento automatico
   if (soEspelho) return;
+
+  // MENSAGEM ANTIGA: o WhatsApp as vezes entrega de uma vez, horas depois (numero que ficou desconectado/reconectou), mensagens que o
+  // paciente mandou de manha - a IA respondia tudo de madrugada, "do nada". A mensagem fica registrada no CRM (a equipe ve), mas NENHUM
+  // motor automatico (auto-atendimento, follow-up, indicacoes) responde a uma mensagem com mais de 30 minutos. So responde quem fala AGORA.
+  if (!ehNumeroAdmin && quando && Date.now() - quando.getTime() > MENSAGEM_ANTIGA_MS) {
+    console.warn(`[webhook] mensagem antiga ignorada pela IA (tenant ${tenantId}, ${Math.round((Date.now() - quando.getTime()) / 60000)} min de atraso).`);
+    return;
+  }
 
   // mensagem do dono, na instancia pessoal ativa - conversa normal (todas as ferramentas,
   // memoria persistente, personalidade completa). Midia do dono continua so texto por

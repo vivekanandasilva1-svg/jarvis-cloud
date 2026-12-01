@@ -1231,6 +1231,18 @@ export async function ultimasMensagens(tenantId, numero, instancia, limite = 30)
 }
 
 
+// so mensagens das ultimas `horas` (padrao 24h): os follow-ups nao leem mais conversas antigas pra entender contexto de dias atras
+export async function ultimasMensagensRecentes(tenantId, numero, instancia, limite = 14, horas = 24) {
+  if (!pool) return [];
+  await tabelasProntas;
+  const { rows } = await pool.query(
+    `SELECT direcao, autor, tipo, texto, criado_em FROM crm_mensagens
+     WHERE tenant_id = $1 AND numero = $2 AND instancia = $3 AND criado_em > now() - ($5 || ' hours')::interval ORDER BY criado_em DESC LIMIT $4`,
+    [tenantId, numero, instancia, Math.min(Math.max(Number(limite) || 14, 1), 80), String(Math.max(1, Number(horas) || 24))],
+  );
+  return rows.reverse();
+}
+
 // ---------- operadores: quem esta atendendo cada lead ----------
 
 export { listarOperadores };
