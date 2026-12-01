@@ -579,6 +579,7 @@ async function processarContatoSeguro(tenantId, contato, etapas, config) {
     for (const anexo of anexos) {
       try {
         await enviarArquivoParaContato(contato.instancia, contato.numero, anexo);
+        await crm.registrarAnexoEnviado(tenantId, { numero: contato.numero, instancia: contato.instancia, nome: anexo.nome_arquivo, mediaType: anexo.media_type, agente: 'lua' }).catch(() => {});
       } catch (err) {
         console.error(`Erro mandando anexo da etapa ${proxima.ordem} do follow up:`, err.message);
       }

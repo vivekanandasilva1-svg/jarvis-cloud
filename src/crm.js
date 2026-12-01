@@ -1242,6 +1242,14 @@ export async function ultimasMensagens(tenantId, numero, instancia, limite = 30)
 }
 
 
+// anexo (audio, video, foto, PDF) enviado por uma automacao (lembretes da consulta, follow-ups): o WhatsApp entrega, mas o app nao espelhava
+// esse envio - a equipe via so o texto e achava que o video/audio "nao foi enviado". Aqui fica uma linha no historico da conversa.
+export async function registrarAnexoEnviado(tenantId, { numero, instancia, nome, mediaType, autor = 'followup', agente = 'anne' }) {
+  const tipo = String(mediaType || '');
+  const rotulo = tipo.startsWith('audio/') ? '🎤 Áudio enviado' : tipo.startsWith('video/') ? '🎥 Vídeo enviado' : tipo.startsWith('image/') ? '🖼️ Imagem enviada' : '📎 Arquivo enviado';
+  return registrarMensagem(tenantId, { numero, instancia, direcao: 'saida', tipo: 'text', texto: `${rotulo}: ${String(nome || '').slice(0, 80)}`, autor, agente, manterEtapa: true });
+}
+
 // so mensagens das ultimas `horas` (padrao 24h): os follow-ups nao leem mais conversas antigas pra entender contexto de dias atras
 export async function ultimasMensagensRecentes(tenantId, numero, instancia, limite = 14, horas = 24) {
   if (!pool) return [];

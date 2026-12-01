@@ -399,7 +399,19 @@ async function enviarMarco(tenantId, config, c, marco) {
     }
     for (const arq of anexos) {
       await pausa(1500);
-      try { await enviarArquivo(c.instancia, c.numero, arq); } catch (err) { console.error(`[lembretes] erro mandando anexo (${marco}):`, err.message); }
+      let enviado = false;
+      for (let tentativa = 1; tentativa <= 2 && !enviado; tentativa++) {
+        try {
+          await enviarArquivo(c.instancia, c.numero, arq);
+          enviado = true;
+        } catch (err) {
+          console.error(`[lembretes] erro mandando anexo (${marco}, tentativa ${tentativa}):`, err.message);
+          if (tentativa < 2) await pausa(6000);
+        }
+      }
+      // deixa no historico da conversa que o anexo saiu (ou que falhou) - a equipe ve no CRM
+      if (enviado) await crm.registrarAnexoEnviado(tenantId, { numero: c.numero, instancia: c.instancia, nome: arq.nome_arquivo, mediaType: arq.media_type }).catch(() => {});
+      else await crm.registrarMensagem(tenantId, { numero: c.numero, instancia: c.instancia, direcao: 'saida', tipo: 'text', texto: `⚠️ Não consegui enviar o anexo "${arq.nome_arquivo}" (${marco}). Envie manualmente.`, autor: 'followup', agente: 'anne', manterEtapa: true }).catch(() => {});
     }
   }
   if (marco === 'dia') {

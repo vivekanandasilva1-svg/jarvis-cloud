@@ -473,6 +473,7 @@ export async function processarCard(tenantId, card, config, { somenteContatoId =
       for (const anexo of anexos) {
         try {
           await enviarArquivoParaContato(c.instancia, c.numero, anexo);
+          await crm.registrarAnexoEnviado(tenantId, { numero: c.numero, instancia: c.instancia, nome: anexo.nome_arquivo, mediaType: anexo.media_type }).catch(() => {});
         } catch (err) {
           console.error(`Erro mandando anexo do follow-up inteligente (card ${card.id}):`, err.message);
         }
