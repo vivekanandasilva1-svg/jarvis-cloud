@@ -3308,6 +3308,7 @@ function abrirConversaCrm(contato) {
   crmAtualizarOperadorConversa();
   crmAtualizarEtapaConversa();
   crmRetornoPainel.hidden = true;
+  if (typeof crmLigarFechar === "function") crmLigarFechar();
   crmMarcarLido(contato.id);
   carregarMensagensCrm();
   pararPollingConversaCrm();
@@ -10618,8 +10619,9 @@ async function carregarChamadas() {
     chamadasResumo.textContent = '';
     const r = d.resumo;
     for (const [valor, rotulo] of [
-      [r.total, 'ligações'], [r.recebidas, 'recebidas'], [r.feitas, 'feitas'], [r.atendidas, 'atendidas'],
+      [r.total, 'ligações (tentativas)'], [r.recebidas, 'recebidas'], [r.feitas, 'feitas (registro manual)'], [r.atendidas, 'atendidas'],
       [r.perdidas, 'perdidas (recebidas)'], [formatarDuracao(r.segundos_total), 'tempo total'], [formatarDuracao(r.segundos_medio), 'duração média'],
+      ...(r.sem_info ? [[r.sem_info, 'sem informação']] : []),
     ]) {
       const c = document.createElement('div');
       c.className = 'cartao';
@@ -10629,6 +10631,42 @@ async function carregarChamadas() {
       peq.textContent = rotulo;
       c.append(forte, peq);
       chamadasResumo.appendChild(c);
+    }
+
+    // tentativas por numero
+    const alvoNum = document.getElementById('chamadasNumeros');
+    alvoNum.textContent = '';
+    if (d.porNumero?.length) {
+      const tit = document.createElement('label');
+      tit.className = 'auto-label';
+      tit.textContent = 'Tentativas por número';
+      alvoNum.appendChild(tit);
+      const nota = document.createElement('p');
+      nota.className = 'agenda-vazia';
+      nota.textContent = `${r.atendidas_sem_duracao ? `${r.atendidas_sem_duracao} ligação(ões) atendida(s) sem a duração informada pelo WhatsApp (não entram no tempo total). ` : ''}Quem mais tentou aparece primeiro.`;
+      alvoNum.appendChild(nota);
+      for (const g of d.porNumero) {
+        const linha = document.createElement('div');
+        linha.className = 'chamada-linha';
+        const quem = document.createElement('div');
+        quem.className = 'quem';
+        const nm = document.createElement('div');
+        nm.textContent = g.nome || g.numero;
+        const sub = document.createElement('div');
+        sub.className = 'sub';
+        const ult = new Date(g.ultima).toLocaleString('pt-BR', { timeZone: 'America/Maceio', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        sub.textContent = `${g.nome ? `${g.numero} · ` : ''}última: ${ult}`;
+        quem.append(nm, sub);
+        const dir = document.createElement('div');
+        dir.textContent = `${g.tentativas} tentativa(s) · ${g.recebidas} receb. · ${g.feitas} feita(s) · ${g.atendidas} atend. · ${g.naoAtendidas + g.semInfo} sem atender · ${formatarDuracao(g.segundos)}`;
+        linha.append(quem, dir);
+        alvoNum.appendChild(linha);
+      }
+      const tit2 = document.createElement('label');
+      tit2.className = 'auto-label';
+      tit2.style.marginTop = '12px';
+      tit2.textContent = 'Cada ligação';
+      alvoNum.appendChild(tit2);
     }
 
     chamadasHoras.textContent = '';
@@ -10650,7 +10688,7 @@ async function carregarChamadas() {
       chamadasLista.textContent = 'Nenhuma ligação nesse período. Se o número está conectado, clique em "Ativar monitoramento" ao lado.';
       return;
     }
-    const ROT_STATUS = { atendida: 'atendida', perdida: 'perdida', recusada: 'recusada', tocando: 'tocando' };
+    const ROT_STATUS = { atendida: 'atendida', perdida: 'perdida', recusada: 'recusada', tocando: 'tocando', sem_info: 'sem informação' };
     for (const c of d.chamadas) {
       const linha = document.createElement('div');
       linha.className = 'chamada-linha';
@@ -10661,10 +10699,10 @@ async function carregarChamadas() {
       const sub = document.createElement('div');
       sub.className = 'sub';
       const quando = new Date(c.inicio).toLocaleString('pt-BR', { timeZone: 'America/Maceio', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-      sub.textContent = `${quando} · ${c.origem === 'manual' ? 'registro manual' : 'WhatsApp'}${c.operador_nome ? ` · ${c.operador_nome}` : ''}${c.obs ? ` · ${c.obs}` : ''}`;
+      sub.textContent = `${quando} · ${c.origem === 'manual' ? `registro manual${c.canal === 'celular' ? ' (celular)' : ' (WhatsApp)'}` : 'WhatsApp'}${c.operador_nome ? ` · ${c.operador_nome}` : ''}${c.obs ? ` · ${c.obs}` : ''}`;
       quem.append(nome, sub);
       const direita = document.createElement('div');
-      direita.textContent = c.status === 'atendida' ? `${ROT_STATUS.atendida} · ${formatarDuracao(c.duracao_seg)}` : ROT_STATUS[c.status] || c.status;
+      direita.textContent = c.status === 'atendida' ? `${ROT_STATUS.atendida} · ${c.duracao_seg == null ? 'duração não informada' : formatarDuracao(c.duracao_seg)}` : ROT_STATUS[c.status] || c.status;
       if (c.status === 'perdida' || c.status === 'recusada') direita.className = 'perdida';
       const x = document.createElement('button');
       x.type = 'button';
@@ -10703,6 +10741,62 @@ document.getElementById('chamadasAtivar').addEventListener('click', async () => 
   }
 });
 
+// ---- botao "Ligar" do CRM: registra a tentativa na hora (feita) e depois o resultado; entra no monitor de Ligacoes ----
+let crmLigarId = null;
+const crmLigarPainel = document.getElementById('crmLigarPainel');
+function crmLigarFechar() { crmLigarPainel.hidden = true; crmLigarId = null; }
+function crmLigarAbrir() {
+  if (!crmContatoAberto) return;
+  document.getElementById('crmLigarEscolha').hidden = false;
+  document.getElementById('crmLigarResultado').hidden = true;
+  document.getElementById('crmLigarDuracao').value = '';
+  crmLigarPainel.hidden = false;
+}
+document.getElementById('crmConversaLigar').addEventListener('click', () => { if (crmLigarPainel.hidden) crmLigarAbrir(); else crmLigarFechar(); });
+document.getElementById('crmLigarCancelar').addEventListener('click', crmLigarFechar);
+document.getElementById('crmLigarDepois').addEventListener('click', () => { mostrarAviso('Tentativa registrada (resultado em aberto)', 'ok'); crmLigarFechar(); });
+crmLigarPainel.querySelectorAll('[data-ligar]').forEach((b) => b.addEventListener('click', async () => {
+  const c = crmContatoAberto;
+  if (!c) return;
+  const canal = b.dataset.ligar;
+  const numero = String(c.numero || '').replace(/\D/g, '');
+  try {
+    const res = await fetch('/api/chamadas/manual', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-app-password': appPassword },
+      body: JSON.stringify({ numero, nome: c.nome || '', direcao: 'feita', status: 'sem_info', canal, instancia: c.instancia, obs: 'Ligação iniciada pelo botão Ligar do CRM' }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.erro || 'erro desconhecido');
+    crmLigarId = d.id;
+    window.open(canal === 'celular' ? `tel:+${numero.startsWith('55') ? numero : `55${numero}`}` : `https://wa.me/${numero}`, canal === 'celular' ? '_self' : '_blank', 'noopener');
+    document.getElementById('crmLigarEscolha').hidden = true;
+    document.getElementById('crmLigarResultado').hidden = false;
+    document.getElementById('crmLigarTitulo').textContent = `Como foi a ligação para ${c.nome || c.numero}?`;
+  } catch (err) {
+    mostrarAviso(`Não consegui registrar a ligação: ${err.message}`, 'erro');
+  }
+}));
+crmLigarPainel.querySelectorAll('[data-resultado]').forEach((b) => b.addEventListener('click', async () => {
+  if (!crmLigarId) return;
+  const t = String(document.getElementById('crmLigarDuracao').value || '').trim();
+  let seg = 0;
+  if (t.includes(':')) { const [m, sg] = t.split(':'); seg = (Number(m) || 0) * 60 + (Number(sg) || 0); } else seg = (Number(t.replace(',', '.')) || 0) * 60; // "3:25" = 3 min 25 s; "3" = 3 min
+  try {
+    const res = await fetch(`/api/chamadas/${crmLigarId}/resultado`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-app-password': appPassword },
+      body: JSON.stringify({ status: b.dataset.resultado, duracaoSeg: seg }),
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.erro || 'erro desconhecido');
+    mostrarAviso('Ligação registrada no monitor', 'ok');
+    crmLigarFechar();
+  } catch (err) {
+    mostrarAviso(`Não consegui salvar o resultado: ${err.message}`, 'erro');
+  }
+}));
+
 document.getElementById('chamadaSalvar').addEventListener('click', async () => {
   chamadaErro.hidden = true;
   const quando = document.getElementById('chamadaQuando').value;
@@ -10716,7 +10810,8 @@ document.getElementById('chamadaSalvar').addEventListener('click', async () => {
         direcao: document.getElementById('chamadaDirecao').value,
         status: document.getElementById('chamadaStatus').value,
         quando: quando ? new Date(quando).toISOString() : null,
-        duracaoSeg: Number(document.getElementById('chamadaDuracao').value || 0) * 60,
+        duracaoSeg: (() => { const t = String(document.getElementById('chamadaDuracao').value || '').trim(); if (t.includes(':')) { const [m, sg] = t.split(':'); return (Number(m) || 0) * 60 + (Number(sg) || 0); } return (Number(t.replace(',', '.')) || 0) * 60; })(), // "3:25" = 3 min 25 s; "3" = 3 min
+        canal: document.getElementById('chamadaCanal').value,
         obs: document.getElementById('chamadaObs').value,
       }),
     });

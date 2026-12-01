@@ -187,6 +187,7 @@ export async function createPatient(tenantId, {
   notes,
 } = {}) {
   const cfg = await credenciais(tenantId);
+  cachePaciente.clear(); // um "nao encontrado" guardado antes do cadastro nao pode valer depois dele
   return request(tenantId, 'POST', '/patient/create', {
     body: {
       subscriber_id: cfg.subscriberId,

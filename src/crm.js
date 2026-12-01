@@ -342,8 +342,8 @@ export async function marcarAgendado(tenantId, numero, instancia) {
   if (!pool) return;
   await tabelasProntas;
   const { rows } = await pool.query(
-    `UPDATE crm_contatos SET etapa = 'agendado', pre_agendamento = NULL WHERE tenant_id = $1 AND numero = $2 AND instancia = $3 RETURNING id`,
-    [tenantId, numero, instancia],
+    `UPDATE crm_contatos SET etapa = 'agendado', pre_agendamento = NULL WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3 RETURNING id`,
+    [tenantId, numerosDe(numero), instancia],
   );
   if (rows[0]) await registrarEventoEtapa(tenantId, rows[0].id, instancia, 'agendado');
   if (rows[0]) eventosCrm.emit('contato-atualizado', { tenantId, contatoId: rows[0].id });
@@ -359,8 +359,8 @@ export async function marcarPreAgendado(tenantId, numero, instancia, detalhes = 
   if (!pool) return;
   await tabelasProntas;
   const { rows } = await pool.query(
-    `UPDATE crm_contatos SET etapa = 'pre_agendado', pre_agendamento = $4 WHERE tenant_id = $1 AND numero = $2 AND instancia = $3 RETURNING id`,
-    [tenantId, numero, instancia, detalhes ? JSON.stringify({ ...detalhes, em: new Date().toISOString() }) : null],
+    `UPDATE crm_contatos SET etapa = 'pre_agendado', pre_agendamento = $4 WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3 RETURNING id`,
+    [tenantId, numerosDe(numero), instancia, detalhes ? JSON.stringify({ ...detalhes, em: new Date().toISOString() }) : null],
   );
   if (rows[0]) await registrarEventoEtapa(tenantId, rows[0].id, instancia, 'pre_agendado');
   if (rows[0]) eventosCrm.emit('contato-atualizado', { tenantId, contatoId: rows[0].id });
@@ -423,18 +423,26 @@ export async function adicionarEtiqueta(tenantId, contatoId, etiqueta) {
   );
 }
 
+export const ETIQUETA_SEM_WHATSAPP = 'Sem WhatsApp';
+// numero que nao tem WhatsApp: o card ganha a etiqueta (a equipe ve e corrige o telefone) e os envios automaticos param
+export async function marcarSemWhatsapp(tenantId, numero, instancia) {
+  const c = await obterContato(tenantId, numero, instancia).catch(() => null);
+  if (c) await adicionarEtiqueta(tenantId, c.id, ETIQUETA_SEM_WHATSAPP).catch(() => {});
+  return c?.id || null;
+}
+
 // etapa atual + etiquetas do contato (usado pela postura de resgate do Follow Up)
 export async function etapaEEtiquetas(tenantId, { numero, instancia }) {
   if (!pool) return null;
   await tabelasProntas;
-  const { rows } = await pool.query('SELECT etapa, etiquetas FROM crm_contatos WHERE tenant_id = $1 AND numero = $2 AND instancia = $3', [tenantId, numero, instancia]);
+  const { rows } = await pool.query('SELECT etapa, etiquetas FROM crm_contatos WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3', [tenantId, numerosDe(numero), instancia]);
   return rows[0] || null;
 }
 
 export async function temEtiqueta(tenantId, { numero, instancia }, etiqueta) {
   if (!pool) return false;
   await tabelasProntas;
-  const { rows } = await pool.query('SELECT etiquetas FROM crm_contatos WHERE tenant_id = $1 AND numero = $2 AND instancia = $3', [tenantId, numero, instancia]);
+  const { rows } = await pool.query('SELECT etiquetas FROM crm_contatos WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3', [tenantId, numerosDe(numero), instancia]);
   const alvo = String(etiqueta || '').toLowerCase();
   return (rows[0]?.etiquetas || []).some((e) => String(e).toLowerCase() === alvo);
 }
@@ -516,6 +524,9 @@ export function varianteNonoDigito(numero) {
   if (/^55\d{2}[6-9]\d{7}$/.test(n)) return `${n.slice(0, 4)}9${n.slice(4)}`;
   return null;
 }
+
+// o WhatsApp entrega o numero num formato (ex: sem o 9) e o card pode estar no outro (com o 9): toda busca por numero aceita os dois
+const numerosDe = (n) => { const v = varianteNonoDigito(n); return v ? [String(n), v] : [String(n)]; };
 
 function limparEtiquetas(lista) {
   const vistas = new Map();
@@ -759,8 +770,8 @@ export async function definirRetorno(tenantId, { id, numero, instancia }, { quan
   if (data.getTime() <= Date.now()) throw new Error('A data/hora do retorno precisa ser no futuro.');
   const notaFinal = (nota || '').slice(0, NOTA_MAX) || null;
   const origemFinal = origem === 'ia' ? 'ia' : 'humano';
-  const filtro = id ? 'id = $5' : 'numero = $5 AND instancia = $6';
-  const params = [tenantId, data, notaFinal, origemFinal, id || numero];
+  const filtro = id ? 'id = $5' : 'numero = ANY($5::text[]) AND instancia = $6';
+  const params = [tenantId, data, notaFinal, origemFinal, id || numerosDe(numero)];
   if (!id) params.push(instancia);
   const { rows } = await pool.query(
     `UPDATE crm_contatos SET etapa = 'em_negociacao', retorno_em = $2, retorno_nota = $3, retorno_origem = $4, retorno_disparado_em = NULL
@@ -839,8 +850,8 @@ export async function obterContato(tenantId, numero, instancia) {
   if (!pool) return null;
   await tabelasProntas;
   const { rows } = await pool.query(
-    `SELECT id, etapa, (auto_pausado OR etapa = 'contatos_pessoais') AS auto_pausado FROM crm_contatos WHERE tenant_id = $1 AND numero = $2 AND instancia = $3`,
-    [tenantId, numero, instancia],
+    `SELECT id, etapa, (auto_pausado OR etapa = 'contatos_pessoais') AS auto_pausado FROM crm_contatos WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3`,
+    [tenantId, numerosDe(numero), instancia],
   );
   return rows[0] || null;
 }
@@ -851,8 +862,8 @@ export async function estaPausado(tenantId, numero, instancia) {
   if (!pool) return false;
   await tabelasProntas;
   const { rows } = await pool.query(
-    `SELECT (auto_pausado OR etapa = 'contatos_pessoais') AS auto_pausado FROM crm_contatos WHERE tenant_id = $1 AND numero = $2 AND instancia = $3`,
-    [tenantId, numero, instancia],
+    `SELECT (auto_pausado OR etapa = 'contatos_pessoais') AS auto_pausado FROM crm_contatos WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3`,
+    [tenantId, numerosDe(numero), instancia],
   );
   return rows[0]?.auto_pausado || false;
 }
@@ -1329,6 +1340,50 @@ export async function mesclarRepetidos(tenantId = null) {
   return { grupos: grupos.length, mesclados };
 }
 
+// midia (foto/audio/video) guardada dentro do banco em base64: depois de MIDIA_RETENCAO_DIAS o arquivo sai e o TEXTO da conversa fica.
+// (sem isso o banco so cresce - ja eram 153 MB de 200 MB - e os backups ficam cada vez mais pesados)
+const MIDIA_RETENCAO_DIAS = 90;
+export async function limparMidiaAntiga() {
+  if (!pool) return 0;
+  await tabelasProntas;
+  const r = await pool.query(`UPDATE crm_mensagens SET midia_base64 = NULL WHERE midia_base64 IS NOT NULL AND criado_em < now() - ($1 || ' days')::interval`, [String(MIDIA_RETENCAO_DIAS)]);
+  return r.rowCount || 0;
+}
+export function iniciarLimpezaMidia() {
+  const rodar = async () => {
+    try {
+      const n = await limparMidiaAntiga();
+      if (n) console.log(`[crm] midia antiga removida do banco: ${n} arquivo(s) com mais de ${MIDIA_RETENCAO_DIAS} dias`);
+    } catch (err) { console.error('[crm] limpeza de midia:', err.message); }
+  };
+  setTimeout(rodar, 10 * 60 * 1000).unref();
+  setInterval(rodar, 24 * 60 * 60 * 1000).unref();
+}
+
+// pre-agendamento cuja data ja passou e o card continua em "Pre-agendado" (ninguem confirmou nem moveu): ganha a etiqueta pra equipe ver e resolver
+export const ETIQUETA_PRE_VENCIDO = 'Pré-agend. vencido';
+export async function etiquetarPreAgendamentosVencidos() {
+  if (!pool) return 0;
+  await tabelasProntas;
+  const r = await pool.query(
+    `UPDATE crm_contatos SET etiquetas = array_append(etiquetas, $1)
+      WHERE etapa = 'pre_agendado' AND (pre_agendamento->>'data') < to_char(now() AT TIME ZONE 'America/Maceio', 'YYYY-MM-DD')
+        AND NOT (etiquetas @> ARRAY[$1]::text[])`,
+    [ETIQUETA_PRE_VENCIDO],
+  );
+  return r.rowCount || 0;
+}
+export function iniciarEtiquetaPreAgendamentoVencido() {
+  const rodar = async () => {
+    try {
+      const n = await etiquetarPreAgendamentosVencidos();
+      if (n) console.log(`[crm] pre-agendamentos vencidos etiquetados: ${n}`);
+    } catch (err) { console.error('[crm] etiqueta de pre-agendamento vencido:', err.message); }
+  };
+  setTimeout(rodar, 5 * 60 * 1000).unref();
+  setInterval(rodar, 60 * 60 * 1000).unref();
+}
+
 export function iniciarVarreduraRepetidos() {
   const rodar = async () => {
     try {
@@ -1418,7 +1473,7 @@ export async function espelharFollowUp(tenantId, instancia, linhas) {
 export async function atendenteDoContato(tenantId, numero, instancia) {
   if (!pool) return { existe: false, atendenteId: null };
   await tabelasProntas;
-  const { rows } = await pool.query('SELECT atendente_id FROM crm_contatos WHERE tenant_id = $1 AND numero = $2 AND instancia = $3', [tenantId, numero, instancia]);
+  const { rows } = await pool.query('SELECT atendente_id FROM crm_contatos WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3', [tenantId, numerosDe(numero), instancia]);
   return { existe: !!rows[0], atendenteId: rows[0]?.atendente_id ?? null };
 }
 
@@ -1485,7 +1540,7 @@ export async function atribuirSeLivre(tenantId, contatoId, operadorId) {
 export async function assumirSeLivre(tenantId, numero, instancia, operadorId) {
   if (!pool) return;
   await tabelasProntas;
-  const { rows } = await pool.query(`SELECT id FROM crm_contatos WHERE tenant_id = $1 AND numero = $2 AND instancia = $3 AND atendente_id IS NULL`, [tenantId, numero, instancia]);
+  const { rows } = await pool.query(`SELECT id FROM crm_contatos WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3 AND atendente_id IS NULL`, [tenantId, numerosDe(numero), instancia]);
   if (rows[0]) await definirAtendente(tenantId, rows[0].id, operadorId);
 }
 

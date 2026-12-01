@@ -25,6 +25,7 @@ import * as autoAtendimento from './autoAtendimento.js';
 import * as autoArquivos from './autoAtendimentoArquivos.js';
 import * as crm from './crm.js';
 import * as chamadas from './chamadas.js';
+import * as errosSistema from './errosSistema.js';
 import * as disparos from './disparos.js';
 import * as clinicorp from './clinicorp.js';
 import * as relatoriosProgramados from './relatoriosProgramados.js';
@@ -66,6 +67,7 @@ const execAsync = promisify(exec);
 // pra TODOS os tenants de uma vez por causa de um erro isolado que nem precisava ser fatal. Loga
 // e segue rodando em vez de crashar - exceto uncaughtException, que deixa o processo num estado
 // desconhecido demais pra confiar; ai sim deixa o Docker Swarm reiniciar um processo limpo.
+errosSistema.instalarCapturaDeErros(); // todo console.error passa a ficar registrado (resumo diario no WhatsApp do dono)
 process.on('unhandledRejection', (err) => {
   console.error('Unhandled promise rejection (processo continua rodando):', err);
 });
@@ -1536,6 +1538,17 @@ async function processarMensagemEvolution(instanciaDoWebhook, data) {
           new Promise((_, reject) => setTimeout(() => reject(new Error('Demorou demais pra gerar uma resposta (mais de 55s)')), 55000)),
         ]);
         if (!resultado) return;
+        // o lead demonstrou interesse (o card ja foi pra "Em atendimento"): quem tem agenda/Clinicorp e cria o pre-agendamento e o
+        // Auto Atendimento. Passa ESTA MESMA mensagem pra ele (senao o lead que ja escolheu dia e hora ficava sem o pre-agendamento
+        // ate escrever de novo) e nao manda a resposta do Follow Up, que nao tem ferramenta de agenda.
+        if (resultado.interesse) {
+          const auto = await autoAtendimento.obterConfig(tenantId).catch(() => null);
+          const pausadoAgora = await crm.estaPausado(tenantId, numero, instanciaDoWebhook).catch(() => false);
+          if (auto?.ativo && auto.instancia === instanciaDoWebhook && !pausadoAgora && autoAtendimento.dentroDoHorario(auto)) {
+            await atenderContato(tenantId, numero, instanciaDoWebhook, auto, { texto, tipo, data });
+            return;
+          }
+        }
         await evolutionApi.enviarMensagemTextoPor(instanciaDoWebhook, numero, resultado.texto);
         crm.registrarMensagem(tenantId, { numero, instancia: instanciaDoWebhook, direcao: 'saida', tipo: 'text', texto: resultado.texto, autor: 'ia' })
           .catch((err) => console.error('Erro registrando mensagem no CRM:', err.message));
@@ -2492,7 +2505,7 @@ app.delete('/api/fu-inteligente/arquivos/:id', async (req, res) => {
 // ---- Lembretes da consulta agendada (vivem na aba Follow Up Inteligente, mesmo prefixo = mesma liberacao de aba) ----
 app.get('/api/fu-inteligente/lembretes', async (req, res) => {
   try {
-    res.json({ config: await lembretesConsulta.obterConfig(req.tenantId), arquivos: await lembretesConsulta.listarArquivos(req.tenantId), consultas: await lembretesConsulta.listarConsultas(req.tenantId) });
+    res.json({ config: await lembretesConsulta.obterConfig(req.tenantId), arquivos: await lembretesConsulta.listarArquivos(req.tenantId), consultas: await lembretesConsulta.listarConsultas(req.tenantId), profissionais: await lembretesConsulta.listarProfissionais(req.tenantId), agendadosSemConsulta: await lembretesConsulta.listarAgendadosSemConsulta(req.tenantId) });
   } catch (err) {
     res.status(500).json({ erro: err.message });
   }
@@ -2508,12 +2521,45 @@ app.post('/api/fu-inteligente/lembretes', async (req, res) => {
 });
 
 app.post('/api/fu-inteligente/lembretes/arquivos', async (req, res) => {
-  const { marco, nomeArquivo, mediaType, base64 } = req.body || {};
+  const { marco, nomeArquivo, mediaType, base64, profissional } = req.body || {};
   if (!marco || !nomeArquivo || !mediaType || !base64) return res.status(400).json({ erro: 'marco, nomeArquivo, mediaType e base64 sao obrigatorios' });
   try {
-    res.json({ ok: true, arquivo: await lembretesConsulta.salvarArquivo(req.tenantId, marco, nomeArquivo, Buffer.from(base64, 'base64'), mediaType) });
+    res.json({ ok: true, arquivo: await lembretesConsulta.salvarArquivo(req.tenantId, marco, nomeArquivo, Buffer.from(base64, 'base64'), mediaType, profissional || null) });
   } catch (err) {
     res.status(400).json({ erro: err.message });
+  }
+});
+
+// confirmacao e lembretes proprios por profissional (vale o do profissional do agendamento; sem config, o padrao da clinica)
+app.post('/api/fu-inteligente/lembretes/profissionais', async (req, res) => {
+  try {
+    res.json({ ok: true, profissional: await lembretesConsulta.salvarProfissional(req.tenantId, req.body || {}) });
+  } catch (err) {
+    res.status(400).json({ erro: err.message });
+  }
+});
+
+app.delete('/api/fu-inteligente/lembretes/profissionais/:chave', async (req, res) => {
+  try {
+    await lembretesConsulta.apagarProfissional(req.tenantId, req.params.chave);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ erro: err.message });
+  }
+});
+
+// nomes dos profissionais do Clinicorp (pra escolher na tela); sem Clinicorp ou com o limite estourado devolve lista vazia (da pra digitar o nome)
+const cacheProfissionaisLc = new Map();
+app.get('/api/fu-inteligente/lembretes/profissionais-clinicorp', async (req, res) => {
+  const c = cacheProfissionaisLc.get(req.tenantId);
+  if (c && Date.now() - c.em < 10 * 60 * 1000) return res.json({ nomes: c.nomes });
+  try {
+    const lista = await clinicorp.listProfessionals(req.tenantId);
+    const nomes = [...new Set((Array.isArray(lista) ? lista : []).map((p) => String(p.name || '').trim()).filter(Boolean))].sort();
+    cacheProfissionaisLc.set(req.tenantId, { nomes, em: Date.now() });
+    res.json({ nomes });
+  } catch {
+    res.json({ nomes: [] });
   }
 });
 
@@ -3567,6 +3613,15 @@ app.post('/api/chamadas/manual', async (req, res) => {
   }
 });
 
+app.post('/api/chamadas/:id/resultado', async (req, res) => {
+  try {
+    await chamadas.informarResultadoChamada(req.tenantId, req.params.id, req.body || {});
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({ erro: err.message });
+  }
+});
+
 app.delete('/api/chamadas/:id', async (req, res) => {
   try {
     await chamadas.apagarChamada(req.tenantId, req.params.id);
@@ -4082,6 +4137,11 @@ followUp.iniciarSchedulerFollowUp();
 // Scheduler do Follow Up Inteligente (cards por etapa do funil) - desativado por tenant por padrao.
 followUpInteligente.iniciarSchedulerFollowUpInteligente();
 lembretesConsulta.iniciarSchedulerLembretesConsulta();
+errosSistema.iniciarResumoDiario();
+errosSistema.iniciarVigiaConexoes();
+crm.iniciarEtiquetaPreAgendamentoVencido();
+crm.iniciarLimpezaMidia();
+chamadas.iniciarVigiaChamadas(); // fecha ligacoes que ficaram "tocando" sem aviso de encerramento
 funilFU.iniciarSchedulerFunilFollowUp();
 indicacoes.iniciarSchedulerIndicacoes();
 resgate.iniciarSchedulerResgate();

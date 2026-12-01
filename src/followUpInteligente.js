@@ -479,7 +479,14 @@ export async function processarCard(tenantId, card, config, { somenteContatoId =
       }
       if (!config.reforcoAtivo && estado.enviados + 1 >= card.dias_envio.length) await finalizar('concluido'); // com reforco, encerra depois dele
     } catch (err) {
-      console.error(`Erro no follow-up inteligente (card ${card.id}, contato ${c.id}, tenant ${tenantId}):`, err.message);
+      if (evolutionApi.ehNumeroSemWhatsapp(err)) {
+        // numero sem WhatsApp: encerra esse lead no card (senao tentava de novo a cada rodada) e etiqueta pra equipe corrigir o telefone
+        await pool.query(`UPDATE fui_execucoes SET finalizado = true, motivo = 'numero_sem_whatsapp' WHERE card_id = $1 AND contato_id = $2`, [card.id, c.id]).catch(() => {});
+        await crm.marcarSemWhatsapp(tenantId, c.numero, c.instancia).catch(() => {});
+        console.log(`[ffu] contato ${c.id} (tenant ${tenantId}): numero sem WhatsApp - encerrado nesse card e etiquetado`);
+      } else {
+        console.error(`Erro no follow-up inteligente (card ${card.id}, contato ${c.id}, tenant ${tenantId}):`, err.message);
+      }
     } finally {
       emProcessamento.delete(trava);
     }

@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="icon" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=20261128c" />
+  <link rel="stylesheet" href="style.css?v=20261130d" />
 </head>
 <body>
   <div id="loginScreen" class="login-screen">
@@ -1547,11 +1547,28 @@
             <button type="button" id="crmConversaAssumir" class="crm-btn-secundario">Assumir</button>
             <button type="button" id="crmConversaRetorno" class="crm-btn-secundario">Alerta de retorno</button>
             <button type="button" id="crmConversaFunilFu" class="crm-btn-secundario" title="Coloca este lead no Dia 0 do Funil Follow Up">+ Funil Follow Up</button>
+            <button type="button" id="crmConversaLigar" class="crm-btn-secundario" title="Ligar para este paciente e registrar a ligação no monitor">📞 Ligar</button>
             <button type="button" id="crmConversaNotasBtn" class="crm-btn-secundario" title="Anotações sobre este paciente">📝 Anotações</button>
             <button type="button" id="crmConversaPausar" class="crm-btn-secundario">Pausar auto-atendimento</button>
             <button type="button" id="crmConversaOcultar" class="crm-btn-secundario">Ocultar conversa</button>
             <button type="button" id="crmConversaApagar" class="crm-btn-perigo">Apagar conversa</button>
             <button type="button" id="crmConversaFechar">✕</button>
+          </div>
+        </div>
+        <div class="crm-ligar-painel" id="crmLigarPainel" hidden>
+          <div class="crm-ligar-linha" id="crmLigarEscolha">
+            <strong>Ligar por:</strong>
+            <button type="button" class="crm-btn-secundario" data-ligar="whatsapp">WhatsApp</button>
+            <button type="button" class="crm-btn-secundario" data-ligar="celular">Celular (telefone)</button>
+            <button type="button" class="crm-btn-secundario" id="crmLigarCancelar">Cancelar</button>
+          </div>
+          <div class="crm-ligar-linha" id="crmLigarResultado" hidden>
+            <strong id="crmLigarTitulo">Como foi a ligação?</strong>
+            <button type="button" class="crm-btn-secundario" data-resultado="atendida">Atendeu</button>
+            <input type="text" id="crmLigarDuracao" placeholder="duração (3:25)" size="10" />
+            <button type="button" class="crm-btn-secundario" data-resultado="perdida">Não atendeu</button>
+            <button type="button" class="crm-btn-secundario" data-resultado="recusada">Recusou</button>
+            <button type="button" class="crm-btn-secundario" id="crmLigarDepois">Informar depois</button>
           </div>
         </div>
         <div class="notas-painel" id="crmNotas" hidden></div>
@@ -1973,9 +1990,10 @@
     <div class="window-body tab-auto" id="tabChamadas" hidden>
       <div class="auto-coluna-esq">
         <div class="auto-aviso">
-          <strong>Como funciona:</strong> o WhatsApp não permite que um app faça a ligação por você - o que a Lumia faz é
-          <strong>monitorar</strong> as ligações do número conectado (recebidas, feitas pelo celular, atendidas, perdidas),
-          com horário e duração. Ligações feitas por fora (telefone comum, outro celular) você registra aqui na mão pra entrarem no mesmo relatório.
+          <strong>Como funciona:</strong> a Lumia <strong>monitora sozinha as ligações RECEBIDAS</strong> pelo WhatsApp do número
+          conectado (atendidas, perdidas, recusadas), com horário, tipo (voz ou vídeo) e duração quando o WhatsApp avisa o encerramento.
+          O WhatsApp <strong>não informa</strong> as ligações que o próprio celular faz (nem as de operadora), então as <strong>feitas</strong>
+          você registra aqui na mão: elas entram no mesmo relatório, junto com as tentativas por número.
         </div>
         <button type="button" id="chamadasAtivar">Ativar monitoramento nos números conectados</button>
         <p class="agenda-vazia" id="chamadasAtivarMsg"></p>
@@ -1987,9 +2005,10 @@
           <select id="chamadaDirecao"><option value="feita">Feita</option><option value="recebida">Recebida</option></select>
           <select id="chamadaStatus"><option value="atendida">Atendida</option><option value="perdida">Não atendida</option></select>
         </div>
+        <select id="chamadaCanal"><option value="whatsapp">Pelo WhatsApp</option><option value="celular">Pelo celular (operadora)</option></select>
         <div class="auto-upload-row">
           <input type="datetime-local" id="chamadaQuando" />
-          <input type="number" id="chamadaDuracao" min="0" placeholder="duração (min)" />
+          <input type="text" id="chamadaDuracao" placeholder="duração (ex: 3:25)" autocomplete="off" />
         </div>
         <input type="text" id="chamadaObs" placeholder="Observação (opcional)" autocomplete="off" />
         <p class="agenda-erro" id="chamadaErro" hidden></p>
@@ -2006,6 +2025,7 @@
         </div>
         <div id="chamadasResumo" class="chamadas-resumo"></div>
         <div id="chamadasHoras" class="chamadas-horas"></div>
+        <div id="chamadasNumeros"></div>
         <div id="chamadasLista"></div>
       </div>
     </div>
@@ -2446,10 +2466,10 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261128h"></script>
+  <script src="app.js?v=20261130d"></script>
   <script src="copiar-nome.js?v=20261123a"></script>
   <script src="rolagem.js?v=20261123b"></script>
   <script src="retorno.js?v=20261124a"></script>
-  <script src="lembretes-consulta.js?v=20261128b"></script>
+  <script src="lembretes-consulta.js?v=20261130c"></script>
 </body>
 </html>
