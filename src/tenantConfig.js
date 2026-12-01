@@ -32,6 +32,8 @@ async function garantirTabelas() {
   // obterClinicorp/obterTrello devolverem null enquanto estiver falso, como se o tenant nao
   // tivesse configurado nada. Reversivel, sem perder o que ja foi cadastrado.
   await pool.query(`ALTER TABLE tenant_config ADD COLUMN IF NOT EXISTS clinicorp_ativo BOOLEAN NOT NULL DEFAULT true;`);
+  // codigo de acesso do Agendamento Online do Clinicorp (Configuracoes > Agendamento Online): sem ele a API nao devolve os dias/horarios disponiveis
+  await pool.query(`ALTER TABLE tenant_config ADD COLUMN IF NOT EXISTS clinicorp_codigo_acesso TEXT;`);
   await pool.query(`ALTER TABLE tenant_config ADD COLUMN IF NOT EXISTS trello_ativo BOOLEAN NOT NULL DEFAULT true;`);
   // ids das contas de anuncio (Meta Ads) que o tenant tirou dos relatorios automaticos - a
   // conta continua conectada e utilizavel pelo chat/ferramentas, so fica de fora do que os
@@ -91,7 +93,7 @@ export const tabelasProntas = garantirTabelas().catch((err) => {
 // obterStatusIntegracoes/obterResumo, que precisam saber se ta configurado mesmo desativado)
 async function _lerClinicorpBruto(tenantId) {
   const { rows } = await pool.query(
-    'SELECT clinicorp_api_user, clinicorp_api_token_enc, clinicorp_subscriber_id, clinicorp_default_business_id, clinicorp_ativo FROM tenant_config WHERE tenant_id = $1',
+    'SELECT clinicorp_api_user, clinicorp_api_token_enc, clinicorp_subscriber_id, clinicorp_default_business_id, clinicorp_ativo, clinicorp_codigo_acesso FROM tenant_config WHERE tenant_id = $1',
     [tenantId],
   );
   return rows[0] || null;
@@ -110,7 +112,17 @@ export async function obterClinicorp(tenantId) {
     apiToken: decrypt(linha.clinicorp_api_token_enc),
     subscriberId: linha.clinicorp_subscriber_id,
     defaultBusinessId: linha.clinicorp_default_business_id,
+    codigoAcesso: linha.clinicorp_codigo_acesso || null,
   };
+}
+
+// guarda so o codigo de acesso do Agendamento Online (sem precisar reenviar usuario/token)
+export async function salvarCodigoAcessoClinicorp(tenantId, codigo) {
+  if (!pool) throw new Error('Precisa do Postgres configurado.');
+  await tabelasProntas;
+  const limpo = String(codigo || '').trim().slice(0, 200) || null;
+  const { rowCount } = await pool.query('UPDATE tenant_config SET clinicorp_codigo_acesso = $2, atualizado_em = now() WHERE tenant_id = $1 AND clinicorp_api_user IS NOT NULL', [tenantId, limpo]);
+  if (!rowCount) throw new Error('Conecte o Clinicorp desse cliente antes de salvar o codigo de acesso.');
 }
 
 export async function salvarClinicorp(tenantId, { apiUser, apiToken, subscriberId, defaultBusinessId }) {
@@ -439,7 +451,7 @@ export async function obterResumo(tenantId) {
   const clinicorp = clinicorpBruto?.clinicorp_api_user ? clinicorpBruto : null;
   const trello = trelloBruto?.trello_api_key ? trelloBruto : null;
   return {
-    clinicorp: clinicorp ? { apiUser: clinicorp.clinicorp_api_user, subscriberId: clinicorp.clinicorp_subscriber_id } : null,
+    clinicorp: clinicorp ? { apiUser: clinicorp.clinicorp_api_user, subscriberId: clinicorp.clinicorp_subscriber_id, temCodigoAcesso: !!clinicorp.clinicorp_codigo_acesso } : null,
     metaAds: metaAdsTokens.map((t) => t.label),
     trello: !!trello,
   };
@@ -460,6 +472,7 @@ export async function obterStatusIntegracoes(tenantId) {
       conectado: !!clinicorpBruto?.clinicorp_api_user,
       ativo: clinicorpBruto?.clinicorp_ativo !== false,
       apiUser: clinicorpBruto?.clinicorp_api_user || null,
+      temCodigoAcesso: !!clinicorpBruto?.clinicorp_codigo_acesso,
     },
     trello: {
       conectado: !!trelloBruto?.trello_api_key,

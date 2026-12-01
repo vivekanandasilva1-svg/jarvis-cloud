@@ -9394,7 +9394,30 @@ async function selecionarCliente(id, nome, username) {
     }
   });
   clinicorpForm.append(ccApiUser, ccApiToken, ccSubscriber, ccBusiness, ccSalvar);
+  // codigo de acesso do Agendamento Online (Clinicorp > Configuracoes > Agendamento Online): a IA so oferece/marca dias e horarios ABERTOS com ele
+  const ccCodigoForm = document.createElement('div');
+  ccCodigoForm.className = 'cliente-form';
+  const ccCodigo = document.createElement('input'); ccCodigo.placeholder = resumo.clinicorp?.temCodigoAcesso ? 'Código de acesso salvo (digite pra trocar)' : 'Código de acesso do Agendamento Online';
+  const ccCodigoSalvar = document.createElement('button'); ccCodigoSalvar.type = 'button'; ccCodigoSalvar.textContent = 'Salvar código de acesso';
+  ccCodigoSalvar.addEventListener('click', async () => {
+    try {
+      const res = await fetch(`/api/admin/tenants/${id}/integracoes/clinicorp-codigo`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-app-password': appPassword }, body: JSON.stringify({ codigo: ccCodigo.value.trim() }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.erro || 'erro desconhecido');
+      ccCodigo.value = '';
+      mostrarAviso('Código de acesso salvo', 'ok');
+      carregarClientes();
+    } catch (err) {
+      mostrarAviso(`Não consegui salvar: ${err.message}`, 'erro');
+    }
+  });
+  ccCodigoForm.append(ccCodigo, ccCodigoSalvar);
+  const ccCodigoDica = document.createElement('p');
+  ccCodigoDica.className = 'cliente-status';
+  ccCodigoDica.textContent = resumo.clinicorp?.temCodigoAcesso ? 'A IA confere dias abertos/bloqueados no Clinicorp antes de agendar.' : 'Sem o código de acesso a IA não consegue conferir dias bloqueados (e não agenda direto).';
   clienteIntegracoesPainel.appendChild(clinicorpForm);
+  clienteIntegracoesPainel.appendChild(ccCodigoForm);
+  clienteIntegracoesPainel.appendChild(ccCodigoDica);
 
   // ---- Meta Ads ----
   const metaAdsLabel = document.createElement('label'); metaAdsLabel.className = 'auto-label'; metaAdsLabel.textContent = 'Meta Ads';

@@ -6,7 +6,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import * as tenantConfig from './tenantConfig.js';
 import { mapEmLotes } from './lotes.js';
 
-const BASE_URL = 'https://api.clinicorp.com/rest/v1';
+const BASE_URL = process.env.CLINICORP_BASE_URL || 'https://api.clinicorp.com/rest/v1'; // (a variavel so existe pra teste)
 
 async function credenciais(tenantId) {
   const cfg = await tenantConfig.obterClinicorp(tenantId);
@@ -18,6 +18,7 @@ async function credenciais(tenantId) {
     // numero, nao string - o endpoint de criar agendamento valida o tipo e rejeita (400
     // "Clinic_BusinessId nao pode ser string") se vier como texto
     defaultBusinessId: Number(cfg.defaultBusinessId),
+    codigoAcesso: cfg.codigoAcesso || null,
   };
 }
 
@@ -139,6 +140,7 @@ export async function listProfessionals(tenantId, { fromOnlineScheduling } = {})
 // code_link: codigo de acesso do agendamento online (Configuracoes > Agendamento Online no Clinicorp)
 export async function getAvailableDays(tenantId, { from, to, includeHolidays, codeLink } = {}) {
   const cfg = await credenciais(tenantId);
+  codeLink = codeLink || cfg.codigoAcesso || undefined;
   return request(tenantId, 'GET', '/appointment/get_avaliable_days', {
     query: {
       subscriber_id: cfg.subscriberId,
@@ -547,4 +549,67 @@ export async function getPatientEstimatesSum(tenantId, { from, to, businessId } 
   return request(tenantId, 'GET', '/patient/list_estimates', {
     query: { subscriber_id: cfg.subscriberId, from, to, business_id: businessId || cfg.defaultBusinessId },
   });
+}
+
+
+// ---------- disponibilidade REAL (dias/horarios abertos, ja sem bloqueios, feriados e dias fechados) ----------
+// Vem do Agendamento Online do Clinicorp e exige o "codigo de acesso" da clinica (tenant_config.clinicorp_codigo_acesso).
+// O formato da resposta pode variar, entao a leitura e tolerante: acha as datas (e os horarios, se vierem) em qualquer lugar do JSON.
+const RE_DATA = /^\d{4}-\d{2}-\d{2}/;
+const RE_HORA = /^\d{2}:\d{2}/;
+
+function dataDoObjeto(x) {
+  for (const k of ['date', 'Date', 'day', 'Day', 'data', 'Data', 'availableDate', 'AvailableDate']) {
+    const v = x[k];
+    if (typeof v === 'string' && RE_DATA.test(v)) return v.slice(0, 10);
+    if (typeof v === 'number' && /^\d{8}$/.test(String(v))) { const s = String(v); return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`; }
+  }
+  return null;
+}
+
+function horasDoValor(v, horas) {
+  if (typeof v === 'string') { if (RE_HORA.test(v)) horas.add(v.slice(0, 5)); return; }
+  if (Array.isArray(v)) { v.forEach((i) => horasDoValor(i, horas)); return; }
+  if (v && typeof v === 'object') {
+    for (const k of ['time', 'Time', 'fromTime', 'from', 'start', 'hour', 'Hour', 'horario']) if (typeof v[k] === 'string' && RE_HORA.test(v[k])) horas.add(v[k].slice(0, 5));
+    for (const vv of Object.values(v)) if (vv && typeof vv === 'object') horasDoValor(vv, horas);
+  }
+}
+
+export function normalizarDisponibilidade(dados) {
+  const dias = new Map(); // 'AAAA-MM-DD' -> Set de 'HH:MM'
+  const marca = (data, horas) => { const s = dias.get(data) || new Set(); horas.forEach((h) => s.add(h)); dias.set(data, s); };
+  const visitar = (x) => {
+    if (Array.isArray(x)) { x.forEach(visitar); return; }
+    if (typeof x === 'string') { if (RE_DATA.test(x)) marca(x.slice(0, 10), []); return; }
+    if (!x || typeof x !== 'object') return;
+    const data = dataDoObjeto(x);
+    if (data) {
+      const horas = new Set();
+      for (const [k, v] of Object.entries(x)) if (v && typeof v === 'object') horasDoValor(v, horas);
+      for (const k of ['fromTime', 'time', 'Time']) if (typeof x[k] === 'string' && RE_HORA.test(x[k])) horas.add(x[k].slice(0, 5));
+      marca(data, horas);
+      return;
+    }
+    for (const [k, v] of Object.entries(x)) {
+      if (RE_DATA.test(k)) { const horas = new Set(); horasDoValor(v, horas); marca(k.slice(0, 10), horas); } else if (v && typeof v === 'object') visitar(v);
+    }
+  };
+  visitar(dados);
+  return [...dias.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([data, horas]) => ({ data, horarios: horas.size ? [...horas].sort() : null }));
+}
+
+const cacheDisp = new Map();
+// { configurado:false } sem codigo de acesso; { configurado:true, dias:[{data, horarios|null}] } com ele. Lanca erro se a API falhar.
+export async function disponibilidade(tenantId, { from, to } = {}) {
+  const cfg = await credenciais(tenantId);
+  if (!cfg.codigoAcesso) return { configurado: false };
+  const chave = `${tenantId}|${from}|${to}`;
+  const guardado = cacheDisp.get(chave);
+  if (guardado && Date.now() - guardado.em < 3 * 60000) return guardado.dados;
+  const bruto = await getAvailableDays(tenantId, { from, to });
+  if (bruto && typeof bruto === 'object' && !Array.isArray(bruto) && bruto.Error) throw new Error(bruto.Message || `Clinicorp erro ${bruto.Error}`);
+  const dados = { configurado: true, dias: normalizarDisponibilidade(bruto) };
+  cacheDisp.set(chave, { em: Date.now(), dados });
+  return dados;
 }

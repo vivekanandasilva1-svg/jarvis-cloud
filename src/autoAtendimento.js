@@ -200,9 +200,25 @@ const TOOL_AGENDA_LISTAR_INTERNA = {
   },
 };
 
+// categoria que a IA grava nos agendamentos que ELA cria no Clinicorp - e o que permite saber depois quais ela pode cancelar
+const CATEGORIA_IA = 'Auto atendimento WhatsApp';
+
+const TOOL_CLINICORP_DISPONIBILIDADE = {
+  name: 'clinicorp_dias_e_horarios_disponiveis',
+  description: 'Consulta no Clinicorp os DIAS e HORARIOS realmente ABERTOS pra agendar num periodo (ja descontando dias bloqueados, feriados, dias fechados e horarios ocupados). E a fonte OFICIAL do que pode ser oferecido: use SEMPRE antes de oferecer dia/horario ou marcar, e ofereca SO o que aparecer aqui. Um dia que NAO aparece na lista esta bloqueado/fechado - nunca ofereca nem marque nele. Se devolver configurado:false, nao ha como conferir a disponibilidade: nao ofereca horarios especificos, anote a preferencia do contato e diga que uma atendente confirma.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      from: { type: 'string', description: 'Inicio do periodo, formato AAAA-MM-DD' },
+      to: { type: 'string', description: 'Fim do periodo, formato AAAA-MM-DD (de preferencia no maximo 14 dias depois do inicio)' },
+    },
+    required: ['from', 'to'],
+  },
+};
+
 const TOOL_CLINICORP_CONSULTAR_AGENDA = {
   name: 'clinicorp_consultar_agenda_medico',
-  description: 'Lista os horarios JA OCUPADOS de um dentista especifico da clinica (Clinicorp) num periodo - use antes de marcar, pra saber o que sugerir. Passe o nome do medico como o contato falou (ex: "Dr. Thales", "Dra. Vanessa") - o sistema encontra o profissional certo pelo nome.',
+  description: 'Lista os horarios JA OCUPADOS de um dentista especifico da clinica (Clinicorp) num periodo. ATENCAO: isso mostra so o que esta OCUPADO - NAO mostra dias bloqueados nem feriados; pra saber o que pode ser oferecido use clinicorp_dias_e_horarios_disponiveis. Passe o nome do medico como o contato falou (ex: "Dr. Thales", "Dra. Vanessa") - o sistema encontra o profissional certo pelo nome.',
   input_schema: {
     type: 'object',
     properties: {
@@ -342,6 +358,7 @@ export function montarTools(config, listaArquivos) {
   const TOOLS = [];
   if (config.agendarAgendaInterna) TOOLS.push(TOOL_AGENDA_LISTAR_INTERNA);
   if (config.agendarClinicorp) {
+    TOOLS.push(TOOL_CLINICORP_DISPONIBILIDADE);
     TOOLS.push(TOOL_CLINICORP_CONSULTAR_AGENDA);
     TOOLS.push(TOOL_CLINICORP_BUSCAR_PACIENTE);
     TOOLS.push(TOOL_CLINICORP_CADASTRAR_PACIENTE);
@@ -362,6 +379,17 @@ export function montarTools(config, listaArquivos) {
 function normalizarNome(s) {
   return (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/^dr\.?a?\.?\s+/, '').trim();
 }
+// true so se o agendamento (id do Clinicorp) e do paciente dessa conversa E foi criado pela propria IA (categoria CATEGORIA_IA)
+async function agendamentoCriadoPelaIA(tenantId, numero, idAgendamento) {
+  const paciente = await clinicorp.findPatient(tenantId, { phone: numero });
+  const patientId = paciente?.Id ?? paciente?.PersonId ?? paciente?.PatientId ?? paciente?.id;
+  if (!patientId) return false;
+  const dia = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const lista = await clinicorp.listAppointments(tenantId, { patientId, from: dia(-120), to: dia(400), includeCanceled: 'X' });
+  const ag = lista.find((x) => String(x.id) === String(idAgendamento));
+  return !!ag && ag.CategoryDescription === CATEGORIA_IA;
+}
+
 async function resolverMedico(tenantId, nomeFalado) {
   const profissionais = await clinicorp.listProfessionals(tenantId);
   const alvo = normalizarNome(nomeFalado);
@@ -481,10 +509,24 @@ const resumoAg = (a) => `${a.data.split('-').reverse().join('/')} as ${a.de}${a.
 // resposta da IA que AFIRMA que o agendamento/pre-agendamento foi feito (usada pela rede de seguranca em processarMensagem)
 const AFIRMA_AGENDAMENTO = /(deixei|registrei|anotei|reservei|fiz|fechei)\b[^.!?\n]{0,40}(pr[eé]-?agend|agend|hor[aá]rio)|(ficou|est[aá]|foi|ficam|fica)\s+(pr[eé]-?)?agendad|(pr[eé]-?agendamento|agendamento)\s+(est[aá]\s+|foi\s+|ficou\s+)?(feito|confirmad|marcad|registrad|realizad)|seu\s+(pr[eé]-?)?agendamento\s+(para|de|em)/i;
 
-async function runTool(name, input, contexto) {
+export async function runTool(name, input, contexto) {
   const tenantId = contexto.tenantId;
   try {
     if (name === 'agenda_listar_eventos') return await agenda.listarEventos(tenantId, input.from, input.to);
+
+    if (name === 'clinicorp_dias_e_horarios_disponiveis') {
+      try {
+        const disp = await clinicorp.disponibilidade(tenantId, { from: input.from, to: input.to });
+        if (!disp.configurado) return { configurado: false, aviso: 'O codigo de acesso do Agendamento Online do Clinicorp nao esta configurado: NAO da pra conferir os dias abertos/bloqueados. Nao ofereca dia/horario especifico como disponivel - anote a preferencia do contato (dia/periodo) e diga que uma atendente vai confirmar a disponibilidade.' };
+        return {
+          configurado: true,
+          diasAbertos: disp.dias.map((d) => ({ data: d.data, horariosLivres: d.horarios || 'horarios nao informados - confira o horario na agenda do medico' })),
+          aviso: 'SO esses dias estao abertos. Qualquer outro dia do periodo esta bloqueado/fechado/feriado ou sem horario - nao ofereca nem marque.',
+        };
+      } catch (err) {
+        return { erro: `Nao consegui conferir a disponibilidade no Clinicorp agora: ${err.message}`, aviso: 'NAO ofereca nem marque horario sem conferir - diga que uma atendente confirma a disponibilidade.' };
+      }
+    }
 
     if (name === 'clinicorp_consultar_agenda_medico') {
       const medico = await resolverMedico(tenantId, input.medico);
@@ -610,6 +652,8 @@ async function runTool(name, input, contexto) {
               cancelado: a.Canceled === 'X',
               motivoCancelamento: a.Canceled === 'X' ? a.CancelReason : undefined,
               categoria: a.CategoryDescription,
+              // so os agendamentos criados pela PROPRIA IA podem ser cancelados por ela; os da equipe nao
+              criadoPelaIA: a.CategoryDescription === CATEGORIA_IA,
             }));
           }
         } catch (err) {
@@ -627,6 +671,11 @@ async function runTool(name, input, contexto) {
       const resultado = {};
       if (input.clinicorpId) {
         try {
+          // TRAVA: a IA nunca cancela agendamento feito pela equipe humana - so os que ela mesma criou
+          if (!(await agendamentoCriadoPelaIA(tenantId, contexto.numero, input.clinicorpId))) {
+            resultado.clinicorp = { ok: false, bloqueado: true, erro: 'Esse agendamento foi feito pela EQUIPE (atendente), nao pela IA - NAO posso cancelar nem alterar. Diga ao contato que uma atendente vai cuidar disso e NAO afirme que foi cancelado.' };
+            return resultado;
+          }
           await clinicorp.cancelAppointment(tenantId, { id: input.clinicorpId });
           resultado.clinicorp = { ok: true };
         } catch (err) {
@@ -674,6 +723,21 @@ async function runTool(name, input, contexto) {
           const data = input.inicio.slice(0, 10);
           const de = input.inicio.slice(11, 16);
           const ate = input.fim.slice(11, 16);
+
+          // DISPONIBILIDADE REAL no Clinicorp (trava no codigo, nao so no prompt): nunca marca em dia bloqueado/fechado/feriado nem em horario fora da agenda aberta
+          let disp;
+          try {
+            disp = await clinicorp.disponibilidade(tenantId, { from: data, to: data });
+          } catch (err) {
+            throw new Error(`Nao consegui conferir a disponibilidade no Clinicorp agora (${err.message}) - NAO marquei. Avise o contato que uma atendente confirma o horario.`);
+          }
+          if (disp.configurado) {
+            const dia = disp.dias.find((d) => d.data === data);
+            if (!dia) throw new Error(`O dia ${data.split('-').reverse().join('/')} NAO esta disponivel no Clinicorp (bloqueado, fechado ou feriado) - NAO marquei. Consulte clinicorp_dias_e_horarios_disponiveis e ofereca outro dia.`);
+            if (dia.horarios && !dia.horarios.includes(de)) throw new Error(`O horario ${de} NAO esta livre no dia ${data.split('-').reverse().join('/')} (horarios livres: ${dia.horarios.join(', ')}) - NAO marquei. Ofereca um desses horarios.`);
+          } else if (config.agendamentoDiretoClinicorp !== false) {
+            throw new Error('Nao da pra marcar direto no Clinicorp: o codigo de acesso do Agendamento Online nao esta configurado, entao nao ha como conferir dias bloqueados. NAO marquei - registre so como pre-agendamento/preferencia e diga que uma atendente confirma.');
+          }
 
           // olha quem ja esta marcado com esse medico nesse dia, pra checar duplicidade e o
           // limite de 2 pessoas diferentes no mesmo horario antes de tentar criar de verdade
@@ -735,7 +799,7 @@ async function runTool(name, input, contexto) {
                 fromTime: de,
                 toTime: ate,
                 dentistId: medico.id,
-                categoryDescription: 'Auto atendimento WhatsApp',
+                categoryDescription: CATEGORIA_IA,
                 notes: input.resumo,
               });
               resultado.clinicorp = { ok: true, medico: medico.name };
@@ -1150,7 +1214,7 @@ async function montarContextoTemporal(tenantId, numero, config, sessao, temConve
 function avisoAgendamentoClinicorp(config) {
   if (!config.agendarClinicorp || config.agendamentoDiretoClinicorp !== false) return '';
   if (config.faltoso) return AVISO_AGENDAMENTO_FALTOSO; // lead que faltou: mesmo pre-agendamento, mas com a formulacao combinada pro paciente
-  return '\n\nIMPORTANTE sobre agendar no Clinicorp: o agendamento direto esta DESLIGADO pra essa clinica. Voce pode consultar disponibilidade normalmente (clinicorp_consultar_agenda_medico) e combinar data/horario com o contato, mas criar_agendamento so registra um PRE-agendamento - NAO cria o compromisso de verdade no Clinicorp. Depois de chamar a ferramenta e ver preAgendamento:true no resultado, diga pro contato algo como "Show, deixei pré-agendado pra [data] às [hora] - uma de nossas atendentes vai te confirmar em breve por ligação ou WhatsApp." NUNCA diga que esta confirmado, marcado ou garantido - use sempre a palavra "pré-agendamento" e deixe claro que falta a confirmacao humana. Fluxo: quando o contato demonstrar que quer agendar, consulte os horarios livres reais, ofereca 2 ou 3 opcoes de dia/horario, e assim que ele escolher uma (e voce tiver o nome completo dele), chame criar_agendamento NA HORA - e isso que coloca o contato na coluna "Pré-agendamento" do CRM com dia/horario/medico anotados pra atendente confirmar. Nao deixe de chamar a ferramenta so porque nao vai ser confirmado agora.';
+  return '\n\nIMPORTANTE sobre agendar no Clinicorp: o agendamento direto esta DESLIGADO pra essa clinica. Voce pode consultar disponibilidade normalmente (clinicorp_dias_e_horarios_disponiveis e clinicorp_consultar_agenda_medico) e combinar data/horario com o contato, mas criar_agendamento so registra um PRE-agendamento - NAO cria o compromisso de verdade no Clinicorp. Depois de chamar a ferramenta e ver preAgendamento:true no resultado, diga pro contato algo como "Show, deixei pré-agendado pra [data] às [hora] - uma de nossas atendentes vai te confirmar em breve por ligação ou WhatsApp." NUNCA diga que esta confirmado, marcado ou garantido - use sempre a palavra "pré-agendamento" e deixe claro que falta a confirmacao humana. Fluxo: quando o contato demonstrar que quer agendar, consulte os horarios livres reais, ofereca 2 ou 3 opcoes de dia/horario, e assim que ele escolher uma (e voce tiver o nome completo dele), chame criar_agendamento NA HORA - e isso que coloca o contato na coluna "Pré-agendamento" do CRM com dia/horario/medico anotados pra atendente confirmar. Nao deixe de chamar a ferramenta so porque nao vai ser confirmado agora.';
 }
 
 // aviso dinamico, colocado no FIM do prompt (maior prioridade/recencia) - o prompt customizado
@@ -1175,11 +1239,13 @@ const AVISO_DATAS_PASSADAS = `\n\nSobre datas/agendamentos: nunca confirme ou tr
 
 REGRA CRITICA sobre confirmar agendamento: so diga pro contato que o agendamento esta confirmado/marcado DEPOIS de chamar criar_agendamento e ver no resultado que o destino configurado voltou com "ok: true" - nunca diga "confirmado" ou "marcado" so porque decidiu marcar ou porque a conversa chegou nesse ponto, isso seria inventar um agendamento que nao existe de verdade. Se o resultado vier com erro, NUNCA finja sucesso pro contato - explique o problema (outro horario, tente de novo) ou avise que precisa verificar manualmente. Se o contato ainda nao tem cadastro de paciente no Clinicorp (confira com clinicorp_buscar_paciente antes de marcar pela primeira vez), pergunte nome completo e data de nascimento e cadastre de verdade com clinicorp_cadastrar_paciente antes de criar o agendamento - nunca deixe o cadastro incompleto ou pule essa etapa.
 
-REGRA CRITICA sobre cancelar agendamento: quando o contato pedir pra cancelar/remover um agendamento, voce TEM a ferramenta cancelar_agendamento pra fazer isso de verdade - nunca diga que "nao tem como excluir por aqui" ou que vai "sinalizar pra equipe cancelar manualmente", isso e falso, voce pode cancelar direto. Fluxo: use verificar_comparecimento (com o periodo cobrindo a data do agendamento, que pode ser futura) pra achar o id certo, confirme com o contato qual agendamento exatamente se houver mais de um, chame cancelar_agendamento com esse id, e so confirme o cancelamento pro contato depois de ver ok:true no resultado.
+REGRA CRITICA sobre cancelar agendamento: voce SO pode cancelar agendamentos que VOCE MESMA criou (verificar_comparecimento mostra criadoPelaIA:true). Agendamento feito pela EQUIPE/atendente humana (criadoPelaIA:false) voce NUNCA cancela, remove nem altera - diga com educacao que uma atendente vai cuidar disso e nao afirme que foi cancelado. Para os que voce criou, voce TEM a ferramenta cancelar_agendamento. Fluxo: use verificar_comparecimento (com o periodo cobrindo a data do agendamento, que pode ser futura) pra achar o id certo, confirme com o contato qual agendamento exatamente se houver mais de um, chame cancelar_agendamento com esse id, e so confirme o cancelamento pro contato depois de ver ok:true no resultado.
 
 REGRA CRITICA sobre evitar cadastro de paciente duplicado: a busca do Clinicorp por nome (clinicorp_buscar_paciente) exige o nome EXATO como esta cadastrado - um nome parecido mas nao identico (ex: contato diz "Vivekananda Silva" mas o cadastro real e "Vivekananda Francisco da Silva Filho") NAO aparece na busca, entao "nao encontrado" nao significa necessariamente que o contato e paciente novo. Por isso, antes de cadastrar um paciente novo (clinicorp_cadastrar_paciente), SEMPRE pergunte diretamente pro contato "voce ja e paciente da clinica ou seria seu primeiro cadastro?" - se ele disser que ja e paciente, peça o nome completo EXATO (ou telefone que costuma usar) e tente a busca de novo antes de criar um cadastro novo. So cadastre quando o contato confirmar que e cliente/paciente novo.
 
-REGRA CRITICA sobre agendar e confirmar (Clinicorp): assim que o contato demonstrar interesse em agendar, ou falar de confirmar, remarcar ou "minha consulta", va direto ao agendamento sem enrolar e, ANTES de oferecer horario, chame clinicorp_situacao_do_paciente. Se ele ja tiver agendamento futuro, traga essa informacao (dia, horario e profissional) e pergunte se quer confirmar, remarcar ou marcar outro - nunca ofereca horario novo como se nao houvesse nada marcado e nunca crie um segundo agendamento por conta propria. Se ja for paciente, use o patientId encontrado - nunca cadastre de novo. O sistema tambem barra no codigo cadastro duplicado e agendamento duplicado: se uma ferramenta devolver aviso de duplicidade ou erro de conferencia, siga o que o aviso diz, nao tente contornar e nunca afirme que "nao tem agendamento" quando a consulta ao Clinicorp falhou. Ao falar de agendamentos, mostre so os do proprio contato; se o cadastro so foi achado pelo nome (telefone diferente), confirme a data de nascimento antes de revelar qualquer dado.`;
+REGRA CRITICA sobre agendar e confirmar (Clinicorp): assim que o contato demonstrar interesse em agendar, ou falar de confirmar, remarcar ou "minha consulta", va direto ao agendamento sem enrolar e, ANTES de oferecer horario, chame clinicorp_situacao_do_paciente. Se ele ja tiver agendamento futuro, traga essa informacao (dia, horario e profissional) e pergunte se quer confirmar, remarcar ou marcar outro - nunca ofereca horario novo como se nao houvesse nada marcado e nunca crie um segundo agendamento por conta propria. Se ja for paciente, use o patientId encontrado - nunca cadastre de novo. O sistema tambem barra no codigo cadastro duplicado e agendamento duplicado: se uma ferramenta devolver aviso de duplicidade ou erro de conferencia, siga o que o aviso diz, nao tente contornar e nunca afirme que "nao tem agendamento" quando a consulta ao Clinicorp falhou. Ao falar de agendamentos, mostre so os do proprio contato; se o cadastro so foi achado pelo nome (telefone diferente), confirme a data de nascimento antes de revelar qualquer dado.
+
+REGRA CRITICA sobre disponibilidade (Clinicorp): ANTES de oferecer qualquer dia ou horario, e antes de marcar, chame clinicorp_dias_e_horarios_disponiveis e ofereca SOMENTE dias e horarios que aparecerem la. Dia que nao aparece esta bloqueado, fechado ou feriado: nunca ofereca nem marque nele, mesmo que o paciente peca - explique com educacao e ofereca outro dia. Se a ferramenta falhar ou devolver configurado:false, nao ofereca horario especifico como disponivel: anote a preferencia do contato e diga que uma atendente confirma a disponibilidade. O sistema tambem barra no codigo qualquer agendamento em dia bloqueado.`;
 
 // O system prompt sai em DOIS blocos pra dar pra usar prompt caching (ver docs da Anthropic: o
 // cache e um casamento de prefixo - qualquer byte diferente no inicio invalida tudo que vem

@@ -663,6 +663,16 @@ app.post('/api/admin/tenants/:id/integracoes/clinicorp', exigirSuperAdmin, async
   }
 });
 
+// codigo de acesso do Agendamento Online do Clinicorp (Configuracoes > Agendamento Online): habilita a IA a ver dias/horarios abertos e dias bloqueados
+app.post('/api/admin/tenants/:id/integracoes/clinicorp-codigo', exigirSuperAdmin, async (req, res) => {
+  try {
+    await tenantConfig.salvarCodigoAcessoClinicorp(Number(req.params.id), req.body?.codigo);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({ erro: err.message });
+  }
+});
+
 app.post('/api/admin/tenants/:id/integracoes/metaads', exigirSuperAdmin, async (req, res) => {
   const { tokens } = req.body || {};
   if (!Array.isArray(tokens)) return res.status(400).json({ erro: 'tokens precisa ser uma lista de {label, token}' });
