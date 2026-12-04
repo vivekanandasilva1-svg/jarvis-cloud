@@ -24,6 +24,8 @@ async function garantirTabelas() {
   // super_admin = enxerga a aba "Clientes" (criar/gerenciar outros tenants) - so o dono da
   // Lumia (tenant 1) tem isso; nenhum cliente que comprar o produto deve ver essa aba
   await pool.query(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS super_admin BOOLEAN NOT NULL DEFAULT false;`);
+  // conta (ex: a conta de cliente do proprio dono) que tambem ve o botao de saldo da IA e o atalho de recarga - so o administrador liga, direto no banco
+  await pool.query(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS ver_saldo_ia BOOLEAN NOT NULL DEFAULT false;`);
   await pool.query(`UPDATE tenants SET super_admin = true WHERE id = 1 AND super_admin = false;`);
   // periodo de contratacao do cliente (acesso geral a Lumia) - NULL = vitalicio. Mesmo modelo
   // do proposta_acesso_expira_em do Gerador de Propostas, so que pro produto principal.
@@ -232,7 +234,7 @@ export async function autenticar(username, senha) {
 export async function obterPorId(id) {
   if (!pool) return null;
   await tabelasProntas;
-  const { rows } = await pool.query('SELECT id, slug, nome, username, ativo, super_admin, permite_colaboradores FROM tenants WHERE id = $1', [id]);
+  const { rows } = await pool.query('SELECT id, slug, nome, username, ativo, super_admin, permite_colaboradores, ver_saldo_ia FROM tenants WHERE id = $1', [id]);
   return rows[0] || null;
 }
 

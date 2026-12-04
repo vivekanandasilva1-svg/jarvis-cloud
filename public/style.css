@@ -4247,3 +4247,8 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 .tab-empresa .sn-det p { margin: 2px 0 0; font-size: 12px; line-height: 1.4; }
 .tab-empresa .sn-cuidado { color: #ffb347 !important; }
 .tab-empresa .sn-vazio { font-size: 12px; color: var(--silver-dim); text-align: center; padding: 10px 0; }
+
+/* atalho de recarga ao lado do botao de saldo da IA */
+.saldo-recarga-rapida { margin-left: 6px; padding: 5px 10px; border-radius: 999px; background: #d64545; color: #fff; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.saldo-recarga-rapida:hover { background: #e25b5b; }
+.saldo-recarga-rapida[hidden] { display: none; }

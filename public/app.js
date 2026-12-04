@@ -352,6 +352,7 @@ async function tentarEntrar(usuario, senha) {
 // so o dono da Lumia (tenant 1) tem isso true - controla se a aba "Clientes" aparece.
 // Preenchido por tokenValido()/mostrarApp() ao consultar /api/me.
 let souSuperAdmin = false;
+let verSaldoIa = false; // botao de saldo da IA: administrador ou conta liberada por ele
 let minhasTabsHabilitadas = null; // null = tudo liberado (default); array = so essas abas
 let meuEhDono = true; // false = colaborador (so usa as ferramentas que o acesso principal liberou)
 let meuPermiteColaboradores = false; // beneficio liberado pelo super_admin (aba Clientes) - ver tenants.permite_colaboradores
@@ -371,6 +372,7 @@ async function tokenValido() {
     if (!res.ok) return false;
     const data = await res.json().catch(() => null);
     souSuperAdmin = !!data?.superAdmin;
+    verSaldoIa = !!data?.verSaldoIa;
     minhasTabsHabilitadas = Array.isArray(data?.tabsHabilitadas) && data.tabsHabilitadas.length ? data.tabsHabilitadas : null;
     meuEhDono = data?.ehDono !== false;
     meuPermiteColaboradores = !!data?.permiteColaboradores;
@@ -6636,7 +6638,18 @@ let saldoIniciado = false;
 const usd = (v) => `US$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const NIVEL_TEXTO = { ok: 'Saldo ok', atencao: 'Atenção', baixo: 'Saldo baixo', zerado: 'ZERADO', 'sem-config': 'Não informado' };
 
+// atalho de um clique para a recarga, ao lado do botao: aparece quando o saldo esta baixo ou zerado
+const saldoRecargaRapida = document.createElement('a');
+saldoRecargaRapida.className = 'saldo-recarga-rapida';
+saldoRecargaRapida.href = 'https://platform.claude.com/settings/billing';
+saldoRecargaRapida.target = '_blank';
+saldoRecargaRapida.rel = 'noopener noreferrer';
+saldoRecargaRapida.textContent = 'Recarregar';
+saldoRecargaRapida.hidden = true;
+saldoChip.after(saldoRecargaRapida);
+
 function renderSaldo(d) {
+  saldoRecargaRapida.hidden = !(d.nivel === 'baixo' || d.nivel === 'zerado');
   saldoChip.className = `saldo-chip ${d.nivel}`;
   saldoPainel.classList.toggle('critico', d.nivel === 'baixo' || d.nivel === 'zerado');
   saldoNivel.textContent = NIVEL_TEXTO[d.nivel] || '';
@@ -6688,7 +6701,7 @@ function renderSaldo(d) {
 }
 
 async function atualizarSaldo() {
-  if (appWindow.hidden || !souSuperAdmin) { saldoWrap.hidden = true; return; }
+  if (appWindow.hidden || !verSaldoIa) { saldoWrap.hidden = true; return; }
   try {
     const res = await fetch('/api/saldo-ia', { headers: { 'x-app-password': appPassword } });
     if (!res.ok) return;

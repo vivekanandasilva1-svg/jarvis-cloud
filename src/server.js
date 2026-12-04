@@ -321,7 +321,7 @@ app.get('/api/me', async (req, res) => {
       if (tabsColab) tabsEfetivas = (tabsHabilitadas && tabsHabilitadas.length ? tabsColab.filter((t) => tabsHabilitadas.includes(t)) : tabsColab);
       operadoresVisiveis = operadores.filter((o) => o.id === req.operadorId);
     }
-    res.json({ ehDono, tabsValidas: tenantConfig.TABS_VALIDAS, perfil, instancias, operadores: operadoresVisiveis, operadoresPorNumero: await tenants.operadoresPorNumero(tenant.id).catch(() => ({})), instanciaAtiva, euId: req.operadorId || 0, operador, tenantId: tenant.id, nome: tenant.nome, slug: tenant.slug, superAdmin: !!tenant.super_admin, tabsHabilitadas: tabsEfetivas, permiteColaboradores: !!tenant.permite_colaboradores, cerebroLiberado });
+    res.json({ ehDono, tabsValidas: tenantConfig.TABS_VALIDAS, perfil, instancias, operadores: operadoresVisiveis, operadoresPorNumero: await tenants.operadoresPorNumero(tenant.id).catch(() => ({})), instanciaAtiva, euId: req.operadorId || 0, operador, tenantId: tenant.id, nome: tenant.nome, slug: tenant.slug, superAdmin: !!tenant.super_admin, verSaldoIa: !!tenant.super_admin || (!!tenant.ver_saldo_ia && ehDono), tabsHabilitadas: tabsEfetivas, permiteColaboradores: !!tenant.permite_colaboradores, cerebroLiberado });
   } catch (err) {
     res.status(500).json({ erro: err.message });
   }
@@ -472,6 +472,16 @@ app.get('/p/:id', (req, res) => {
 // nao e self-serve de proposito (decisao explicita do usuario) - so quem ja tem super_admin=true
 // consegue criar/gerenciar outros tenants; um cliente comum nem ve essa aba no app (o frontend
 // esconde com base em /api/me.superAdmin), e o backend confere de novo aqui por seguranca.
+// saldo da IA: o administrador OU uma conta que ele liberou (tenants.ver_saldo_ia, so o acesso principal - nunca colaborador)
+async function exigirSaldoIa(req, res, next) {
+  try {
+    const tenant = await tenants.obterPorId(req.tenantId);
+    if (!tenant?.super_admin && !(tenant?.ver_saldo_ia && !req.operadorId)) return res.status(403).json({ erro: 'so o administrador pode fazer isso' });
+    next();
+  } catch (err) {
+    res.status(500).json({ erro: err.message });
+  }
+}
 async function exigirSuperAdmin(req, res, next) {
   try {
     const tenant = await tenants.obterPorId(req.tenantId);
@@ -2978,7 +2988,7 @@ app.post('/api/relatorios/enviar-agora/:tipo', async (req, res) => {
 // ---------- Gerador de Relatorios (aba dedicada, relatorio HTML com IA + temas de cor) ----------
 
 // ---------- Saldo da IA (creditos da Anthropic - estimativa, ver saldoIA.js; so o super_admin) ----------
-app.get('/api/saldo-ia', exigirSuperAdmin, async (req, res) => {
+app.get('/api/saldo-ia', exigirSaldoIa, async (req, res) => {
   try {
     res.json(await saldoIA.obterSituacao());
   } catch (err) {
@@ -2986,7 +2996,7 @@ app.get('/api/saldo-ia', exigirSuperAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/saldo-ia', exigirSuperAdmin, async (req, res) => {
+app.post('/api/saldo-ia', exigirSaldoIa, async (req, res) => {
   const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(String(v).replace(',', '.')));
   const saldoUsd = num(req.body?.saldoUsd);
   const limiteAlertaUsd = num(req.body?.limiteAlertaUsd);
@@ -3010,9 +3020,9 @@ app.post('/api/saldo-ia/uso-externo', async (req, res) => {
 });
 
 // mostra pro dono o token que um servico externo precisa mandar em x-uso-token
-app.get('/api/saldo-ia/token-uso', exigirSuperAdmin, (req, res) => res.json({ token: saldoIA.tokenUsoExterno() }));
+app.get('/api/saldo-ia/token-uso', exigirSaldoIa, (req, res) => res.json({ token: saldoIA.tokenUsoExterno() }));
 
-app.post('/api/saldo-ia/gasto-externo', exigirSuperAdmin, async (req, res) => {
+app.post('/api/saldo-ia/gasto-externo', exigirSaldoIa, async (req, res) => {
   try {
     res.json(await saldoIA.registrarGastoExterno({ valorUsd: String(req.body?.valorUsd ?? '').replace(',', '.'), descricao: req.body?.descricao }));
   } catch (err) {
@@ -3020,7 +3030,7 @@ app.post('/api/saldo-ia/gasto-externo', exigirSuperAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/saldo-ia/recarga', exigirSuperAdmin, async (req, res) => {
+app.post('/api/saldo-ia/recarga', exigirSaldoIa, async (req, res) => {
   try {
     res.json(await saldoIA.registrarRecarga({ valorUsd: String(req.body?.valorUsd ?? '').replace(',', '.') }));
   } catch (err) {
