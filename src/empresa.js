@@ -8,6 +8,7 @@
 //  - Lay  = indicadores do laboratorio lancados no Gestao (gestao_lancamentos, so banco)
 //  - Mya  = lancamentos do financeiro + vendas/recebido do mes no Clinicorp (cache de 30 min, so quando a aba esta aberta)
 //  - Kyan = alertas das campanhas (meta_saude_alertas) + gasto/resultados de hoje das contas do painel de Vendas (cache de 15 min)
+//  - Sonar = investigador digital: garimpo diario de videos/posts do nicho (sonar.js, tabelas sonar_*)
 import { pool } from './db.js';
 import * as agenda from './agenda.js';
 import * as gestao from './gestao.js';
@@ -15,6 +16,7 @@ import * as gestaoStore from './gestaoStore.js';
 import * as clinicorp from './clinicorp.js';
 import * as metaAds from './metaads.js';
 import * as metaSaude from './metaSaude.js';
+import * as sonar from './sonar.js';
 
 const FUSO = 'America/Maceio';
 const HOJE_INI = `(date_trunc('day', now() AT TIME ZONE $2)) AT TIME ZONE $2`;
@@ -115,7 +117,7 @@ async function agenteTrafego(tenantId, agentes) {
 
 export async function estado(tenantId) {
   const agora = new Date();
-  const agentes = { liz: vazio(), bia: vazio(), lua: vazio(), anne: vazio(), lorena: vazio(), lay: vazio(), mya: vazio(), kyan: vazio() };
+  const agentes = { liz: vazio(), bia: vazio(), lua: vazio(), anne: vazio(), lorena: vazio(), lay: vazio(), mya: vazio(), kyan: vazio(), sonar: vazio() };
   let pacientesHoje = null;
   if (!pool) return { agora: agora.toISOString(), agentes, pacientesHoje };
   const q = (sql) => pool.query(sql, [tenantId, FUSO]);
@@ -181,6 +183,21 @@ export async function estado(tenantId) {
 
   await ler('Lay e Mya', () => agenteLabEFinanceiro(tenantId, agentes));
   await ler('Kyan', () => agenteTrafego(tenantId, agentes));
+  await ler('Sonar', async () => {
+    const r = await sonar.resumo(tenantId);
+    agentes.sonar = {
+      ...vazio(), hoje: r.hoje, ultimaEm: r.ultimaExecucao, ativa: r.emExecucao,
+      extras: [
+        ['Nicho', r.nicho || 'não definido (clique no Sonar)'],
+        ['Objetivo', sonar.OBJETIVOS[r.objetivo]?.nome || '—'],
+        ['Achados hoje', String(r.hoje)],
+        ['Guardados no total', String(r.total)],
+        ['Favoritos', String(r.favoritos)],
+        ['Garimpo diário', r.ativo ? 'ligado' : 'desligado'],
+      ],
+      alerta: !r.emExecucao && r.ultimoErro ? r.ultimoErro : null,
+    };
+  });
 
   try {
     const ini = new Date(agora.toLocaleDateString('en-CA', { timeZone: FUSO }) + 'T00:00:00-03:00');
@@ -198,10 +215,11 @@ const rotuloDia = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const porDia = (dias, rows) => { const m = new Map(rows.map((r) => [r.d, Number(r.n)])); return dias.map((d) => ({ rotulo: rotuloDia(d), valor: m.get(d) || 0 })); };
 
 export async function historico(tenantId, agente) {
-  if (!['liz', 'bia', 'lua', 'anne', 'lorena', 'lay', 'mya', 'kyan'].includes(agente)) throw new Error('Agente invalido.');
+  if (!['liz', 'bia', 'lua', 'anne', 'lorena', 'lay', 'mya', 'kyan', 'sonar'].includes(agente)) throw new Error('Agente invalido.');
   if (!pool) return { titulo: 'Histórico indisponível', pontos: [] };
   const dias = ultimosDias(7);
 
+  if (agente === 'sonar') return { titulo: 'Achados do Sonar nos últimos 7 dias', pontos: porDia(dias, await sonar.historico(tenantId)) };
   if (agente === 'liz' || agente === 'bia') {
     const rows = (await pool.query(
       `SELECT to_char(m.criado_em AT TIME ZONE $2, 'YYYY-MM-DD') AS d, count(*) AS n
@@ -263,9 +281,13 @@ const JOIN_C = 'LEFT JOIN crm_contatos c ON c.tenant_id = m.tenant_id AND c.nume
 const ROTULO_LANC = { emProducao: 'Trabalhos em produção', atrasados: 'Trabalhos atrasados', refazer: 'Trabalhos para refazer', prazoMedio: 'Prazo médio (dias)', pacientesEsperando: 'Pacientes esperando prótese', vendas: 'Vendas', recebido: 'Recebido', despesas: 'Despesas', inadimplencia: 'Inadimplência', contasAVencer: 'Contas a vencer em 7 dias' };
 
 export async function atividade(tenantId, agente) {
-  if (!['liz', 'bia', 'lua', 'anne', 'lorena', 'lay', 'mya', 'kyan'].includes(agente)) throw new Error('Agente invalido.');
+  if (!['liz', 'bia', 'lua', 'anne', 'lorena', 'lay', 'mya', 'kyan', 'sonar'].includes(agente)) throw new Error('Agente invalido.');
   if (!pool) return { itens: [] };
   let itens = [];
+  if (agente === 'sonar') {
+    itens = (await sonar.listarAchados(tenantId, { limite: 6 })).map((r) => ({ quando: r.criado_em, texto: `Achou: ${r.titulo.slice(0, 70)} (${r.plataforma})` }));
+    return { itens };
+  }
   if (agente === 'liz' || agente === 'bia') {
     const rows = (await pool.query(
       `SELECT m.criado_em AS quando, ${NOME} AS nome FROM crm_mensagens m ${JOIN_C}

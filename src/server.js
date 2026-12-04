@@ -26,6 +26,7 @@ import * as autoArquivos from './autoAtendimentoArquivos.js';
 import * as crm from './crm.js';
 import * as chamadas from './chamadas.js';
 import * as errosSistema from './errosSistema.js';
+import * as sonar from './sonar.js';
 import * as disparos from './disparos.js';
 import * as clinicorp from './clinicorp.js';
 import * as relatoriosProgramados from './relatoriosProgramados.js';
@@ -3223,6 +3224,22 @@ const rotaIg = (fn) => async (req, res) => {
 app.get('/api/empresa/estado', rotaIg(async (req, res) => res.json(await empresa.estado(req.tenantId))));
 app.get('/api/empresa/historico', rotaIg(async (req, res) => res.json(await empresa.historico(req.tenantId, String(req.query.agente || '')))));
 app.get('/api/empresa/atividade', rotaIg(async (req, res) => res.json(await empresa.atividade(req.tenantId, String(req.query.agente || '')))));
+// Sonar (investigador digital do escritorio): nicho + objetivo, garimpo sob demanda e achados guardados (isolado por tenant)
+app.get('/api/empresa/sonar', rotaIg(async (req, res) => res.json({
+  config: await sonar.obterConfig(req.tenantId),
+  achados: await sonar.listarAchados(req.tenantId, { limite: 40, soFavoritos: req.query.favoritos === '1' }),
+  objetivos: Object.entries(sonar.OBJETIVOS).map(([id, o]) => ({ id, nome: o.nome })),
+})));
+app.post('/api/empresa/sonar/config', rotaIg(async (req, res) => {
+  await sonar.salvarConfig(req.tenantId, { nicho: req.body?.nicho, objetivo: req.body?.objetivo, ativo: req.body?.ativo !== false });
+  res.json({ ok: true, config: await sonar.obterConfig(req.tenantId) });
+}));
+app.post('/api/empresa/sonar/garimpar', rotaIg(async (req, res) => {
+  sonar.validarGarimpo(await sonar.obterConfig(req.tenantId), req.tenantId, true);
+  sonar.garimparEmSegundoPlano(req.tenantId, { manual: true });
+  res.json({ ok: true, iniciado: true });
+}));
+app.post('/api/empresa/sonar/favorito', rotaIg(async (req, res) => { await sonar.favoritar(req.tenantId, req.body?.id, !!req.body?.favorito); res.json({ ok: true }); }));
 app.get('/api/empresa/kyan/contas', rotaIg(async (req, res) => res.json(await empresa.kyanContas(req.tenantId))));
 app.get('/api/empresa/kyan/cliente', rotaIg(async (req, res) => res.json(await empresa.kyanCliente(req.tenantId, String(req.query.sel || ''), Number(req.query.dias) || 7))));
 
@@ -4148,6 +4165,7 @@ followUp.iniciarSchedulerFollowUp();
 followUpInteligente.iniciarSchedulerFollowUpInteligente();
 lembretesConsulta.iniciarSchedulerLembretesConsulta();
 errosSistema.iniciarResumoDiario();
+sonar.iniciarSonar();
 errosSistema.iniciarVigiaConexoes();
 crm.iniciarEtiquetaPreAgendamentoVencido();
 crm.iniciarLimpezaMidia();

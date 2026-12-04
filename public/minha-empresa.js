@@ -93,7 +93,7 @@ const aleatorio = (a, b) => a + Math.random() * (b - a);
 const escolher = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 // ---------- personagens (blocos) ----------
-function criarPessoa({ pele = '#f1c9a5', cabelo = '#4a3426', camisa = '#2f7f86', calca = '#2c3038', longo = false, barba = false, neon = null, sapato = '#1f2229' }) {
+function criarPessoa({ pele = '#f1c9a5', cabelo = '#4a3426', camisa = '#2f7f86', calca = '#2c3038', longo = false, barba = false, neon = null, sapato = '#1f2229', investigador = false }) {
   const g = new THREE.Group();
   const sombra = new THREE.Mesh(new THREE.CircleGeometry(0.42, 16), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22 }));
   sombra.rotation.x = -Math.PI / 2; sombra.position.y = 0.02;
@@ -152,6 +152,23 @@ function criarPessoa({ pele = '#f1c9a5', cabelo = '#4a3426', camisa = '#2f7f86',
     caixa(corpo, 0, 0.95, 0.175, 0.2, 0.2, 0.03, neon, brilho); // nucleo no peito
     caixa(corpo, 0, 0.68, 0, 0.62, 0.05, 0.36, neon, brilho); // cinto de luz
     for (const o of bracos) caixa(o, 0, -0.12, 0, 0.18, 0.04, 0.2, neon, brilho);
+  }
+  if (investigador) { // Sonar: chapeu de detetive, gola alta, capa e lupa holografica
+    const cor = neon || '#8f6bff';
+    const brilho = { emissive: new THREE.Color(cor), emissiveIntensity: 1 };
+    caixa(cabeca, 0, 0.5, 0, 0.86, 0.05, 0.86, '#12141c');
+    caixa(cabeca, 0, 0.54, 0, 0.58, 0.2, 0.58, '#171a26');
+    caixa(cabeca, 0, 0.56, 0, 0.6, 0.05, 0.6, cor, brilho);
+    caixa(corpo, 0, 1.15, 0.01, 0.7, 0.16, 0.4, camisa);
+    caixa(corpo, 0, 0.12, -0.2, 0.62, 0.55, 0.08, camisa);
+    const lupa = new THREE.Group();
+    const aro = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 20), new THREE.MeshBasicMaterial({ color: cor }));
+    lupa.add(aro);
+    const vidro = new THREE.Mesh(new THREE.CircleGeometry(0.19, 20), new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity: 0.22, side: THREE.DoubleSide }));
+    lupa.add(vidro);
+    caixa(lupa, 0, -0.44, 0, 0.05, 0.24, 0.05, '#12141c');
+    lupa.position.set(0, -0.62, 0.3); lupa.rotation.x = -0.3;
+    bracos[1].add(lupa);
   }
   corpo.add(cabeca);
   return { grupo: g, corpo, quadris, joelhos, bracos, cabeca, modo: 'parado', sentadoF: 0, andaF: 0, yaw: 0, yawAlvo: 0, rota: [], vel: 1.7 };
@@ -751,6 +768,158 @@ function construirTrafego() {
   for (const [x, z] of [[8, 4.6], [4.5, 9.6]]) pendente(C, x0 + x, z0 + z);
 }
 
+// ---------- Inteligencia (Sonar, o investigador digital) ----------
+const sonarLinhas = (de, ate) => linhasDe('sonar', de, ate);
+function construirInteligencia() {
+  const x0 = 36; const z0 = 14;
+  const VIO = '#8f6bff'; const CIA = '#4cc3d9'; const VER = '#3ddc84';
+  const luz = (c) => ({ emissive: new THREE.Color(c), emissiveIntensity: 1 });
+  const C = salaPadrao('Inteligência', 'Sonar · garimpo de conteúdo', x0, z0, {
+    piso: ['#242a45', '#1b2038'], escuro: true,
+    tema: { painel: '#151826', viga: '#10131f', trim: VIO, faixa: VIO, placaFundo: '#0f1220', placaCor: '#b9a2ff', esq: '#1c2033', ripa: '#262b45' },
+  });
+  bloco(C, x0, 0.01, z0 + 11.5, x0 + 16, 0.05, z0 + 11.62, VIO, luz(VIO));
+  bloco(C, x0 + 15.5, 0.01, z0, x0 + 15.62, 0.05, z0 + 11.5, VIO, luz(VIO));
+  bloco(C, x0 + 4.6, 0.01, z0 + 1.8, x0 + 11.4, 0.04, z0 + 6.6, '#3a2f6b', { transparent: true, opacity: 0.6 });
+  // 3 telas nos fundos: alvo, achados e status do garimpo
+  const painel = (cx, titulo, linhas, cor) => novaTela(C, { x: x0 + cx, y: 1.95, z: z0 + 0.2, w: 3.9, h: 1.4, titulo, linhas, cor });
+  painel(3.5, 'ALVO', () => sonarLinhas(0, 2), VIO);
+  painel(8, 'ACHADOS', () => sonarLinhas(2, 4), CIA);
+  painel(12.5, 'GARIMPO', () => sonarLinhas(4, 6), VER);
+  // mesa escura com 3 monitores
+  cadeira(C, x0 + 8, z0 + 3.4, '#1d2134');
+  mesaTrabalho(C, x0 + 8, z0 + 4.6, 6.0, '#1d2134', '#0f1220');
+  bloco(C, x0 + 5.0, 0.3, z0 + 5.05, x0 + 11.0, 0.36, z0 + 5.08, VIO, luz(VIO));
+  for (const dx of [-1.5, 0, 1.5]) monitor(C, x0 + 8 + dx, 1.05, z0 + 4.6, Math.PI);
+  // radar girando
+  const rx = x0 + 12.6; const rz = z0 + 7.6;
+  caixa(C, rx, 0, rz, 1.7, 0.12, 1.7, '#1d2134');
+  const anel1 = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.02, 6, 36), new THREE.MeshBasicMaterial({ color: VIO }));
+  anel1.position.set(rx, 0.16, rz); anel1.rotation.x = Math.PI / 2; C.add(anel1);
+  const anel2 = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.015, 6, 28), new THREE.MeshBasicMaterial({ color: CIA }));
+  anel2.position.set(rx, 0.16, rz); anel2.rotation.x = Math.PI / 2; C.add(anel2);
+  const varredura = new THREE.Group(); varredura.position.set(rx, 0.18, rz); C.add(varredura);
+  caixa(varredura, 0.38, 0, -0.03, 0.76, 0.03, 0.06, VER, luz(VER));
+  animados.push({ obj: varredura, vel: 1.8 });
+  const alvo = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), new THREE.MeshBasicMaterial({ color: CIA, wireframe: true }));
+  alvo.position.set(rx, 1.1, rz); C.add(alvo); animados.push({ obj: alvo, vel: 1.3 });
+  // mural de investigacao: fotos ligadas por fios vermelhos
+  bloco(C, x0, 1.3, z0 + 2.6, x0 + 0.1, 3.0, z0 + 9.4, '#262b45');
+  const cores = [VIO, CIA, '#ff4d8d', VER, '#e0c04a'];
+  const pontos = [[3.0, 2.2], [4.5, 1.7], [6.0, 2.3], [7.5, 1.8], [8.6, 2.2]];
+  pontos.forEach(([z, y], i) => {
+    bloco(C, x0 + 0.1, y, z0 + z, x0 + 0.16, y + 0.62, z0 + z + 0.7, '#e8eef5');
+    bloco(C, x0 + 0.16, y + 0.09, z0 + z + 0.07, x0 + 0.18, y + 0.5, z0 + z + 0.63, cores[i], luz(cores[i]));
+    if (i < pontos.length - 1) {
+      const [zn, yn] = pontos[i + 1];
+      bloco(C, x0 + 0.17, y + 0.31, z0 + z + 0.7, x0 + 0.2, y + 0.33, z0 + zn, '#ff4d6d');
+      bloco(C, x0 + 0.17, Math.min(y, yn) + 0.31, z0 + zn - 0.02, x0 + 0.2, Math.max(y, yn) + 0.33, z0 + zn, '#ff4d6d');
+    }
+  });
+  placa(C, 'MURAL DE INVESTIGAÇÃO', 2.8, 0.4, { x: x0 + 0.2, y: 2.85, z: z0 + 6.0, ry: Math.PI / 2, fundo: '#12141c', cor: '#b9a2ff', tam: 0.55 });
+  // 3 celulares com videos (Reels, TikTok, Stories) numa mesa baixa
+  caixa(C, x0 + 4.6, 0, z0 + 9.4, 3.4, 0.7, 0.8, '#1d2134');
+  [['#ff3d81', 0], ['#25f4ee', 1], [VIO, 2]].forEach(([c, i]) => {
+    const px = x0 + 3.5 + i * 1.1;
+    caixa(C, px, 0.7, z0 + 9.4, 0.66, 1.15, 0.06, '#0b0d14');
+    caixa(C, px, 0.76, z0 + 9.44, 0.54, 1.02, 0.02, c, luz(c));
+  });
+  for (const [x, z] of [[8, 4.6], [4.6, 9.4]]) pendente(C, x0 + x, z0 + z);
+}
+
+// ---------- Sonar: nicho + objetivo, garimpo sob demanda e lista de achados ----------
+let sonarDados = null;
+let sonarEls = null;
+let sonarSoFav = false;
+let sonarSujo = false;
+let sonarPoll = 0;
+const PLATAFORMAS = { instagram: ['Instagram', '#e1306c'], facebook: ['Facebook', '#4c8bf5'], tiktok: ['TikTok', '#25f4ee'] };
+const elem = (tag, cls, texto) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texto != null) e.textContent = texto; return e; };
+async function carregarSonar() {
+  try { sonarDados = await ctx.api(`/api/empresa/sonar${sonarSoFav ? '?favoritos=1' : ''}`); } catch (err) { sonarDados = { erro: err.message }; }
+  renderSonar();
+  clearTimeout(sonarPoll);
+  if (selecionado?.id === 'sonar' && sonarDados?.config?.emExecucao) sonarPoll = setTimeout(() => { carregarSonar(); buscarEstado(); }, 6000);
+}
+function montarSonarUi(box) {
+  box.innerHTML = `
+    <label>Nicho<input class="sn-nicho" type="text" maxlength="200" placeholder="Ex.: Odontologia, clínicas médicas, clínicas odontológicas"></label>
+    <label>Objetivo<select class="sn-obj"></select></label>
+    <div class="sn-botoes"><button type="button" class="sn-salvar">Salvar e ligar</button><button type="button" class="sn-agora">🔎 Garimpar agora</button></div>
+    <small class="sn-msg"></small>
+    <div class="sn-filtro"><button type="button" class="sn-fav">☆ Só favoritos</button></div>
+    <ul class="sn-lista"></ul>`;
+  const q = (c) => box.querySelector(c);
+  sonarEls = { nicho: q('.sn-nicho'), obj: q('.sn-obj'), salvar: q('.sn-salvar'), agora: q('.sn-agora'), msg: q('.sn-msg'), fav: q('.sn-fav'), lista: q('.sn-lista') };
+  const marcar = () => { sonarSujo = true; };
+  sonarEls.nicho.addEventListener('input', marcar);
+  sonarEls.obj.addEventListener('change', marcar);
+  const salvar = async () => {
+    await ctx.api('/api/empresa/sonar/config', { method: 'POST', body: JSON.stringify({ nicho: sonarEls.nicho.value, objetivo: sonarEls.obj.value, ativo: true }) });
+    sonarSujo = false;
+  };
+  sonarEls.salvar.addEventListener('click', async () => {
+    sonarEls.msg.textContent = 'Salvando…';
+    try { await salvar(); sonarEls.msg.textContent = 'Salvo. O Sonar garimpa sozinho todo dia de manhã.'; await carregarSonar(); buscarEstado(); } catch (err) { sonarEls.msg.textContent = err.message; }
+  });
+  sonarEls.agora.addEventListener('click', async () => {
+    sonarEls.msg.textContent = 'Iniciando…';
+    try {
+      await salvar();
+      await ctx.api('/api/empresa/sonar/garimpar', { method: 'POST', body: '{}' });
+      sonarEls.msg.textContent = 'Garimpando agora… leva de 1 a 3 minutos.';
+      await carregarSonar(); buscarEstado();
+    } catch (err) { sonarEls.msg.textContent = err.message; }
+  });
+  sonarEls.fav.addEventListener('click', () => { sonarSoFav = !sonarSoFav; carregarSonar(); });
+}
+function itemSonar(a) {
+  const li = elem('li', 'sn-item');
+  const [nomePlat, corPlat] = PLATAFORMAS[a.plataforma] || [a.plataforma, '#8b8d92'];
+  const topo = elem('div', 'sn-topo');
+  const badge = elem('span', 'sn-badge', nomePlat); badge.style.borderColor = corPlat; badge.style.color = corPlat;
+  const nota = elem('span', 'sn-nota', a.nota != null ? `🔥 ${a.nota}` : '');
+  const estrela = elem('button', 'sn-estrela', a.favorito ? '★' : '☆');
+  estrela.type = 'button'; estrela.title = a.favorito ? 'Remover dos favoritos' : 'Guardar nos favoritos';
+  estrela.addEventListener('click', async () => {
+    try { await ctx.api('/api/empresa/sonar/favorito', { method: 'POST', body: JSON.stringify({ id: a.id, favorito: !a.favorito }) }); carregarSonar(); } catch { /* sem alteracao */ }
+  });
+  topo.append(badge, nota, estrela);
+  const titulo = /^https?:\/\//i.test(a.url) ? elem('a', 'sn-titulo', a.titulo) : elem('span', 'sn-titulo', a.titulo);
+  if (titulo.tagName === 'A') { titulo.href = a.url; titulo.target = '_blank'; titulo.rel = 'noopener noreferrer'; }
+  li.append(topo, titulo, elem('div', 'sn-meta', [a.autor, a.metricas].filter(Boolean).join(' · ')));
+  if (a.resumo) li.append(elem('p', 'sn-resumo', a.resumo));
+  if (a.por_que_funciona || a.adaptacao || a.cuidado) {
+    const det = elem('details', 'sn-det');
+    det.append(elem('summary', '', 'Por que funciona e como adaptar'));
+    if (a.por_que_funciona) { det.append(elem('b', '', 'Por que funciona'), elem('p', '', a.por_que_funciona)); }
+    if (a.adaptacao) { det.append(elem('b', '', 'Como adaptar para o seu nicho'), elem('p', '', a.adaptacao)); }
+    if (a.cuidado) { det.append(elem('b', 'sn-cuidado', '⚠ Cuidado'), elem('p', 'sn-cuidado', a.cuidado)); }
+    li.append(det);
+  }
+  return li;
+}
+function renderSonar() {
+  const box = painelEl?.querySelector('.emp-p-sonar');
+  if (!box) return;
+  if (selecionado?.id !== 'sonar') { box.hidden = true; return; }
+  box.hidden = false;
+  if (!sonarEls) montarSonarUi(box);
+  if (!sonarDados) { sonarEls.msg.textContent = 'Carregando o Sonar…'; return; }
+  if (sonarDados.erro) { sonarEls.msg.textContent = sonarDados.erro; return; }
+  const cfg = sonarDados.config;
+  if (!sonarEls.obj.options.length) for (const o of sonarDados.objetivos) sonarEls.obj.add(new Option(o.nome, o.id));
+  if (!sonarSujo && document.activeElement !== sonarEls.nicho) { sonarEls.nicho.value = cfg.nicho || ''; sonarEls.obj.value = cfg.objetivo || 'reels'; }
+  sonarEls.agora.disabled = !!cfg.emExecucao;
+  sonarEls.agora.textContent = cfg.emExecucao ? '🔎 Garimpando…' : '🔎 Garimpar agora';
+  sonarEls.msg.textContent = cfg.emExecucao ? 'Garimpando agora… leva de 1 a 3 minutos.'
+    : cfg.ultimoErro ? `Atenção: ${cfg.ultimoErro}`
+    : cfg.ultimaExecucao ? `Último garimpo ${tempoAtras(cfg.ultimaExecucao)}. O próximo é automático, de manhã.`
+    : cfg.nicho ? 'Pronto. Clique em "Garimpar agora" ou aguarde o garimpo de amanhã cedo.' : 'Escolha o nicho e o objetivo e clique em "Salvar e ligar".';
+  sonarEls.fav.textContent = sonarSoFav ? '★ Só favoritos' : '☆ Só favoritos';
+  sonarEls.lista.replaceChildren(...(sonarDados.achados.length ? sonarDados.achados.map(itemSonar) : [elem('li', 'sn-vazio', sonarSoFav ? 'Nenhum favorito ainda.' : 'Ainda sem achados. O primeiro garimpo aparece aqui.')]));
+}
+
 // ---------- agentes e pacientes ----------
 function criarAgente(def) {
   const p = criarPessoa(def.visual);
@@ -774,7 +943,7 @@ function criarAgente(def) {
   return a;
 }
 
-const FRASES = { lay: 'Conferindo os trabalhos…', mya: 'Fechando o caixa…', kyan: 'Otimizando campanhas…', bia: 'Respondendo lead novo…', lua: 'Enviando follow-up…', lorena: 'Enviando aniversário…', anne: 'Conduzindo o funil…' };
+const FRASES = { lay: 'Conferindo os trabalhos…', mya: 'Fechando o caixa…', kyan: 'Otimizando campanhas…', sonar: 'Garimpando vídeos virais…', bia: 'Respondendo lead novo…', lua: 'Enviando follow-up…', lorena: 'Enviando aniversário…', anne: 'Conduzindo o funil…' };
 const PELES = ['#f1c9a5', '#e0ac82', '#c68a63', '#8d5a3b', '#f6d7b8'];
 const CABELOS = ['#2a1e17', '#4a3426', '#6b4a2f', '#1b1b1f', '#a37b45', '#7a2e2e'];
 const CAMISAS = ['#d98b5f', '#5b8def', '#9b7ede', '#e0c04a', '#5cae7f', '#d1626b', '#7d8896', '#eeeeee'];
@@ -919,6 +1088,7 @@ function selecionar(id) {
   selecionado = agentes.find((a) => a.id === id) || null;
   atualizarPainel();
   if (selecionado) { carregarHistorico(selecionado); carregarAtividade(selecionado); }
+  if (selecionado?.id === 'sonar') carregarSonar();
   if (selecionado) {
     const p = selecionado.pessoa.grupo.position;
     irPara(p.x + 0.5, p.z + 1.5, 1.8);
@@ -1036,8 +1206,8 @@ function atualizarPainel() {
   st.className = `emp-p-status ${alerta ? 'alerta' : ativa ? 'on' : ''}`;
   const linhas = [];
   if (alerta) linhas.push(['Alerta', alerta]);
-  if (!['lay', 'mya', 'kyan'].includes(a.id)) linhas.push(['Mensagens enviadas hoje', d ? String(d.hoje) : '—']);
-  linhas.push([['lay', 'mya'].includes(a.id) ? 'Último lançamento' : 'Última atividade', d ? tempoAtras(d.ultimaEm) : '—']);
+  if (!['lay', 'mya', 'kyan', 'sonar'].includes(a.id)) linhas.push(['Mensagens enviadas hoje', d ? String(d.hoje) : '—']);
+  linhas.push([['lay', 'mya'].includes(a.id) ? 'Último lançamento' : a.id === 'sonar' ? 'Último garimpo' : 'Última atividade', d ? tempoAtras(d.ultimaEm) : '—']);
   for (const [k, v] of (kyanCliente ? kyanExtras() : d?.extras) || []) linhas.push([k, v]);
   if (a.id === 'liz') linhas.push(['Consultas na agenda hoje', estado?.pacientesHoje == null ? 'agenda não conectada' : String(estado.pacientesHoje)]);
   painelEl.querySelector('.emp-p-dados').innerHTML = linhas.map(([k, v]) => `<div><span>${k}</span><strong></strong></div>`).join('');
@@ -1045,6 +1215,8 @@ function atualizarPainel() {
   painelEl.querySelector('.emp-p-av').style.background = a.visual.camisa;
   painelEl.querySelector('.emp-p-av').textContent = a.nome[0];
   renderComparacao();
+  painelEl.classList.toggle('sonar', a.id === 'sonar');
+  renderSonar();
 }
 
 // ---------- camera ----------
@@ -1238,6 +1410,7 @@ function montarInterface() {
           <div class="emp-p-topo"><span class="emp-p-av"></span><div><strong class="emp-p-nome"></strong><small class="emp-p-funcao"></small></div></div>
           <span class="emp-p-status"></span>
           <div class="emp-p-dados"></div>
+          <div class="emp-p-sonar" hidden></div>
           <div class="emp-p-cmp" hidden></div>
           <div class="emp-p-ativ"><small>Atividade recente (dados do app)</small><ul></ul></div>
           <div class="emp-p-graf"><small></small><div class="emp-p-barras"></div></div>
@@ -1259,6 +1432,7 @@ function montarInterface() {
     { nome: 'Laboratório', x: 8, z: 20, pronto: true },
     { nome: 'Financeiro', x: 26, z: 20, pronto: true },
     { nome: 'Tráfego Pago', x: 44, z: 6, pronto: true },
+    { nome: 'Inteligência', x: 44, z: 20, pronto: true },
   ];
   for (const s of setores) {
     const b = document.createElement('button');
@@ -1340,6 +1514,7 @@ export function iniciar(container, contexto) {
   construirLaboratorio();
   construirFinanceiro();
   construirTrafego();
+  construirInteligencia();
 
   criarAgente({
     id: 'liz', nome: 'Liz', funcao: 'Recepção · IA de autoatendimento', x: 8.5, z: 2.0, yaw: 0, fase: 1,
@@ -1353,6 +1528,7 @@ export function iniciar(container, contexto) {
   criarAgente({ id: 'lay', nome: 'Lay', funcao: 'Laboratório · andamento dos trabalhos e pacientes em tratamento', x: 7, z: 17.2, yaw: 0, fase: 6, sentada: true, tagY: 1.85, visual: { pele: '#f1c9a5', cabelo: '#5a3a2a', camisa: '#f4f6f8', calca: '#3b4a6b', longo: true } });
   criarAgente({ id: 'mya', nome: 'Mya', funcao: 'Financeiro · caixa, vendas e contas', x: 26, z: 17.2, yaw: 0, fase: 7, sentada: true, tagY: 1.85, visual: { pele: '#8d5a3b', cabelo: '#1b1b1f', camisa: '#2f8049', calca: '#2c3038', longo: true } });
   criarAgente({ id: 'kyan', nome: 'Kyan', funcao: 'Tráfego pago · tecnologia, marketing digital e estratégia', x: 44, z: 3.4, yaw: 0, fase: 8, sentada: true, tagY: 1.85, tagClasse: 'tech', visual: { pele: '#e0ac82', cabelo: '#e8eef5', camisa: '#f6fafd', calca: '#e9eff4', sapato: '#cfd8e0', longo: false, barba: true, neon: '#4cc3d9' } });
+  criarAgente({ id: 'sonar', nome: 'Sonar', funcao: 'Inteligência · garimpa vídeos e conteúdo viral do seu nicho', x: 43.6, z: 21.6, yaw: Math.PI / 4, fase: 9, tagClasse: 'sonar', visual: { pele: '#c68a63', cabelo: '#14161f', camisa: '#323960', calca: '#232843', barba: true, neon: '#8f6bff', investigador: true } });
   novoPaciente(true); novoPaciente(true); novoPaciente(true);
   spawnEm = 3;
 
