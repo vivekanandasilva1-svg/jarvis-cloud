@@ -207,6 +207,13 @@ export async function listAdAccounts(tenantId, opts = {}) {
   return (await listAdAccountsDetalhado(tenantId, opts)).contas;
 }
 
+// paginas que a conta de anuncios pode promover (a 1a e a "pagina de anuncios" usada pra identificar a unidade na sala de Trafego)
+export async function paginasDaConta(tenantId, accountId) {
+  const acc = normalizeAccountId(accountId);
+  const data = await requestForId(tenantId, accountTokenCache, acc, 'GET', `/${acc}/promote_pages`, { query: { fields: 'name', limit: 5 } });
+  return (data.data || []).map((p) => p.name).filter(Boolean);
+}
+
 export async function listCampaigns(tenantId, { accountId, status } = {}) {
   const acc = normalizeAccountId(accountId);
   const data = await requestForId(tenantId, accountTokenCache, acc, 'GET', `/${acc}/campaigns`, {

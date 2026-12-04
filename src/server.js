@@ -3249,7 +3249,11 @@ app.post('/api/empresa/sonar/garimpar', rotaIg(async (req, res) => {
   sonar.garimparEmSegundoPlano(req.tenantId, { manual: true });
   res.json({ ok: true, iniciado: true });
 }));
+app.post('/api/empresa/sonar/roteiro', rotaIg(async (req, res) => res.json({ roteiro: await sonar.gerarRoteiro(req.tenantId, req.body?.id) })));
+app.get('/api/empresa/sonar/roteiro', rotaIg(async (req, res) => res.json(await sonar.obterRoteiro(req.tenantId, req.query.id))));
 app.post('/api/empresa/sonar/favorito', rotaIg(async (req, res) => { await sonar.favoritar(req.tenantId, req.body?.id, !!req.body?.favorito); res.json({ ok: true }); }));
+app.get('/api/empresa/kyan/monitorados', rotaIg(async (req, res) => res.json(await empresa.kyanMonitorados(req.tenantId))));
+app.post('/api/empresa/kyan/monitorados', rotaIg(async (req, res) => res.json(await empresa.kyanDefinirMonitorados(req.tenantId, req.body?.ids))));
 app.get('/api/empresa/kyan/contas', rotaIg(async (req, res) => res.json(await empresa.kyanContas(req.tenantId))));
 app.get('/api/empresa/kyan/cliente', rotaIg(async (req, res) => res.json(await empresa.kyanCliente(req.tenantId, String(req.query.sel || ''), Number(req.query.dias) || 7))));
 

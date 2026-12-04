@@ -12,6 +12,7 @@ import { tabelasProntas as tenantsProntos } from './tenants.js';
 import * as tenantConfig from './tenantConfig.js';
 import * as whatsappInstances from './whatsappInstances.js';
 import { enviarMensagemTexto } from './evolutionApi.js';
+import { idsMonitorados } from './kyanClientes.js';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 const MIN_GASTO_DIA = 50;          // R$ gastos no dia pra considerar "gastou sem resultado"
@@ -160,6 +161,7 @@ export async function verificarTenant(tenantId, { dryRun = false } = {}) {
   emExecucao.add(tenantId);
   try {
     const tokens = await tenantConfig.obterMetaAdsTokens(tenantId);
+    const monitorados = await idsMonitorados(tenantId).catch(() => new Set()); // vazio = todas as contas; com escolha, so elas
     const vistas = new Set();
     const achados = []; // { conta, cliente, alertas }
     let analisadas = 0;
@@ -168,6 +170,7 @@ export async function verificarTenant(tenantId, { dryRun = false } = {}) {
       try { contas = await listarContas(tk.token); } catch { continue; }
       for (const c of contas) {
         if (vistas.has(c.id)) continue;
+        if (monitorados.size && !monitorados.has(String(c.id).replace(/^act_/, ''))) continue;
         vistas.add(c.id);
         try {
           const r = await analisarConta(tk.token, c);

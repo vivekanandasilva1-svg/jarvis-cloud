@@ -17,6 +17,7 @@ import * as clinicorp from './clinicorp.js';
 import * as metaAds from './metaads.js';
 import * as metaSaude from './metaSaude.js';
 import * as sonar from './sonar.js';
+import * as kyanClientes from './kyanClientes.js';
 
 const FUSO = 'America/Maceio';
 const HOJE_INI = `(date_trunc('day', now() AT TIME ZONE $2)) AT TIME ZONE $2`;
@@ -355,6 +356,16 @@ export async function kyanContas(tenantId) {
   const mapa = new Map();
   for (const c of lista) { if (!mapa.has(c.grupo)) mapa.set(c.grupo, []); mapa.get(c.grupo).push({ id: c.id, nome: c.nome, ativa: c.ativa }); }
   return { grupos: [...mapa.entries()].map(([grupo, contas]) => ({ grupo, contas })) };
+}
+
+// clientes escolhidos pra ficar ATIVOS (monitorados) na sala de Trafego: cada um vira um avatar com o nome da unidade
+export async function kyanMonitorados(tenantId) {
+  const lista = await listaContasMeta(tenantId).catch(() => []);
+  return { max: kyanClientes.MAX_MONITORADOS, contas: await kyanClientes.listar(tenantId, lista) };
+}
+export async function kyanDefinirMonitorados(tenantId, ids) {
+  const lista = await listaContasMeta(tenantId);
+  return { max: kyanClientes.MAX_MONITORADOS, contas: await kyanClientes.definir(tenantId, ids, lista) };
 }
 
 const somaLinhas = (linhas) => {

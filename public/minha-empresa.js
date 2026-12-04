@@ -652,6 +652,7 @@ function mostrarControlesKyan(ok) {
 async function carregarKyanContas() {
   try {
     const r = await ctx.api('/api/empresa/kyan/contas');
+    kyanGrupos = r.grupos || [];
     if (!r.grupos?.length) { mostrarControlesKyan(false); return; }
     preencherOpcoes(kyanSelEl, 'Kyan: visão geral', r.grupos);
     preencherOpcoes(kyanCmpEl, 'Comparar com…', r.grupos);
@@ -827,6 +828,155 @@ function construirInteligencia() {
   for (const [x, z] of [[8, 4.6], [4.6, 9.4]]) pendente(C, x0 + x, z0 + z);
 }
 
+// ---------- Clientes monitorados: um avatar proprio por cliente na sala de Trafego ----------
+let monitorados = [];
+let kyanGrupos = [];
+const clienteDados = new Map(); // id do avatar -> dados basicos da campanha (kyanCliente)
+let monitorEl = null;
+let ultCargaClientes = 0;
+let carregandoClientes = false;
+// 8 lugares livres na sala de Trafego (x, z relativos ao canto da sala)
+const SLOTS_CLIENTES = [[3.0, 6.8], [5.6, 6.8], [8.2, 6.8], [10.8, 6.8], [13.2, 6.8], [7.4, 8.6], [10.0, 8.6], [12.0, 8.6]];
+const CAMISAS_CLIENTES = ['#e45858', '#f2a03d', '#e8d44d', '#5fbf7a', '#3fb8c4', '#4d7fe0', '#8f6bff', '#d76bd0', '#f48fb1', '#7b8b99', '#2f7f86', '#b5651d'];
+// cada indice de avatar tem um visual diferente (cor da roupa, pele, cabelo, barba, headset)
+function visualCliente(i) {
+  return {
+    pele: PELES[i % PELES.length], cabelo: CABELOS[(i * 5 + 1) % CABELOS.length], camisa: CAMISAS_CLIENTES[i % CAMISAS_CLIENTES.length],
+    calca: ['#2c3038', '#3b4a6b', '#4d4337', '#5b5f68'][i % 4], longo: i % 3 !== 1, barba: i % 4 === 3, neon: i % 5 === 2 ? '#4cc3d9' : null,
+  };
+}
+const clienteAtivo = (aid) => (clienteDados.get(aid)?.hoje?.gasto || 0) > 0;
+const clienteAlerta = (aid) => {
+  const d = clienteDados.get(aid);
+  const n = d ? d.alertas.filter((x) => x.nivel === 'critico').length : 0;
+  return n ? `${n} alerta(s) crítico(s) neste cliente` : null;
+};
+function removerAgente(id) {
+  const i = agentes.findIndex((a) => a.id === id);
+  if (i < 0) return;
+  const a = agentes[i];
+  scene.remove(a.pessoa.grupo);
+  a.tag.remove(); a.bolha.remove();
+  agentes.splice(i, 1);
+  clienteDados.delete(id);
+  if (selecionado?.id === id) { selecionado = null; atualizarPainel(); }
+}
+function sincronizarMonitorados() {
+  const ids = new Set(monitorados.map((m) => `cli:${m.id}`));
+  for (const a of [...agentes]) if (a.cliente && !ids.has(a.id)) removerAgente(a.id);
+  monitorados.forEach((m, i) => {
+    const id = `cli:${m.id}`;
+    const slot = SLOTS_CLIENTES[i] || SLOTS_CLIENTES[SLOTS_CLIENTES.length - 1];
+    const sub = [m.bm, m.pagina].filter(Boolean).join(' · ');
+    const ex = agentes.find((a) => a.id === id);
+    if (ex) {
+      ex.pessoa.grupo.position.set(36 + slot[0], 0, slot[1]);
+      ex.tag.querySelector('.emp-tag-nome').textContent = nomeCurto(m.nome, 24);
+      const sm = ex.tag.querySelector('.emp-tag-sub'); if (sm) sm.textContent = sub;
+      return;
+    }
+    criarAgente({
+      id, nome: nomeCurto(m.nome, 24), sub, funcao: `BM: ${m.bm}${m.pagina ? ` · Página de anúncios: ${m.pagina}` : ''}`,
+      x: 36 + slot[0], z: slot[1], yaw: Math.PI / 4, fase: 10 + i, cliente: true, frase: 'Monitorando as campanhas…', visual: visualCliente(m.avatar || 0),
+    });
+  });
+}
+async function carregarDadosClientes(forcar = false) {
+  if (carregandoClientes || !monitorados.length) return;
+  if (!forcar && Date.now() - ultCargaClientes < 5 * 60 * 1000) return;
+  carregandoClientes = true;
+  try {
+    for (const m of [...monitorados]) {
+      try {
+        const d = await ctx.api(`/api/empresa/kyan/cliente?sel=${encodeURIComponent(m.id)}&dias=${kyanDias}`);
+        clienteDados.set(`cli:${m.id}`, d);
+        if (selecionado?.id === `cli:${m.id}`) { atualizarPainel(); carregarHistorico(selecionado); carregarAtividade(selecionado); }
+      } catch { /* mantem o que ja tinha */ }
+    }
+    ultCargaClientes = Date.now();
+  } finally { carregandoClientes = false; }
+}
+async function carregarMonitorados() {
+  try {
+    const r = await ctx.api('/api/empresa/kyan/monitorados');
+    monitorados = r.contas || [];
+    sincronizarMonitorados();
+    carregarDadosClientes(true);
+  } catch { /* sem clientes monitorados por enquanto */ }
+}
+function atualizarPainelCliente(a) {
+  const d = clienteDados.get(a.id);
+  const crit = d ? d.alertas.filter((x) => x.nivel === 'critico').length : 0;
+  const m = monitorados.find((x) => `cli:${x.id}` === a.id);
+  painelEl.classList.remove('sonar');
+  painelEl.querySelector('.emp-p-cmp').hidden = true;
+  painelEl.querySelector('.emp-p-nome').textContent = a.nome;
+  painelEl.querySelector('.emp-p-funcao').textContent = a.funcao;
+  const st = painelEl.querySelector('.emp-p-status');
+  st.textContent = crit ? 'Atenção' : d && d.hoje.gasto > 0 ? 'Campanhas rodando hoje' : d ? 'Monitorando' : 'Carregando…';
+  st.className = `emp-p-status ${crit ? 'alerta' : d && d.hoje.gasto > 0 ? 'on' : ''}`;
+  const linhas = [['Unidade (conta de anúncios)', m?.nome || a.nome], ['BM', m?.bm || '—'], ['Página de anúncios', m?.pagina || 'não identificada']];
+  if (d) {
+    linhas.push(['Gasto hoje', reais2(d.hoje.gasto)], ['Resultados hoje', String(d.hoje.resultados)], ['Custo por resultado', d.hoje.cpl == null ? '—' : reais2(d.hoje.cpl)],
+      ['Campanhas ativas', String(d.campanhasAtivas)], [`Gasto em ${d.periodoDias} dias`, reais2(d.per.gasto)], [`Resultados em ${d.periodoDias} dias`, String(d.per.resultados)],
+      ['Alertas abertos', String(d.alertas.length)]);
+  }
+  painelEl.querySelector('.emp-p-dados').innerHTML = linhas.map(([k]) => `<div><span>${k}</span><strong></strong></div>`).join('');
+  painelEl.querySelectorAll('.emp-p-dados strong').forEach((el, i) => { el.textContent = linhas[i][1]; });
+  painelEl.querySelector('.emp-p-av').style.background = a.visual.camisa;
+  painelEl.querySelector('.emp-p-av').textContent = a.nome[0];
+  renderSonar();
+}
+function abrirSeletorClientes() {
+  if (!monitorEl) { monitorEl = document.createElement('div'); monitorEl.className = 'emp-monitor'; palco.appendChild(monitorEl); }
+  monitorEl.hidden = false;
+  monitorEl.replaceChildren();
+  const marcados = new Set(monitorados.map((m) => String(m.id)));
+  const MAX = 8;
+  monitorEl.append(elem('strong', 'emp-mon-titulo', 'Clientes monitorados'));
+  monitorEl.append(elem('p', 'emp-mon-info', `Marque até ${MAX} clientes (conta de anúncios). Cada um vira um avatar na sala de Tráfego com o nome da unidade, e só eles geram alertas das campanhas. Sem nenhum marcado, todos continuam sendo monitorados.`));
+  const msg = elem('small', 'emp-mon-msg', '');
+  const lista = elem('div', 'emp-mon-lista');
+  const contar = () => {
+    const n = lista.querySelectorAll('input:checked').length;
+    msg.textContent = `${n} de ${MAX} marcado(s)`;
+    lista.querySelectorAll('input:not(:checked)').forEach((i) => { i.disabled = n >= MAX; });
+  };
+  if (!kyanGrupos.length) lista.append(elem('p', 'emp-mon-info', 'Nenhuma conta de anúncios do Meta conectada. Conecte em Integrações.'));
+  for (const g of kyanGrupos) {
+    lista.append(elem('h4', '', `BM: ${g.grupo}`));
+    for (const c of g.contas) {
+      const lab = elem('label', 'emp-mon-item');
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = c.id; cb.checked = marcados.has(String(c.id));
+      cb.addEventListener('change', contar);
+      lab.append(cb, elem('span', '', `${c.nome}${c.ativa ? '' : ' (inativa)'}`));
+      lista.append(lab);
+    }
+  }
+  const botoes = elem('div', 'emp-mon-botoes');
+  const salvar = elem('button', 'emp-mon-salvar', 'Salvar'); salvar.type = 'button';
+  const cancelar = elem('button', 'emp-mon-cancelar', 'Fechar'); cancelar.type = 'button';
+  cancelar.addEventListener('click', () => { monitorEl.hidden = true; });
+  salvar.addEventListener('click', async () => {
+    salvar.disabled = true; msg.textContent = 'Salvando…';
+    try {
+      const ids = [...lista.querySelectorAll('input:checked')].map((i) => i.value);
+      const r = await ctx.api('/api/empresa/kyan/monitorados', { method: 'POST', body: JSON.stringify({ ids }) });
+      monitorados = r.contas || [];
+      sincronizarMonitorados();
+      carregarDadosClientes(true);
+      monitorEl.hidden = true;
+      const alvo = monitorados[0] && agentes.find((a) => a.id === `cli:${monitorados[0].id}`);
+      irPara(44, 6, 1);
+      if (alvo) falar(alvo, 'Monitorando as campanhas…', 4);
+    } catch (err) { msg.textContent = err.message; }
+    salvar.disabled = false;
+  });
+  botoes.append(salvar, cancelar);
+  monitorEl.append(lista, msg, botoes);
+  contar();
+}
+
 // ---------- Sonar: nicho + objetivo, garimpo sob demanda e lista de achados ----------
 let sonarDados = null;
 let sonarEls = null;
@@ -889,6 +1039,38 @@ function itemSonar(a) {
   if (titulo.tagName === 'A') { titulo.href = a.url; titulo.target = '_blank'; titulo.rel = 'noopener noreferrer'; }
   li.append(topo, titulo, elem('div', 'sn-meta', [a.autor, a.metricas].filter(Boolean).join(' · ')));
   if (a.resumo) li.append(elem('p', 'sn-resumo', a.resumo));
+  // roteiro completo do video escolhido: gera na hora (1a vez) e baixa em .txt
+  const bRot = elem('button', 'sn-roteiro', a.tem_roteiro ? '📥 Baixar roteiro completo' : '📄 Gerar e baixar roteiro completo');
+  bRot.type = 'button';
+  bRot.addEventListener('click', async () => {
+    const rotuloAntes = bRot.textContent;
+    bRot.disabled = true; bRot.textContent = a.tem_roteiro ? 'Baixando…' : 'Escrevendo o roteiro… (20 a 40 s)';
+    try {
+      const r = a.tem_roteiro
+        ? await ctx.api(`/api/empresa/sonar/roteiro?id=${a.id}`)
+        : await ctx.api('/api/empresa/sonar/roteiro', { method: 'POST', body: JSON.stringify({ id: a.id }) });
+      const texto = r.roteiro;
+      const cab = `ROTEIRO - ${a.titulo}
+Referência (${a.plataforma}): ${a.url}
+Gerado pelo Sonar em ${new Date().toLocaleDateString('pt-BR')}
+${'='.repeat(60)}
+
+`;
+      const blob = new Blob(['﻿' + cab + texto], { type: 'text/plain;charset=utf-8' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `roteiro-${String(a.titulo).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'video'}.txt`;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+      a.tem_roteiro = true;
+      bRot.textContent = '📥 Baixar roteiro completo';
+    } catch (err) {
+      bRot.textContent = rotuloAntes;
+      sonarEls.msg.textContent = `Não consegui gerar o roteiro: ${err.message}`;
+    }
+    bRot.disabled = false;
+  });
+  li.append(bRot);
   if (a.por_que_funciona || a.adaptacao || a.cuidado) {
     const det = elem('details', 'sn-det');
     det.append(elem('summary', '', 'Por que funciona e como adaptar'));
@@ -933,6 +1115,12 @@ function criarAgente(def) {
   tag.className = `emp-tag ${def.tagClasse || ''}`;
   tag.innerHTML = '<span class="emp-tag-nome"></span><i class="emp-tag-dot"></i>';
   tag.querySelector('.emp-tag-nome').textContent = def.nome;
+  if (def.sub) {
+    tag.classList.add('com-sub');
+    const sm = document.createElement('small'); sm.className = 'emp-tag-sub'; sm.textContent = def.sub;
+    tag.appendChild(sm);
+  }
+  if (def.cliente) tag.style.borderColor = def.visual.camisa;
   tag.addEventListener('click', (ev) => { ev.stopPropagation(); selecionar(def.id); });
   const bolha = document.createElement('div');
   bolha.className = 'emp-bolha';
@@ -1054,6 +1242,7 @@ async function buscarEstado() {
     if (kyanSel) carregarKyanCliente();
     if (selecionado) carregarAtividade(selecionado);
     for (const [id, d] of Object.entries(estado?.agentes || {})) if (d.ativa && id !== selecionado?.id) carregarAtividade({ id });
+    carregarDadosClientes();
     desenharTelaComercial();
     desenharTelas();
   } catch { /* mantem o ultimo estado */ }
@@ -1117,6 +1306,10 @@ function renderAtividade(a, itens) {
   }
 }
 async function carregarAtividade(a) {
+  if (a.cliente) {
+    renderAtividade(a, (clienteDados.get(a.id)?.alertas || []).map((x) => ({ quando: x.quando, texto: x.titulo, nivel: x.nivel })));
+    return;
+  }
   if (a.id === 'kyan' && kyanSel) {
     const marca = kyanDados2 ? (d) => ` [${nomeCurto(d.nome.replace(/ \(\d+ contas?\)$/, ''), 12)}]` : () => '';
     const itens = [...(kyanDados?.alertas || []).map((x) => ({ quando: x.quando, texto: `${x.titulo}${x.conta ? ` · ${x.conta}` : ''}${marca(kyanDados)}`, nivel: x.nivel })),
@@ -1154,6 +1347,11 @@ async function carregarHistorico(a) {
     }
     if (!h.pontos.length) tit.textContent = `${h.titulo} — sem dados ainda`;
   };
+  if (a.cliente) {
+    const dc = clienteDados.get(a.id);
+    if (!dc) { tit.textContent = 'Carregando dados do cliente…'; barras.textContent = ''; return; }
+    return desenhar({ titulo: `Gasto por dia · ${nomeCurto(a.nome, 26)} (R$)`, pontos: dc.dias });
+  }
   if (a.id === 'kyan' && kyanSel) {
     if (kyanDados && kyanSel2 && kyanDados2) {
       tit.textContent = `Gasto por dia (R$) · ${nomeCurto(kyanDados.nome.replace(/ \(\d+ contas?\)$/, ''), 12)} × ${nomeCurto(kyanDados2.nome.replace(/ \(\d+ contas?\)$/, ''), 12)}`;
@@ -1194,6 +1392,7 @@ function atualizarPainel() {
   const a = selecionado;
   painelEl.hidden = !a;
   if (!a) return;
+  if (a.cliente) { atualizarPainelCliente(a); return; }
   const d = estado?.agentes?.[a.id];
   const ativa = !!d?.ativa;
   const kyanCliente = a.id === 'kyan' && kyanSel && kyanDados;
@@ -1355,7 +1554,7 @@ function quadro(agora) {
 
   // agentes
   for (const a of agentes) {
-    const real = !!estado?.agentes?.[a.id]?.ativa;
+    const real = a.cliente ? clienteAtivo(a.id) : !!estado?.agentes?.[a.id]?.ativa;
     const p = a.pessoa;
     const atendendoBalcao = pacientes.some((x) => x.estagio === 'checkin');
     if (a.id === 'liz') {
@@ -1368,10 +1567,10 @@ function quadro(agora) {
     } else {
       // agentes da mesa: digitam quando ha atividade real; sem atividade, alternam trabalho e pausa
       p.modo = real || ((relogio + (p.fase || 0) * 7) % 30) < 11 ? 'digitando' : 'parado';
-      const frase = ativTexto(a.id) ? `${ativTexto(a.id)}…` : FRASES[a.id];
+      const frase = ativTexto(a.id) ? `${ativTexto(a.id)}…` : (FRASES[a.id] || a.frase);
       if (real && frase && relogio > a.bolhaAte && (Math.floor(relogio + (p.fase || 0)) % 16 === 0)) falar(a, frase, 4);
     }
-    const alerta = estado?.agentes?.[a.id]?.alerta;
+    const alerta = a.cliente ? clienteAlerta(a.id) : estado?.agentes?.[a.id]?.alerta;
     a.dot.className = `emp-tag-dot ${alerta ? 'alerta' : real ? 'on' : ''}`;
     if (alerta && relogio > a.bolhaAte && (Math.floor(relogio + (p.fase || 0)) % 22 === 0)) falar(a, `⚠ ${alerta}`, 5);
     animarPessoa(p, dt, relogio);
@@ -1481,6 +1680,12 @@ function montarInterface() {
     selecionar('kyan');
   });
   chipsEl.append(kyanSelEl, kyanPerEl, kyanCmpEl);
+  const bMonitor = document.createElement('button');
+  bMonitor.type = 'button'; bMonitor.className = 'emp-chip emp-monitor-chip';
+  bMonitor.textContent = '👥 Clientes monitorados';
+  bMonitor.title = 'Escolha quais clientes (contas de anúncios) ficam ativos na sala de Tráfego';
+  bMonitor.addEventListener('click', abrirSeletorClientes);
+  chipsEl.appendChild(bMonitor);
   carregarKyanContas();
   const som = document.createElement('button');
   som.type = 'button';
@@ -1531,6 +1736,7 @@ export function iniciar(container, contexto) {
   criarAgente({ id: 'sonar', nome: 'Sonar', funcao: 'Inteligência · garimpa vídeos e conteúdo viral do seu nicho', x: 43.6, z: 21.6, yaw: Math.PI / 4, fase: 9, tagClasse: 'sonar', visual: { pele: '#c68a63', cabelo: '#14161f', camisa: '#323960', calca: '#232843', barba: true, neon: '#8f6bff', investigador: true } });
   novoPaciente(true); novoPaciente(true); novoPaciente(true);
   spawnEm = 3;
+  carregarMonitorados();
 
   posicionarCamera();
   ajustarTamanho();

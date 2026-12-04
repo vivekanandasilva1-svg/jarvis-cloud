@@ -4252,3 +4252,21 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 .saldo-recarga-rapida { margin-left: 6px; padding: 5px 10px; border-radius: 999px; background: #d64545; color: #fff; font-size: 12px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 .saldo-recarga-rapida:hover { background: #e25b5b; }
 .saldo-recarga-rapida[hidden] { display: none; }
+
+.tab-empresa .sn-roteiro { align-self: flex-start; background: rgba(61, 220, 132, 0.14); border: 1px solid #3ddc84; color: #aef0c8; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.tab-empresa .sn-roteiro:disabled { opacity: .6; cursor: default; }
+
+/* Minha Empresa: clientes monitorados na sala de Trafego */
+.tab-empresa .emp-tag.com-sub { flex-wrap: wrap; max-width: 210px; white-space: normal; row-gap: 1px; }
+.tab-empresa .emp-tag-sub { flex-basis: 100%; font-size: 10px; font-weight: 500; opacity: .85; line-height: 1.25; }
+.tab-empresa .emp-monitor { position: absolute; top: 56px; left: 12px; z-index: 6; width: 380px; max-width: calc(100% - 24px); max-height: calc(100% - 72px); overflow-y: auto; background: rgba(18, 20, 25, 0.97); border: 1px solid #4cc3d9; border-radius: 12px; padding: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 8px; }
+.tab-empresa .emp-monitor[hidden] { display: none; }
+.tab-empresa .emp-mon-titulo { font-size: 15px; }
+.tab-empresa .emp-mon-info { margin: 0; font-size: 12px; color: var(--silver-dim); line-height: 1.4; }
+.tab-empresa .emp-mon-lista { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow-y: auto; }
+.tab-empresa .emp-mon-lista h4 { margin: 8px 0 2px; font-size: 12px; color: #4cc3d9; text-transform: uppercase; letter-spacing: .4px; }
+.tab-empresa .emp-mon-item { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; cursor: pointer; }
+.tab-empresa .emp-mon-msg { color: var(--silver-dim); font-size: 12px; }
+.tab-empresa .emp-mon-botoes { display: flex; gap: 8px; }
+.tab-empresa .emp-mon-botoes button { flex: 1; border-radius: 8px; padding: 8px; font-size: 13px; font-weight: 700; cursor: pointer; border: 1px solid #4cc3d9; background: rgba(76, 195, 217, 0.16); color: #bff1fa; }
+.tab-empresa .emp-mon-botoes .emp-mon-cancelar { background: transparent; border-color: var(--border-soft); color: var(--silver); }

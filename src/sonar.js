@@ -15,7 +15,7 @@ import { tabelasProntas as tenantsProntos } from './tenants.js';
 const FUSO = 'America/Maceio';
 const MODELO = 'claude-sonnet-5-5';
 const MAX_BUSCAS = 10;            // buscas na web por garimpo (custo previsivel)
-const MAX_ACHADOS = 8;            // achados por garimpo
+const MAX_ACHADOS = 10;           // achados por garimpo
 const INTERVALO_DIARIO_H = 22;    // garimpo automatico: 1x por dia
 const INTERVALO_MANUAL_MIN = 10;  // "Garimpar agora": no minimo 10 min entre um e outro
 const TRAVA_MIN = 15;             // garimpo travado ha mais que isso e considerado morto
@@ -63,6 +63,8 @@ async function garantirTabelas() {
       UNIQUE (tenant_id, url)
     );
     CREATE INDEX IF NOT EXISTS sonar_achados_tenant_idx ON sonar_achados (tenant_id, criado_em DESC);
+    ALTER TABLE sonar_achados ADD COLUMN IF NOT EXISTS roteiro TEXT;
+    ALTER TABLE sonar_achados ADD COLUMN IF NOT EXISTS roteiro_em TIMESTAMPTZ;
   `);
 }
 export const tabelasProntas = () => (pronto ||= garantirTabelas().catch((err) => { pronto = null; throw err; }));
@@ -94,7 +96,7 @@ export async function salvarConfig(tenantId, { nicho, objetivo, ativo = true }) 
 export async function listarAchados(tenantId, { limite = 40, soFavoritos = false } = {}) {
   await tabelasProntas();
   const { rows } = await pool.query(
-    `SELECT id, nicho, objetivo, plataforma, titulo, url, autor, metricas, resumo, por_que_funciona, adaptacao, cuidado, nota, favorito, criado_em
+    `SELECT id, nicho, objetivo, plataforma, titulo, url, autor, metricas, resumo, por_que_funciona, adaptacao, cuidado, nota, favorito, criado_em, (roteiro IS NOT NULL) AS tem_roteiro
        FROM sonar_achados WHERE tenant_id = $1 ${soFavoritos ? 'AND favorito' : ''} ORDER BY criado_em DESC, nota DESC NULLS LAST LIMIT $2`,
     [tenantId, Math.min(Number(limite) || 40, 100)],
   );
@@ -140,6 +142,17 @@ const HOSTS = [
 function plataformaDaUrl(u) {
   try { const h = new URL(u).hostname; return HOSTS.find(([re]) => re.test(h))?.[1] || null; } catch { return null; }
 }
+// o link tem que ser de um conteudo especifico (video/reel/post), nao de perfil, hashtag, busca ou blog
+export function ehLinkDeConteudo(url, plataforma, objetivo) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  const p = u.pathname;
+  const somenteVideo = ['reels', 'stories', 'video_ads'].includes(objetivo);
+  if (plataforma === 'tiktok') return /\/video\/\d+/.test(p) || /^\/t\/\w+/.test(p) || /^(vm|vt)\./.test(u.hostname);
+  if (plataforma === 'instagram') return somenteVideo ? /\/(reel|reels|tv)\/[\w-]+/i.test(p) : /\/(reel|reels|tv|p)\/[\w-]+/i.test(p);
+  if (plataforma === 'facebook') return u.hostname === 'fb.watch' || /\/(reel|reels|videos|watch|share\/(v|r))\b/i.test(p) || /\/ads\/library/i.test(p) || u.searchParams.has('v');
+  return false;
+}
 const normalizar = (u) => { try { const x = new URL(u); return `${x.hostname.replace(/^www\./, '')}${x.pathname}`.replace(/\/+$/, '').toLowerCase(); } catch { return ''; } };
 function urlsDaResposta(content) {
   const achadas = new Set();
@@ -149,56 +162,110 @@ function urlsDaResposta(content) {
   return achadas;
 }
 
-function extrairJson(texto) {
+// objeto JSON balanceado a partir de uma chave de abertura (respeita aspas e escapes)
+function objetoBalanceado(t, ini) {
+  let nivel = 0; let aspas = false; let esc = false;
+  for (let i = ini; i < t.length; i++) {
+    const c = t[i];
+    if (aspas) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') aspas = false; continue; }
+    if (c === '"') aspas = true;
+    else if (c === '{') nivel++;
+    else if (c === '}') { nivel--; if (nivel === 0) return t.slice(ini, i + 1); }
+  }
+  return null;
+}
+export function extrairJson(texto) {
   const t = String(texto || '');
-  const cerca = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const bruto = cerca ? cerca[1] : t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1);
-  return JSON.parse(bruto);
+  const candidatos = [];
+  for (const m of t.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) candidatos.push(m[1]);
+  for (let i = t.indexOf('{"achados"'); i !== -1; i = t.indexOf('{"achados"', i + 1)) { const o = objetoBalanceado(t, i); if (o) candidatos.push(o); }
+  const ini = t.indexOf('{'); const fim = t.lastIndexOf('}');
+  if (ini !== -1 && fim > ini) candidatos.push(t.slice(ini, fim + 1));
+  let melhor = null;
+  for (const c of candidatos) {
+    try { const d = JSON.parse(c); if (Array.isArray(d?.achados) && (!melhor || d.achados.length > melhor.achados.length)) melhor = d; } catch { /* tenta o proximo */ }
+  }
+  if (!melhor) throw new Error('resposta sem JSON de achados');
+  return melhor;
 }
 
-function montarPrompt({ nicho, objetivo }, jaTem) {
+// 1a etapa: so PESQUISAR (a IA usa a busca na web); quem junta os videos achados e o proprio app, direto dos resultados
+function montarPromptBusca({ nicho, objetivo }) {
   const ob = OBJETIVOS[objetivo];
   return `Você é o Sonar, um investigador digital de conteúdo. Hoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: FUSO })}.
 
-MISSÃO: pesquisar na web pública, em Instagram, Facebook (inclui a Biblioteca de Anúncios da Meta) e TikTok, conteúdos recentes e de alto desempenho do nicho "${nicho}", no Brasil, pensando em ${ob.foco}.
+MISSÃO: encontrar, em TikTok, Instagram e Facebook (inclui a Biblioteca de Anúncios da Meta), VÍDEOS recentes e de alto desempenho do nicho "${nicho}", no Brasil, pensando em ${ob.foco}.
 
-COMO PESQUISAR: faça buscas variadas (hashtags, termos do nicho, "viral", "mais vistos", "tendência", nomes de formatos, páginas e perfis do nicho, anúncios ativos de concorrentes) e priorize o que tem sinais de engajamento alto, viralização ou alta conversão (muitas visualizações/curtidas/comentários/compartilhamentos, anúncio rodando há muito tempo, formato repetido por vários perfis).
+Use TODAS as ${MAX_BUSCAS} buscas, cada uma com um termo diferente e específico do nicho, variando a plataforma e o formato (ex.: "tiktok dentista implante", "reels clareamento dental viral", "anúncio de clínica odontológica", "antes e depois"... adapte ao nicho). Priorize o que tem sinais de engajamento alto, viralização ou alta conversão. Quando terminar de buscar, responda apenas "pronto" (não precisa escrever mais nada).`;
+}
 
-REGRAS DURAS:
-- Só inclua um conteúdo se você VIU o link dele nos resultados da busca. NUNCA invente link, perfil, número ou métrica. Se a métrica não aparece na página, escreva "não informado".
-- Os links devem ser de instagram.com, facebook.com, fb.watch ou tiktok.com.
-- Máximo de ${MAX_ACHADOS} achados, do mais promissor para o menos. Qualidade vale mais que quantidade; se achar poucos bons, devolva poucos.
-- Não repita estes links já guardados: ${jaTem.length ? jaTem.slice(0, 40).join(' | ') : '(nenhum ainda)'}.
-- Para saúde (odontologia, clínicas médicas), avise em "cuidado" quando o formato pode violar regras do CFO/CFM ou das políticas de saúde da Meta (antes e depois explícito, promessa de resultado, preço/oferta enganosa, uso de imagem de paciente sem autorização). Seja inspiração: nunca sugira copiar o conteúdo de outra pessoa; a adaptação deve ser original.
+// 2a etapa: a IA so ANALISA os videos que a busca realmente retornou (o link vem da lista, nunca e inventado)
+function montarPromptAnalise({ nicho, objetivo }, candidatos) {
+  const ob = OBJETIVOS[objetivo];
+  const lista = candidatos.map((c, i) => `${i + 1}. [${c.plataforma}] ${c.titulo || '(sem título)'}`).join('\n');
+  return `Você é o Sonar, um investigador digital de conteúdo. Abaixo estão os VÍDEOS que a pesquisa encontrou (plataforma e título/legenda) para o nicho "${nicho}", objetivo: ${ob.nome} (${ob.foco}).
 
-RESPONDA SOMENTE com um JSON válido (sem texto antes ou depois), neste formato:
-{"achados":[{"plataforma":"instagram|facebook|tiktok","titulo":"nome curto do conteúdo","url":"link exato visto na busca","autor":"perfil ou página","metricas":"ex: 1,2 mi views · 45 mil curtidas, ou não informado","resumo":"o que acontece no vídeo/post em 1-2 frases","por_que_funciona":"gancho, formato, emoção, prova, chamada para ação","adaptacao":"como adaptar para ${nicho} para ${ob.nome}: gancho de abertura, roteiro curto em passos e chamada final","cuidado":"alerta de regras/políticas ou vazio","nota":0-100}]}`;
+${lista}
+
+TAREFA: escolha os de 6 a ${MAX_ACHADOS} mais promissores para o objetivo (os mais virais, de maior engajamento ou de melhor potencial de conversão) e analise cada um. Se houver menos de 6 aproveitáveis, devolva só os bons.
+
+REGRAS:
+- Descarte vídeos em outro idioma que não seja português do Brasil (ex.: espanhol).
+- Use SOMENTE a lista acima: refira cada vídeo pelo número ("n"). Não invente links, perfis, números ou métricas. Você só conhece o título/legenda: baseie o resumo nisso e não afirme o que acontece no vídeo além do que o título permite. Métricas: só se aparecerem no título; senão escreva "não informado".
+- Para saúde (odontologia, clínicas médicas), avise em "cuidado" quando o formato pode violar regras do CFO/CFM ou das políticas de saúde da Meta (antes e depois explícito, promessa de resultado, preço/oferta enganosa, imagem de paciente sem autorização). É inspiração: a adaptação deve ser original, nunca cópia.
+
+RESPONDA SOMENTE com um JSON válido neste formato:
+{"achados":[{"n":1,"autor":"perfil ou página (se aparecer no título/link)","metricas":"ou não informado","resumo":"do que o título indica, em 1-2 frases","por_que_funciona":"gancho, formato, emoção, prova, chamada para ação","adaptacao":"como adaptar para ${nicho} para ${ob.nome}: gancho de abertura, roteiro curto em passos e chamada final","cuidado":"alerta de regras/políticas ou vazio","nota":0-100}]}`;
+}
+
+// videos (link especifico + titulo) que a busca devolveu, ja filtrados pelas regras de link
+function candidatosDaResposta(content, objetivo, jaTem) {
+  const out = new Map();
+  const excluir = new Set((jaTem || []).map(normalizar));
+  for (const b of content || []) {
+    if (b?.type !== 'web_search_tool_result' || !Array.isArray(b.content)) continue;
+    for (const x of b.content) {
+      const url = x?.url;
+      const plat = url ? plataformaDaUrl(url) : null;
+      if (!plat || !ehLinkDeConteudo(url, plat, objetivo)) continue;
+      const k = normalizar(url);
+      if (!k || excluir.has(k) || out.has(k)) continue;
+      out.set(k, { url, plataforma: plat, titulo: limpar(x.title, 220) });
+    }
+  }
+  return [...out.values()];
 }
 
 // UNICO ponto que fala com a IA / fonte de dados (trocavel por um servico de coleta pago)
 async function garimparComIA(tenantId, cfg, jaTem) {
-  const tools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: MAX_BUSCAS, user_location: { type: 'approximate', country: 'BR', timezone: FUSO } }];
-  const messages = [{ role: 'user', content: montarPrompt(cfg, jaTem) }];
+  const tools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: MAX_BUSCAS, allowed_domains: ['tiktok.com', 'instagram.com', 'facebook.com'], user_location: { type: 'approximate', country: 'BR', timezone: FUSO } }];
+  const messages = [{ role: 'user', content: montarPromptBusca(cfg) }];
+  const candidatosMap = new Map();
   const urlsVistas = new Set();
-  let resposta;
   for (let rodada = 0; rodada < 5; rodada++) {
-    resposta = await anthropic.messages.create({
-      model: MODELO, max_tokens: 12000, tools, messages, output_config: { effort: 'medium' }, _uso: { tenantId, modulo: 'sonar' },
+    const r = await anthropic.messages.create({
+      model: MODELO, max_tokens: 6000, tools, messages, output_config: { effort: 'low' }, _uso: { tenantId, modulo: 'sonar' },
     });
-    for (const u of urlsDaResposta(resposta.content)) urlsVistas.add(u);
-    if (resposta.stop_reason !== 'pause_turn') break; // pause_turn: a busca na web ainda nao terminou - continua de onde parou
-    messages.push({ role: 'assistant', content: resposta.content });
+    for (const u of urlsDaResposta(r.content)) urlsVistas.add(u);
+    for (const c of candidatosDaResposta(r.content, cfg.objetivo, jaTem)) candidatosMap.set(normalizar(c.url), c);
+    if (r.stop_reason !== 'pause_turn') break; // pause_turn: a busca na web ainda nao terminou - continua de onde parou
+    messages.push({ role: 'assistant', content: r.content });
   }
-  const texto = (resposta.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+  const candidatos = [...candidatosMap.values()].slice(0, 40);
+  if (!candidatos.length) return { achados: [], urlsVistas, candidatos: 0 };
+  const r2 = await anthropic.messages.create({
+    model: MODELO, max_tokens: 9000, output_config: { effort: 'medium' }, _uso: { tenantId, modulo: 'sonar' },
+    messages: [{ role: 'user', content: montarPromptAnalise(cfg, candidatos) }],
+  });
   let dados;
-  try { dados = extrairJson(texto); } catch {
-    // uma tentativa de reformatar so o JSON
-    messages.push({ role: 'assistant', content: resposta.content });
-    messages.push({ role: 'user', content: 'Responda agora SOMENTE com o JSON válido pedido, sem nenhum outro texto.' });
-    const r2 = await anthropic.messages.create({ model: MODELO, max_tokens: 8000, messages, output_config: { effort: 'low' }, _uso: { tenantId, modulo: 'sonar' } });
-    dados = extrairJson((r2.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n'));
+  try { dados = extrairJson((r2.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n')); } catch { dados = { achados: [] }; }
+  const achados = [];
+  for (const a of Array.isArray(dados?.achados) ? dados.achados : []) {
+    const c = candidatos[Number(a?.n) - 1];
+    if (!c) continue; // numero fora da lista: ignora (nada inventado)
+    achados.push({ ...a, plataforma: c.plataforma, url: c.url, titulo: c.titulo || a.titulo || `Vídeo de ${c.plataforma}` });
   }
-  return { achados: Array.isArray(dados?.achados) ? dados.achados : [], urlsVistas };
+  return { achados, urlsVistas, candidatos: candidatos.length };
 }
 
 const emAndamento = new Map(); // tenant -> promessa
@@ -230,7 +297,7 @@ export async function garimpar(tenantId, { manual = false } = {}) {
       for (const a of achados.slice(0, MAX_ACHADOS)) {
         const url = limpar(a?.url, 600);
         const plat = plataformaDaUrl(url);
-        if (!plat || !urlsVistas.has(normalizar(url)) || !limpar(a?.titulo, 200)) { descartados++; continue; } // link inventado ou fora das 3 plataformas
+        if (!plat || !ehLinkDeConteudo(url, plat, cfg.objetivo) || !urlsVistas.has(normalizar(url)) || !limpar(a?.titulo, 200)) { descartados++; continue; } // link inventado, fora das 3 plataformas ou que nao e um video/post especifico
         const nota = Math.max(0, Math.min(100, Math.round(Number(a?.nota) || 0)));
         const r = await pool.query(
           `INSERT INTO sonar_achados (tenant_id, nicho, objetivo, plataforma, titulo, url, autor, metricas, resumo, por_que_funciona, adaptacao, cuidado, nota)
@@ -253,6 +320,57 @@ export async function garimpar(tenantId, { manual = false } = {}) {
   })();
   emAndamento.set(tenantId, tarefa);
   return tarefa;
+}
+
+// ---------------- roteiro completo (sob demanda, so dos videos que o usuario escolhe) ----------------
+const gerandoRoteiro = new Map();
+export async function gerarRoteiro(tenantId, id) {
+  await tabelasProntas();
+  const { rows: [a] } = await pool.query('SELECT * FROM sonar_achados WHERE id = $1 AND tenant_id = $2', [Number(id), tenantId]);
+  if (!a) throw new Error('Achado não encontrado.');
+  if (a.roteiro) return a.roteiro;
+  const chave = `${tenantId}:${a.id}`;
+  if (gerandoRoteiro.has(chave)) return gerandoRoteiro.get(chave);
+  const tarefa = (async () => {
+    const ob = OBJETIVOS[a.objetivo]?.nome || a.objetivo;
+    const resposta = await anthropic.messages.create({
+      model: MODELO, max_tokens: 6000, output_config: { effort: 'medium' }, _uso: { tenantId, modulo: 'sonar' },
+      system: 'Você é roteirista de conteúdo para clínicas e consultórios de saúde no Brasil. Escreve roteiros prontos para gravar, originais, em português do Brasil, em texto simples (sem markdown, sem asteriscos), com seções em MAIÚSCULAS.',
+      messages: [{ role: 'user', content: `Escreva o ROTEIRO COMPLETO de um vídeo original para o nicho "${a.nicho}", formato: ${ob}, INSPIRADO na estrutura do conteúdo abaixo (não copie o conteúdo, a fala nem a imagem de ninguém).
+
+CONTEÚDO DE REFERÊNCIA
+Plataforma: ${a.plataforma} | Título: ${a.titulo} | Autor: ${a.autor || '-'} | Métricas: ${a.metricas || '-'}
+Link: ${a.url}
+O que acontece: ${a.resumo || '-'}
+Por que funciona: ${a.por_que_funciona || '-'}
+Ideia de adaptação: ${a.adaptacao || '-'}
+Cuidado: ${a.cuidado || '-'}
+
+ENTREGUE, NESTA ORDEM:
+TÍTULO DO VÍDEO
+FORMATO E DURAÇÃO (segundos)
+GANCHO (0 a 3 segundos): a fala e a imagem exatas
+ROTEIRO CENA A CENA: para cada cena, o tempo, o que aparece (enquadramento/ação), a FALA/narração palavra por palavra e o TEXTO NA TELA
+CHAMADA PARA AÇÃO (fala e texto final)
+LEGENDA PARA POSTAR e HASHTAGS
+O QUE PRECISA PARA GRAVAR (local, equipamento, pessoas, objetos, autorizações)
+3 VARIAÇÕES DE GANCHO para testar
+CUIDADOS (regras do CFO/CFM e políticas de saúde da Meta: sem promessa de resultado, sem antes e depois explícito, imagem de paciente só com autorização escrita)
+No final, uma linha avisando que este é um roteiro ORIGINAL inspirado na estrutura do vídeo de referência, e não a transcrição dele.` }],
+    });
+    const texto = (resposta.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+    if (!texto) throw new Error('A IA não devolveu o roteiro. Tente de novo.');
+    await pool.query('UPDATE sonar_achados SET roteiro = $3, roteiro_em = now() WHERE id = $1 AND tenant_id = $2', [a.id, tenantId, texto]);
+    return texto;
+  })().finally(() => gerandoRoteiro.delete(chave));
+  gerandoRoteiro.set(chave, tarefa);
+  return tarefa;
+}
+export async function obterRoteiro(tenantId, id) {
+  await tabelasProntas();
+  const { rows: [a] } = await pool.query('SELECT titulo, roteiro FROM sonar_achados WHERE id = $1 AND tenant_id = $2', [Number(id), tenantId]);
+  if (!a?.roteiro) throw new Error('Esse vídeo ainda não tem roteiro.');
+  return { titulo: a.titulo, roteiro: a.roteiro };
 }
 
 // dispara em segundo plano (a rota responde na hora; a tela acompanha pelo estado)
