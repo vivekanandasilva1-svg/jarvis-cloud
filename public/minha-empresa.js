@@ -650,10 +650,13 @@ function mostrarControlesKyan(ok) {
   kyanCmpEl.hidden = !ok || !kyanSel;
 }
 async function carregarKyanContas() {
+  kyanInfo = { ...kyanInfo, estado: 'carregando' };
   try {
     const r = await ctx.api('/api/empresa/kyan/contas');
     kyanGrupos = r.grupos || [];
-    if (!r.grupos?.length) { mostrarControlesKyan(false); return; }
+    kyanInfo = { estado: kyanGrupos.length ? 'ok' : 'erro', aviso: r.aviso || '', falhas: r.falhas || [], semContas: r.semContas || [], totalContas: r.totalContas || 0, totalBms: r.totalBms || 0 };
+    if (!r.grupos?.length) { mostrarControlesKyan(false); reabrirSeletorSeAberto(); tentarContasDeNovo(); return; }
+    kyanTentativas = 0;
     preencherOpcoes(kyanSelEl, 'Kyan: visão geral', r.grupos);
     preencherOpcoes(kyanCmpEl, 'Comparar com…', r.grupos);
     kyanSelEl.value = kyanSel;
@@ -661,9 +664,21 @@ async function carregarKyanContas() {
     kyanCmpEl.value = kyanSel2;
     if (kyanCmpEl.value !== kyanSel2 || !kyanSel) { kyanSel2 = ''; kyanCmpEl.value = ''; }
     mostrarControlesKyan(true);
+    kyanSelEl.title = `${kyanInfo.totalBms} BMs · ${kyanInfo.totalContas} contas do Meta - escolha um cliente ou BM para o Kyan mostrar os dados básicos das campanhas`;
+    reabrirSeletorSeAberto();
     if (kyanSel) carregarKyanCliente();
-  } catch { mostrarControlesKyan(false); }
+  } catch (err) {
+    kyanInfo = { estado: 'erro', aviso: err.message || 'sem resposta do servidor', falhas: [], semContas: [], totalContas: 0, totalBms: 0 };
+    mostrarControlesKyan(false); reabrirSeletorSeAberto(); tentarContasDeNovo();
+  }
 }
+// se a leitura das contas falhar, tenta sozinho de novo (ate 3 vezes) - o Meta as vezes demora ou limita as chamadas
+function tentarContasDeNovo() {
+  if (kyanTentativas >= 3) return;
+  kyanTentativas++;
+  setTimeout(carregarKyanContas, 20000 * kyanTentativas);
+}
+function reabrirSeletorSeAberto() { if (monitorEl && !monitorEl.hidden) abrirSeletorClientes(); }
 async function carregarKyanCliente() {
   if (kyanSelEl.options.length) mostrarControlesKyan(true);
   if (!kyanSel) { kyanDados = null; kyanDados2 = null; desenharTelas(); atualizarPainel(); return; }
@@ -850,6 +865,8 @@ function construirInteligencia() {
 // ---------- Clientes monitorados: um avatar proprio por cliente na sala de Trafego ----------
 let monitorados = [];
 let kyanGrupos = [];
+let kyanInfo = { estado: 'carregando', aviso: '', falhas: [], semContas: [], totalContas: 0, totalBms: 0 };
+let kyanTentativas = 0;
 const clienteDados = new Map(); // id do avatar -> dados basicos da campanha (kyanCliente)
 let monitorEl = null;
 let ultCargaClientes = 0;
@@ -986,7 +1003,17 @@ function abrirSeletorClientes() {
     msg.textContent = `${n} de ${MAX} marcado(s)`;
     lista.querySelectorAll('input:not(:checked)').forEach((i) => { i.disabled = n >= MAX; });
   };
-  if (!kyanGrupos.length) lista.append(elem('p', 'emp-mon-info', 'Nenhuma conta de anúncios do Meta conectada. Conecte em Integrações.'));
+  if (kyanInfo.estado === 'carregando' && !kyanGrupos.length) lista.append(elem('p', 'emp-mon-info', '⏳ Carregando suas BMs e clientes do Meta… (a primeira leitura pode levar alguns segundos)'));
+  else if (!kyanGrupos.length) {
+    lista.append(elem('p', 'emp-mon-info', kyanInfo.aviso ? `Não consegui listar suas contas do Meta agora: ${kyanInfo.aviso}` : 'Nenhuma conta de anúncios do Meta conectada. Conecte em Integrações.'));
+    const novo = elem('button', 'emp-mon-salvar', 'Tentar de novo'); novo.type = 'button';
+    novo.addEventListener('click', () => { kyanTentativas = 0; carregarKyanContas(); abrirSeletorClientes(); });
+    lista.append(novo);
+  } else {
+    lista.append(elem('p', 'emp-mon-info', `${kyanInfo.totalBms} BMs · ${kyanInfo.totalContas} contas de anúncios disponíveis.`));
+    if (kyanInfo.falhas.length) lista.append(elem('p', 'emp-mon-info', `⚠️ ${kyanInfo.falhas.length} conexão(ões) do Meta com problema (reconecte em Integrações): ${kyanInfo.falhas.map((f) => f.label).join(', ')}.`));
+    if (kyanInfo.semContas.length) lista.append(elem('p', 'emp-mon-info', `ℹ️ Conectadas, mas sem nenhuma conta de anúncios liberada para o acesso: ${kyanInfo.semContas.join(', ')}.`));
+  }
   for (const g of kyanGrupos) {
     lista.append(elem('h4', '', `BM: ${g.grupo}`));
     for (const c of g.contas) {

@@ -18,6 +18,7 @@ import * as metaAds from './metaads.js';
 import * as metaSaude from './metaSaude.js';
 import * as sonar from './sonar.js';
 import * as kyanClientes from './kyanClientes.js';
+import * as tenantConfig from './tenantConfig.js';
 
 const FUSO = 'America/Maceio';
 const HOJE_INI = `(date_trunc('day', now() AT TIME ZONE $2)) AT TIME ZONE $2`;
@@ -345,19 +346,37 @@ async function obterCache(chave, ttlMs, carregar) {
   return c.dados;
 }
 
+// conexoes do Meta (uma por BM/cliente) que falharam na ultima leitura: a tela mostra qual precisa ser reconectada
+const falhasMeta = new Map();
 async function listaContasMeta(tenantId) {
   return obterCache(`kyan:contas:${tenantId}`, 10 * 60 * 1000, async () => {
-    const { contas } = await metaAds.listAdAccountsDetalhado(tenantId);
+    const { contas, falhas } = await metaAds.listAdAccountsDetalhado(tenantId);
+    falhasMeta.set(tenantId, falhas || []);
     return contas.map((c) => ({ id: c.id, nome: c.name, grupo: c.empresa || c.business_name || 'Contas', ativa: c.account_status === 1 }));
   });
 }
 
 export async function kyanContas(tenantId) {
   let lista;
-  try { lista = await listaContasMeta(tenantId); } catch (err) { return { grupos: [], aviso: err.message }; }
+  try { lista = await listaContasMeta(tenantId); } catch (err) { return { grupos: [], aviso: err.message, falhas: falhasMeta.get(tenantId) || [], semContas: [], totalContas: 0, totalBms: 0 }; }
   const mapa = new Map();
   for (const c of lista) { if (!mapa.has(c.grupo)) mapa.set(c.grupo, []); mapa.get(c.grupo).push({ id: c.id, nome: c.nome, ativa: c.ativa }); }
-  return { grupos: [...mapa.entries()].map(([grupo, contas]) => ({ grupo, contas })) };
+  // conexoes (BMs) que estao cadastradas mas nao devolveram nenhuma conta de anuncios
+  const rotulos = (await tenantConfig.obterMetaAdsTokens(tenantId).catch(() => [])).map((t) => t.label);
+  return {
+    grupos: [...mapa.entries()].map(([grupo, contas]) => ({ grupo, contas })),
+    falhas: falhasMeta.get(tenantId) || [],
+    semContas: rotulos.filter((r) => !mapa.has(r)),
+    totalContas: lista.length,
+    totalBms: mapa.size,
+  };
+}
+
+// deixa a lista de contas do Meta pronta ANTES de abrir o escritorio (a 1a leitura demora ~9 s: sao varias chamadas ao Meta, uma por BM)
+export async function aquecerKyan() {
+  if (!pool) return;
+  const { rows } = await pool.query('SELECT tenant_id FROM tenant_config WHERE meta_ads_tokens_enc IS NOT NULL');
+  for (const { tenant_id: id } of rows) await kyanContas(id).catch(() => {});
 }
 
 // clientes escolhidos pra ficar ATIVOS (monitorados) na sala de Trafego: cada um vira um avatar com o nome da unidade

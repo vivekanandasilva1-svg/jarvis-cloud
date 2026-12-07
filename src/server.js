@@ -4317,4 +4317,7 @@ const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
   console.log(`Jarvis Cloud rodando na porta ${PORT}`);
   iniciarManutencaoDaVoz();
+  // lista de BMs/contas do Meta (Kyan) sempre quente: o seletor de clientes aparece na hora
+  setTimeout(() => empresa.aquecerKyan().catch(() => {}), 20000).unref?.();
+  setInterval(() => empresa.aquecerKyan().catch(() => {}), 8 * 60 * 1000).unref?.();
 });
