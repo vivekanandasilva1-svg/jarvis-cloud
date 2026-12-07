@@ -14,8 +14,20 @@ import { tabelasProntas as tenantsProntos } from './tenants.js';
 
 const FUSO = 'America/Maceio';
 const MODELO = 'claude-sonnet-5-5';
-const MAX_BUSCAS = 10;            // buscas na web por garimpo (custo previsivel)
-const MAX_ACHADOS = 10;           // achados por garimpo
+const TRAVA_RODADA_MIN = 15;      // o garimpo renova a trava a cada rodada (nao morre numa investigacao longa)
+export const REDES = {
+  instagram: { nome: 'Instagram', dominio: 'instagram.com' },
+  facebook: { nome: 'Facebook', dominio: 'facebook.com' },
+  tiktok: { nome: 'TikTok', dominio: 'tiktok.com' },
+};
+// quanto o Sonar investiga: cada rodada e uma LINHA DE INVESTIGACAO diferente (busca na web + coleta dos videos); no fim ele ranqueia tudo e fica so com os melhores
+export const PROFUNDIDADES = {
+  rapido: { nome: 'Rápido', rodadas: 1, max: 8, tempo: '~30 segundos', custo: 'US$ 0,10' },
+  investigacao: { nome: 'Investigação', rodadas: 6, max: 12, tempo: '~1,5 minuto', custo: 'US$ 0,30' },
+  detetive: { nome: 'Detetive', rodadas: 12, max: 20, tempo: '~3 a 4 minutos', custo: 'US$ 0,60' },
+};
+// quando o Sonar investiga sozinho: 1x por dia (de manha) ou em PLANTAO (de 3 em 3 horas, das 7h as 20h), acumulando os melhores achados
+export const FREQUENCIAS = { diaria: { nome: 'Uma vez por dia (de manhã)', horas: 22 }, plantao: { nome: 'Plantão: de 3 em 3 horas, o dia todo', horas: 3 } };
 const INTERVALO_DIARIO_H = 22;    // garimpo automatico: 1x por dia
 const INTERVALO_MANUAL_MIN = 10;  // "Garimpar agora": no minimo 10 min entre um e outro
 const TRAVA_MIN = 15;             // garimpo travado ha mais que isso e considerado morto
@@ -63,6 +75,11 @@ async function garantirTabelas() {
       UNIQUE (tenant_id, url)
     );
     CREATE INDEX IF NOT EXISTS sonar_achados_tenant_idx ON sonar_achados (tenant_id, criado_em DESC);
+    ALTER TABLE sonar_config ADD COLUMN IF NOT EXISTS redes TEXT NOT NULL DEFAULT 'instagram,facebook,tiktok';
+    ALTER TABLE sonar_config ADD COLUMN IF NOT EXISTS pedido TEXT NOT NULL DEFAULT '';
+    ALTER TABLE sonar_config ADD COLUMN IF NOT EXISTS profundidade TEXT NOT NULL DEFAULT 'investigacao';
+    ALTER TABLE sonar_config ADD COLUMN IF NOT EXISTS progresso JSONB;
+    ALTER TABLE sonar_config ADD COLUMN IF NOT EXISTS frequencia TEXT NOT NULL DEFAULT 'diaria';
     ALTER TABLE sonar_achados ADD COLUMN IF NOT EXISTS roteiro TEXT;
     ALTER TABLE sonar_achados ADD COLUMN IF NOT EXISTS roteiro_em TIMESTAMPTZ;
   `);
@@ -75,21 +92,30 @@ export async function obterConfig(tenantId) {
   await tabelasProntas();
   const { rows: [r] } = await pool.query('SELECT * FROM sonar_config WHERE tenant_id = $1', [tenantId]);
   const emExec = !!r?.em_execucao_desde && Date.now() - new Date(r.em_execucao_desde).getTime() < TRAVA_MIN * 60000;
+  const redes = String(r?.redes || 'instagram,facebook,tiktok').split(',').filter((x) => REDES[x]);
   return {
     nicho: r?.nicho || '', objetivo: r?.objetivo || 'reels', ativo: !!r?.ativo,
+    redes: redes.length ? redes : Object.keys(REDES), pedido: r?.pedido || '',
+    profundidade: PROFUNDIDADES[r?.profundidade] ? r.profundidade : 'investigacao',
+    frequencia: FREQUENCIAS[r?.frequencia] ? r.frequencia : 'diaria',
+    progresso: emExec ? r?.progresso || null : null,
     ultimaExecucao: r?.ultima_execucao || null, emExecucao: emExec, ultimoErro: r?.ultimo_erro || null,
   };
 }
 
-export async function salvarConfig(tenantId, { nicho, objetivo, ativo = true }) {
+export async function salvarConfig(tenantId, { nicho, objetivo, redes, pedido, profundidade, frequencia, ativo = true }) {
   await tabelasProntas();
   const n = limpar(nicho, 200);
   if (n.length < 3) throw new Error('Escreva o nicho (ex: Odontologia, clínicas médicas, clínicas odontológicas).');
   if (!OBJETIVOS[objetivo]) throw new Error('Escolha um objetivo válido.');
+  const rs = (Array.isArray(redes) ? redes : Object.keys(REDES)).filter((x) => REDES[x]);
+  if (!rs.length) throw new Error('Escolha pelo menos uma rede social para o Sonar investigar.');
+  const prof = PROFUNDIDADES[profundidade] ? profundidade : 'investigacao';
+  const freq = FREQUENCIAS[frequencia] ? frequencia : 'diaria';
   await pool.query(
-    `INSERT INTO sonar_config (tenant_id, nicho, objetivo, ativo, atualizado_em) VALUES ($1, $2, $3, $4, now())
-     ON CONFLICT (tenant_id) DO UPDATE SET nicho = $2, objetivo = $3, ativo = $4, atualizado_em = now()`,
-    [tenantId, n, objetivo, !!ativo],
+    `INSERT INTO sonar_config (tenant_id, nicho, objetivo, redes, pedido, profundidade, frequencia, ativo, atualizado_em) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+     ON CONFLICT (tenant_id) DO UPDATE SET nicho = $2, objetivo = $3, redes = $4, pedido = $5, profundidade = $6, frequencia = $7, ativo = $8, atualizado_em = now()`,
+    [tenantId, n, objetivo, [...new Set(rs)].join(','), limpar(pedido, 300), prof, freq, !!ativo],
   );
 }
 
@@ -119,7 +145,11 @@ export async function resumo(tenantId) {
        FROM sonar_achados WHERE tenant_id = $1`,
     [tenantId, FUSO],
   );
-  return { ...cfg, hoje: c.hoje, total: c.total, favoritos: c.favoritos };
+  const p = cfg.progresso;
+  const fala = !cfg.emExecucao ? null
+    : p?.fase === 'analise' ? `Analisando os ${p.candidatos || ''} vídeos que encontrei…`
+    : p?.angulo ? `Investigando: ${String(p.angulo).slice(0, 70)}` : 'Começando a investigação…';
+  return { ...cfg, hoje: c.hoje, total: c.total, favoritos: c.favoritos, fala };
 }
 
 export async function historico(tenantId) {
@@ -190,24 +220,25 @@ export function extrairJson(texto) {
 }
 
 // 1a etapa: so PESQUISAR (a IA usa a busca na web); quem junta os videos achados e o proprio app, direto dos resultados
-function montarPromptBusca({ nicho, objetivo }) {
+const nomesRedes = (redes) => redes.map((r) => REDES[r].nome).join(', ');
+function montarPromptBusca({ nicho, objetivo, redes, pedido }, angulo, buscas) {
   const ob = OBJETIVOS[objetivo];
   return `Você é o Sonar, um investigador digital de conteúdo. Hoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: FUSO })}.
 
-MISSÃO: encontrar, em TikTok, Instagram e Facebook (inclui a Biblioteca de Anúncios da Meta), VÍDEOS recentes e de alto desempenho do nicho "${nicho}", no Brasil, pensando em ${ob.foco}.
+MISSÃO: encontrar, em ${nomesRedes(redes)}, VÍDEOS recentes e de alto desempenho do nicho "${nicho}", no Brasil, pensando em ${ob.foco}.${pedido ? `\nO QUE O DONO PEDIU (priorize isso acima de tudo): ${pedido}` : ''}${angulo ? `\nLINHA DE INVESTIGAÇÃO DESTA RODADA: ${angulo}` : ''}
 
-Use TODAS as ${MAX_BUSCAS} buscas, cada uma com um termo diferente e específico do nicho, variando a plataforma e o formato (ex.: "tiktok dentista implante", "reels clareamento dental viral", "anúncio de clínica odontológica", "antes e depois"... adapte ao nicho). Priorize o que tem sinais de engajamento alto, viralização ou alta conversão. Quando terminar de buscar, responda apenas "pronto" (não precisa escrever mais nada).`;
+Use TODAS as ${buscas} buscas, cada uma com um termo diferente e específico, variando a plataforma e o formato (ex.: "tiktok dentista implante", "reels clareamento dental viral"... adapte ao nicho${angulo ? ' e à linha de investigação' : ''}). Priorize o que tem sinais de engajamento alto, viralização ou alta conversão. Quando terminar de buscar, responda apenas "pronto" (não precisa escrever mais nada).`;
 }
 
 // 2a etapa: a IA so ANALISA os videos que a busca realmente retornou (o link vem da lista, nunca e inventado)
-function montarPromptAnalise({ nicho, objetivo }, candidatos) {
+function montarPromptAnalise({ nicho, objetivo, redes, pedido }, candidatos, maximo) {
   const ob = OBJETIVOS[objetivo];
   const lista = candidatos.map((c, i) => `${i + 1}. [${c.plataforma}] ${c.titulo || '(sem título)'}`).join('\n');
-  return `Você é o Sonar, um investigador digital de conteúdo. Abaixo estão os VÍDEOS que a pesquisa encontrou (plataforma e título/legenda) para o nicho "${nicho}", objetivo: ${ob.nome} (${ob.foco}).
+  return `Você é o Sonar, um investigador digital de conteúdo. Abaixo estão os VÍDEOS que a investigação encontrou (plataforma e título/legenda) para o nicho "${nicho}", objetivo: ${ob.nome} (${ob.foco}). Redes pesquisadas: ${nomesRedes(redes)}.${pedido ? `\nO DONO PEDIU: ${pedido}` : ''}
 
 ${lista}
 
-TAREFA: escolha os de 6 a ${MAX_ACHADOS} mais promissores para o objetivo (os mais virais, de maior engajamento ou de melhor potencial de conversão) e analise cada um. Se houver menos de 6 aproveitáveis, devolva só os bons.
+TAREFA: fique SÓ com os melhores${pedido ? ' e que atendem ao pedido do dono (descarte o que não combina com o pedido)' : ''}: no máximo ${maximo}, do mais ao menos promissor para o objetivo (mais virais, maior engajamento ou melhor potencial de conversão). Se houver poucos realmente bons, devolva poucos. Dê nota (0-100) rigorosa: só passe de 80 o que for excelente.
 
 REGRAS:
 - Descarte vídeos em outro idioma que não seja português do Brasil (ex.: espanhol).
@@ -219,7 +250,7 @@ RESPONDA SOMENTE com um JSON válido neste formato:
 }
 
 // videos (link especifico + titulo) que a busca devolveu, ja filtrados pelas regras de link
-function candidatosDaResposta(content, objetivo, jaTem) {
+function candidatosDaResposta(content, objetivo, jaTem, redes) {
   const out = new Map();
   const excluir = new Set((jaTem || []).map(normalizar));
   for (const b of content || []) {
@@ -227,7 +258,7 @@ function candidatosDaResposta(content, objetivo, jaTem) {
     for (const x of b.content) {
       const url = x?.url;
       const plat = url ? plataformaDaUrl(url) : null;
-      if (!plat || !ehLinkDeConteudo(url, plat, objetivo)) continue;
+      if (!plat || (redes && !redes.includes(plat)) || !ehLinkDeConteudo(url, plat, objetivo)) continue;
       const k = normalizar(url);
       if (!k || excluir.has(k) || out.has(k)) continue;
       out.set(k, { url, plataforma: plat, titulo: limpar(x.title, 220) });
@@ -236,26 +267,60 @@ function candidatosDaResposta(content, objetivo, jaTem) {
   return [...out.values()];
 }
 
+const LINHAS_PADRAO = [
+  'hashtags e termos virais do nicho', 'depoimentos e prova social', 'bastidores e processos do dia a dia', 'mitos e verdades e dúvidas comuns dos pacientes',
+  'transformações e resultados (respeitando as regras da área)', 'anúncios ativos de concorrentes e de grandes clínicas', 'criadores e perfis com maior engajamento do nicho', 'tendências e formatos novos de vídeo',
+];
+const erroDeCredito = (err) => /credit balance/i.test(String(err?.message || ''));
+
+// cada rodada da investigacao segue uma linha diferente (a IA propoe as linhas a partir do nicho, do objetivo e do pedido do dono)
+async function linhasDeInvestigacao(tenantId, cfg, n) {
+  if (n <= 1) return [''];
+  try {
+    const ob = OBJETIVOS[cfg.objetivo];
+    const r = await anthropic.messages.create({
+      model: MODELO, max_tokens: 1500, output_config: { effort: 'low' }, _uso: { tenantId, modulo: 'sonar' },
+      messages: [{ role: 'user', content: `Você é o Sonar, investigador digital de conteúdo. Nicho: "${cfg.nicho}". Objetivo: ${ob.nome} (${ob.foco}). Redes: ${nomesRedes(cfg.redes)}.${cfg.pedido ? ` Pedido do dono: ${cfg.pedido}.` : ''}\nListe ${n} LINHAS DE INVESTIGAÇÃO bem diferentes entre si (cada uma é um ângulo de busca de vídeos que um detetive exploraria: formatos, temas, tipos de criador, anúncios de concorrentes, tendências...), curtas (até 12 palavras), todas coerentes com o pedido. Responda só com JSON: {"linhas":["...","..."]}` }],
+    });
+    const d = extrairJson((r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').replace(/"linhas"/, '"achados"'));
+    const linhas = (d.achados || []).map((x) => limpar(x, 140)).filter(Boolean).slice(0, n);
+    if (linhas.length) return linhas.concat(LINHAS_PADRAO.filter((x) => !linhas.includes(x))).slice(0, n);
+  } catch (err) { if (erroDeCredito(err)) throw err; }
+  return LINHAS_PADRAO.slice(0, n);
+}
+
 // UNICO ponto que fala com a IA / fonte de dados (trocavel por um servico de coleta pago)
-async function garimparComIA(tenantId, cfg, jaTem) {
-  const tools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: MAX_BUSCAS, allowed_domains: ['tiktok.com', 'instagram.com', 'facebook.com'], user_location: { type: 'approximate', country: 'BR', timezone: FUSO } }];
-  const messages = [{ role: 'user', content: montarPromptBusca(cfg) }];
+async function garimparComIA(tenantId, cfg, jaTem, onProgresso) {
+  const prof = PROFUNDIDADES[cfg.profundidade] || PROFUNDIDADES.investigacao;
+  const redes = cfg.redes?.length ? cfg.redes : Object.keys(REDES);
+  const cfgR = { ...cfg, redes };
+  const buscas = prof.rodadas === 1 ? 10 : 6;
+  const tools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: buscas, allowed_domains: redes.map((r) => REDES[r].dominio), user_location: { type: 'approximate', country: 'BR', timezone: FUSO } }];
+  const linhas = await linhasDeInvestigacao(tenantId, cfgR, prof.rodadas);
   const candidatosMap = new Map();
   const urlsVistas = new Set();
-  for (let rodada = 0; rodada < 5; rodada++) {
-    const r = await anthropic.messages.create({
-      model: MODELO, max_tokens: 6000, tools, messages, output_config: { effort: 'low' }, _uso: { tenantId, modulo: 'sonar' },
-    });
-    for (const u of urlsDaResposta(r.content)) urlsVistas.add(u);
-    for (const c of candidatosDaResposta(r.content, cfg.objetivo, jaTem)) candidatosMap.set(normalizar(c.url), c);
-    if (r.stop_reason !== 'pause_turn') break; // pause_turn: a busca na web ainda nao terminou - continua de onde parou
-    messages.push({ role: 'assistant', content: r.content });
+  for (let i = 0; i < linhas.length; i++) {
+    await onProgresso?.({ fase: 'busca', rodada: i + 1, total: linhas.length, angulo: linhas[i], candidatos: candidatosMap.size });
+    try {
+      const messages = [{ role: 'user', content: montarPromptBusca(cfgR, linhas[i], buscas) }];
+      for (let passo = 0; passo < 4; passo++) {
+        const r = await anthropic.messages.create({ model: MODELO, max_tokens: 6000, tools, messages, output_config: { effort: 'low' }, _uso: { tenantId, modulo: 'sonar' } });
+        for (const u of urlsDaResposta(r.content)) urlsVistas.add(u);
+        for (const c of candidatosDaResposta(r.content, cfg.objetivo, jaTem, redes)) candidatosMap.set(normalizar(c.url), c);
+        if (r.stop_reason !== 'pause_turn') break; // pause_turn: a busca na web ainda nao terminou - continua de onde parou
+        messages.push({ role: 'assistant', content: r.content });
+      }
+    } catch (err) {
+      if (erroDeCredito(err)) throw err; // sem credito nao adianta seguir
+      console.error(`[sonar] rodada ${i + 1} (tenant ${tenantId}):`, err.message);
+    }
   }
-  const candidatos = [...candidatosMap.values()].slice(0, 40);
+  const candidatos = [...candidatosMap.values()].slice(0, 140);
+  await onProgresso?.({ fase: 'analise', rodada: linhas.length, total: linhas.length, candidatos: candidatos.length });
   if (!candidatos.length) return { achados: [], urlsVistas, candidatos: 0 };
   const r2 = await anthropic.messages.create({
-    model: MODELO, max_tokens: 9000, output_config: { effort: 'medium' }, _uso: { tenantId, modulo: 'sonar' },
-    messages: [{ role: 'user', content: montarPromptAnalise(cfg, candidatos) }],
+    model: MODELO, max_tokens: 12000, output_config: { effort: 'medium' }, _uso: { tenantId, modulo: 'sonar' },
+    messages: [{ role: 'user', content: montarPromptAnalise(cfgR, candidatos, prof.max) }],
   });
   let dados;
   try { dados = extrairJson((r2.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n')); } catch { dados = { achados: [] }; }
@@ -292,12 +357,15 @@ export async function garimpar(tenantId, { manual = false } = {}) {
   const tarefa = (async () => {
     try {
       const { rows: tem } = await pool.query('SELECT url FROM sonar_achados WHERE tenant_id = $1 ORDER BY criado_em DESC LIMIT 60', [tenantId]);
-      const { achados, urlsVistas } = await garimparComIA(tenantId, cfg, tem.map((r) => r.url));
+      const prof = PROFUNDIDADES[cfg.profundidade] || PROFUNDIDADES.investigacao;
+      // progresso ao vivo (a tela mostra) e "batimento": renova a trava a cada passo, pra uma investigacao longa nao ser dada como morta
+      const onProgresso = (p) => pool.query('UPDATE sonar_config SET progresso = $2::jsonb, em_execucao_desde = now() WHERE tenant_id = $1', [tenantId, JSON.stringify(p)]).catch(() => {});
+      const { achados, urlsVistas } = await garimparComIA(tenantId, cfg, tem.map((r) => r.url), onProgresso);
       let novos = 0; let descartados = 0;
-      for (const a of achados.slice(0, MAX_ACHADOS)) {
+      for (const a of achados.slice(0, prof.max)) {
         const url = limpar(a?.url, 600);
         const plat = plataformaDaUrl(url);
-        if (!plat || !ehLinkDeConteudo(url, plat, cfg.objetivo) || !urlsVistas.has(normalizar(url)) || !limpar(a?.titulo, 200)) { descartados++; continue; } // link inventado, fora das 3 plataformas ou que nao e um video/post especifico
+        if (!plat || !cfg.redes.includes(plat) || !ehLinkDeConteudo(url, plat, cfg.objetivo) || !urlsVistas.has(normalizar(url)) || !limpar(a?.titulo, 200)) { descartados++; continue; } // link inventado, fora das 3 plataformas ou que nao e um video/post especifico
         const nota = Math.max(0, Math.min(100, Math.round(Number(a?.nota) || 0)));
         const r = await pool.query(
           `INSERT INTO sonar_achados (tenant_id, nicho, objetivo, plataforma, titulo, url, autor, metricas, resumo, por_que_funciona, adaptacao, cuidado, nota)
@@ -307,11 +375,11 @@ export async function garimpar(tenantId, { manual = false } = {}) {
         );
         novos += r.rowCount || 0;
       }
-      await pool.query(`UPDATE sonar_config SET ultima_execucao = now(), em_execucao_desde = NULL, ultimo_erro = $2 WHERE tenant_id = $1`,
+      await pool.query(`UPDATE sonar_config SET ultima_execucao = now(), em_execucao_desde = NULL, progresso = NULL, ultimo_erro = $2 WHERE tenant_id = $1`,
         [tenantId, novos === 0 ? (descartados ? 'O último garimpo não achou links confiáveis. Tente outro nicho ou termo.' : 'O último garimpo não trouxe novidades.') : null]);
       return { novos, descartados };
     } catch (err) {
-      await pool.query(`UPDATE sonar_config SET em_execucao_desde = NULL, ultimo_erro = $2 WHERE tenant_id = $1`, [tenantId, limpar(err.message, 300)]).catch(() => {});
+      await pool.query(`UPDATE sonar_config SET em_execucao_desde = NULL, progresso = NULL, ultimo_erro = $2 WHERE tenant_id = $1`, [tenantId, limpar(err.message, 300)]).catch(() => {});
       console.error(`[sonar] erro no garimpo (tenant ${tenantId}):`, err.message);
       throw err;
     } finally {
@@ -384,17 +452,18 @@ export function iniciarSonar() {
     try {
       await tabelasProntas();
       const hora = Number(new Date().toLocaleString('en-GB', { timeZone: FUSO, hour: '2-digit', hour12: false }));
-      if (hora < 7 || hora >= 21) return;
+      if (hora < 7 || hora >= 21) return; // nunca de madrugada
       const { rows } = await pool.query(
         `SELECT c.tenant_id FROM sonar_config c JOIN tenants t ON t.id = c.tenant_id
           WHERE c.ativo AND c.nicho <> '' AND (t.ativo OR t.super_admin)
-            AND (c.ultima_execucao IS NULL OR c.ultima_execucao < now() - ($1 || ' hours')::interval)
-            AND (c.em_execucao_desde IS NULL OR c.em_execucao_desde < now() - ($2 || ' minutes')::interval)
+            AND (c.ultima_execucao IS NULL OR c.ultima_execucao < now() - ((CASE WHEN c.frequencia = 'plantao' THEN $1 ELSE $2 END) || ' hours')::interval)
+            AND (c.frequencia <> 'plantao' OR $3::int < 20)
+            AND (c.em_execucao_desde IS NULL OR c.em_execucao_desde < now() - ($4 || ' minutes')::interval)
           ORDER BY c.ultima_execucao NULLS FIRST LIMIT 5`,
-        [String(INTERVALO_DIARIO_H), String(TRAVA_MIN)],
+        [String(FREQUENCIAS.plantao.horas), String(INTERVALO_DIARIO_H), hora, String(TRAVA_MIN)],
       );
       for (const { tenant_id: t } of rows) await garimpar(t).catch((err) => console.error(`[sonar] tenant ${t}:`, err.message));
-    } catch (err) { console.error('[sonar] varredura diaria:', err.message); }
+    } catch (err) { console.error('[sonar] varredura:', err.message); }
   };
   setTimeout(rodar, 4 * 60 * 1000).unref();
   setInterval(rodar, 20 * 60 * 1000).unref();

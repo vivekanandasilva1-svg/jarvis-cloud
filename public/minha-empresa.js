@@ -770,6 +770,25 @@ function construirTrafego() {
 }
 
 // ---------- Inteligencia (Sonar, o investigador digital) ----------
+// enquanto investiga, o Sonar ronda a sala (mural, celulares, radar, mesa) e fala o que esta fazendo; sem investigacao, volta pro posto
+const SONAR_CASA = [43.6, 21.6];
+const SONAR_PONTOS = [[38.4, 20.2, -Math.PI / 2], [40.6, 22.4, 0], [46.6, 21.6, Math.PI / 2], [44.2, 20.4, Math.PI / 4]];
+function patrulhaSonar(a, ativo, dt) {
+  const p = a.pessoa;
+  if (p.rota.length) {
+    andar(p, dt);
+    if (!p.rota.length) { p.modo = 'parado'; p.yawAlvo = a.yawChegada ?? Math.PI / 4; }
+    return;
+  }
+  if (ativo && relogio > (a.proxPasso || 0)) {
+    a.idxPasso = ((a.idxPasso ?? -1) + 1) % SONAR_PONTOS.length;
+    const [x, z, yaw] = SONAR_PONTOS[a.idxPasso];
+    p.rota = [[x, z]]; a.yawChegada = yaw; a.proxPasso = relogio + 8 + Math.random() * 4;
+    return;
+  }
+  if (!ativo && Math.hypot(p.grupo.position.x - SONAR_CASA[0], p.grupo.position.z - SONAR_CASA[1]) > 0.15) { p.rota = [[SONAR_CASA[0], SONAR_CASA[1]]]; a.yawChegada = Math.PI / 4; return; }
+  p.modo = ativo ? 'digitando' : 'parado';
+}
 const sonarLinhas = (de, ate) => linhasDe('sonar', de, ate);
 function construirInteligencia() {
   const x0 = 36; const z0 = 14;
@@ -784,9 +803,9 @@ function construirInteligencia() {
   bloco(C, x0 + 4.6, 0.01, z0 + 1.8, x0 + 11.4, 0.04, z0 + 6.6, '#3a2f6b', { transparent: true, opacity: 0.6 });
   // 3 telas nos fundos: alvo, achados e status do garimpo
   const painel = (cx, titulo, linhas, cor) => novaTela(C, { x: x0 + cx, y: 1.95, z: z0 + 0.2, w: 3.9, h: 1.4, titulo, linhas, cor });
-  painel(3.5, 'ALVO', () => sonarLinhas(0, 2), VIO);
-  painel(8, 'ACHADOS', () => sonarLinhas(2, 4), CIA);
-  painel(12.5, 'GARIMPO', () => sonarLinhas(4, 6), VER);
+  painel(3.5, 'ALVO', () => sonarLinhas(0, 3), VIO);
+  painel(8, 'ACHADOS', () => sonarLinhas(4, 6), CIA);
+  painel(12.5, 'INVESTIGAÇÃO', () => sonarLinhas(6, 8), VER);
   // mesa escura com 3 monitores
   cadeira(C, x0 + 8, z0 + 3.4, '#1d2134');
   mesaTrabalho(C, x0 + 8, z0 + 4.6, 6.0, '#1d2134', '#0f1220');
@@ -880,6 +899,7 @@ function sincronizarMonitorados() {
       x: 36 + slot[0], z: slot[1], yaw: Math.PI / 4, fase: 10 + i, cliente: true, frase: 'Monitorando as campanhas…', visual: visualCliente(m.avatar || 0),
     });
   });
+  renderKyanBloco();
 }
 async function carregarDadosClientes(forcar = false) {
   if (carregandoClientes || !monitorados.length) return;
@@ -890,6 +910,7 @@ async function carregarDadosClientes(forcar = false) {
       try {
         const d = await ctx.api(`/api/empresa/kyan/cliente?sel=${encodeURIComponent(m.id)}&dias=${kyanDias}`);
         clienteDados.set(`cli:${m.id}`, d);
+        renderKyanBloco();
         if (selecionado?.id === `cli:${m.id}`) { atualizarPainel(); carregarHistorico(selecionado); carregarAtividade(selecionado); }
       } catch { /* mantem o que ja tinha */ }
     }
@@ -926,6 +947,29 @@ function atualizarPainelCliente(a) {
   painelEl.querySelector('.emp-p-av').style.background = a.visual.camisa;
   painelEl.querySelector('.emp-p-av').textContent = a.nome[0];
   renderSonar();
+  renderKyanBloco();
+}
+// no painel do Kyan: escolher e ver os clientes que ele monitora (clicar num cliente leva ao avatar dele)
+function renderKyanBloco() {
+  const box = painelEl?.querySelector('.emp-p-kyan');
+  if (!box) return;
+  if (selecionado?.id !== 'kyan') { box.hidden = true; return; }
+  box.hidden = false;
+  const topo = elem('div', 'kb-topo');
+  topo.append(elem('strong', '', `Clientes monitorados (${monitorados.length}/8)`));
+  const bEsc = elem('button', 'kb-escolher', monitorados.length ? 'Alterar' : '👥 Escolher clientes'); bEsc.type = 'button';
+  bEsc.addEventListener('click', abrirSeletorClientes);
+  topo.append(bEsc);
+  const itens = monitorados.map((m) => {
+    const d = clienteDados.get(`cli:${m.id}`);
+    const crit = d ? d.alertas.filter((x) => x.nivel === 'critico').length : 0;
+    const b = elem('button', 'kb-cliente'); b.type = 'button';
+    const dot = elem('i', crit ? 'alerta' : d && d.hoje.gasto > 0 ? 'on' : ''); dot.style.borderColor = CAMISAS_CLIENTES[(m.avatar || 0) % CAMISAS_CLIENTES.length];
+    b.append(dot, elem('span', '', nomeCurto(m.nome, 26)), elem('em', '', d ? reais2(d.hoje.gasto) : '…'));
+    b.addEventListener('click', () => selecionar(`cli:${m.id}`));
+    return b;
+  });
+  box.replaceChildren(topo, ...(itens.length ? itens : [elem('p', 'kb-vazio', 'Nenhum cliente marcado ainda. Escolha até 8: cada um aparece na sala com um avatar próprio e só eles geram alertas das campanhas.')]));
 }
 function abrirSeletorClientes() {
   if (!monitorEl) { monitorEl = document.createElement('div'); monitorEl.className = 'emp-monitor'; palco.appendChild(monitorEl); }
@@ -995,29 +1039,34 @@ function montarSonarUi(box) {
   box.innerHTML = `
     <label>Nicho<input class="sn-nicho" type="text" maxlength="200" placeholder="Ex.: Odontologia, clínicas médicas, clínicas odontológicas"></label>
     <label>Objetivo<select class="sn-obj"></select></label>
-    <div class="sn-botoes"><button type="button" class="sn-salvar">Salvar e ligar</button><button type="button" class="sn-agora">🔎 Garimpar agora</button></div>
+    <label>O que procurar (opcional)<input class="sn-pedido" type="text" maxlength="300" placeholder="Ex.: depoimentos de pacientes de implante, até 30 s, com gancho forte"></label>
+    <div class="sn-redes"><span>Redes sociais que ele investiga</span><div class="sn-redes-lista"></div></div>
+    <label>Profundidade da investigação<select class="sn-prof"></select></label>
+    <label>Quando investigar sozinho<select class="sn-freq"></select></label>
+    <div class="sn-botoes"><button type="button" class="sn-salvar">Salvar e ligar</button><button type="button" class="sn-agora">🕵️ Investigar agora</button></div>
     <small class="sn-msg"></small>
     <div class="sn-filtro"><button type="button" class="sn-fav">☆ Só favoritos</button></div>
     <ul class="sn-lista"></ul>`;
   const q = (c) => box.querySelector(c);
-  sonarEls = { nicho: q('.sn-nicho'), obj: q('.sn-obj'), salvar: q('.sn-salvar'), agora: q('.sn-agora'), msg: q('.sn-msg'), fav: q('.sn-fav'), lista: q('.sn-lista') };
+  sonarEls = { nicho: q('.sn-nicho'), obj: q('.sn-obj'), pedido: q('.sn-pedido'), redes: q('.sn-redes-lista'), prof: q('.sn-prof'), freq: q('.sn-freq'), salvar: q('.sn-salvar'), agora: q('.sn-agora'), msg: q('.sn-msg'), fav: q('.sn-fav'), lista: q('.sn-lista') };
   const marcar = () => { sonarSujo = true; };
-  sonarEls.nicho.addEventListener('input', marcar);
-  sonarEls.obj.addEventListener('change', marcar);
+  for (const el of [sonarEls.nicho, sonarEls.pedido]) el.addEventListener('input', marcar);
+  for (const el of [sonarEls.obj, sonarEls.prof, sonarEls.freq, sonarEls.redes]) el.addEventListener('change', marcar);
   const salvar = async () => {
-    await ctx.api('/api/empresa/sonar/config', { method: 'POST', body: JSON.stringify({ nicho: sonarEls.nicho.value, objetivo: sonarEls.obj.value, ativo: true }) });
+    const redes = [...sonarEls.redes.querySelectorAll('input:checked')].map((i) => i.value);
+    if (!redes.length) throw new Error('Escolha pelo menos uma rede social.');
+    await ctx.api('/api/empresa/sonar/config', { method: 'POST', body: JSON.stringify({ nicho: sonarEls.nicho.value, objetivo: sonarEls.obj.value, pedido: sonarEls.pedido.value, redes, profundidade: sonarEls.prof.value, frequencia: sonarEls.freq.value, ativo: true }) });
     sonarSujo = false;
   };
   sonarEls.salvar.addEventListener('click', async () => {
     sonarEls.msg.textContent = 'Salvando…';
-    try { await salvar(); sonarEls.msg.textContent = 'Salvo. O Sonar garimpa sozinho todo dia de manhã.'; await carregarSonar(); buscarEstado(); } catch (err) { sonarEls.msg.textContent = err.message; }
+    try { await salvar(); sonarEls.msg.textContent = 'Salvo. O Sonar investiga sozinho no ritmo que você escolheu.'; await carregarSonar(); buscarEstado(); } catch (err) { sonarEls.msg.textContent = err.message; }
   });
   sonarEls.agora.addEventListener('click', async () => {
-    sonarEls.msg.textContent = 'Iniciando…';
+    sonarEls.msg.textContent = 'Iniciando a investigação…';
     try {
       await salvar();
       await ctx.api('/api/empresa/sonar/garimpar', { method: 'POST', body: '{}' });
-      sonarEls.msg.textContent = 'Garimpando agora… leva de 1 a 3 minutos.';
       await carregarSonar(); buscarEstado();
     } catch (err) { sonarEls.msg.textContent = err.message; }
   });
@@ -1091,15 +1140,34 @@ function renderSonar() {
   if (sonarDados.erro) { sonarEls.msg.textContent = sonarDados.erro; return; }
   const cfg = sonarDados.config;
   if (!sonarEls.obj.options.length) for (const o of sonarDados.objetivos) sonarEls.obj.add(new Option(o.nome, o.id));
-  if (!sonarSujo && document.activeElement !== sonarEls.nicho) { sonarEls.nicho.value = cfg.nicho || ''; sonarEls.obj.value = cfg.objetivo || 'reels'; }
+  if (!sonarEls.prof.options.length) for (const p of sonarDados.profundidades) sonarEls.prof.add(new Option(`${p.nome} · ${p.rodadas} rodada(s) · ${p.tempo} · ~${p.custo}`, p.id));
+  if (!sonarEls.freq.options.length) for (const f of sonarDados.frequencias) sonarEls.freq.add(new Option(f.nome, f.id));
+  if (!sonarEls.redes.children.length) {
+    for (const r of sonarDados.redes) {
+      const lab = elem('label', 'sn-rede');
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = r.id;
+      lab.append(cb, elem('span', '', r.nome));
+      sonarEls.redes.append(lab);
+    }
+  }
+  if (!sonarSujo && !box.contains(document.activeElement)) {
+    sonarEls.nicho.value = cfg.nicho || '';
+    sonarEls.obj.value = cfg.objetivo || 'reels';
+    sonarEls.pedido.value = cfg.pedido || '';
+    sonarEls.prof.value = cfg.profundidade || 'investigacao';
+    sonarEls.freq.value = cfg.frequencia || 'diaria';
+    sonarEls.redes.querySelectorAll('input').forEach((i) => { i.checked = (cfg.redes || []).includes(i.value); });
+  }
   sonarEls.agora.disabled = !!cfg.emExecucao;
-  sonarEls.agora.textContent = cfg.emExecucao ? '🔎 Garimpando…' : '🔎 Garimpar agora';
-  sonarEls.msg.textContent = cfg.emExecucao ? 'Garimpando agora… leva de 1 a 3 minutos.'
+  sonarEls.agora.textContent = cfg.emExecucao ? '🕵️ Investigando…' : '🕵️ Investigar agora';
+  const pr = cfg.progresso;
+  sonarEls.msg.textContent = cfg.emExecucao
+    ? (pr?.fase === 'analise' ? `Analisando os ${pr.candidatos} vídeos que encontrei e escolhendo só os melhores…` : pr ? `Rodada ${pr.rodada} de ${pr.total}: ${pr.angulo || 'buscando'} · ${pr.candidatos} vídeos vistos até agora` : 'Começando a investigação…')
     : cfg.ultimoErro ? `Atenção: ${cfg.ultimoErro}`
-    : cfg.ultimaExecucao ? `Último garimpo ${tempoAtras(cfg.ultimaExecucao)}. O próximo é automático, de manhã.`
-    : cfg.nicho ? 'Pronto. Clique em "Garimpar agora" ou aguarde o garimpo de amanhã cedo.' : 'Escolha o nicho e o objetivo e clique em "Salvar e ligar".';
+    : cfg.ultimaExecucao ? `Última investigação ${tempoAtras(cfg.ultimaExecucao)}.`
+    : cfg.nicho ? 'Pronto. Clique em "Investigar agora".' : 'Escolha o nicho, o objetivo e as redes e clique em "Salvar e ligar".';
   sonarEls.fav.textContent = sonarSoFav ? '★ Só favoritos' : '☆ Só favoritos';
-  sonarEls.lista.replaceChildren(...(sonarDados.achados.length ? sonarDados.achados.map(itemSonar) : [elem('li', 'sn-vazio', sonarSoFav ? 'Nenhum favorito ainda.' : 'Ainda sem achados. O primeiro garimpo aparece aqui.')]));
+  sonarEls.lista.replaceChildren(...(sonarDados.achados.length ? sonarDados.achados.map(itemSonar) : [elem('li', 'sn-vazio', sonarSoFav ? 'Nenhum favorito ainda.' : 'Ainda sem achados. O primeiro aparece aqui.')]));
 }
 
 // ---------- agentes e pacientes ----------
@@ -1416,6 +1484,7 @@ function atualizarPainel() {
   renderComparacao();
   painelEl.classList.toggle('sonar', a.id === 'sonar');
   renderSonar();
+  renderKyanBloco();
 }
 
 // ---------- camera ----------
@@ -1562,6 +1631,10 @@ function quadro(agora) {
       else if (real || atendendoBalcao || (relogio % 34) < 9) p.modo = 'digitando';
       else p.modo = 'parado';
       if (real && relogio > a.bolhaAte && (Math.floor(relogio) % 14 === 0)) falar(a, ativTexto('liz') ? `${ativTexto('liz')}…` : 'Atendendo no WhatsApp…', 4);
+    } else if (a.id === 'sonar') {
+      patrulhaSonar(a, real, dt);
+      const fala = estado?.agentes?.sonar?.fala;
+      if (real && fala && relogio > a.bolhaAte && Math.floor(relogio) % 11 === 0) falar(a, fala, 6);
     } else if (a.id === 'lay' && relogio < (a.saudarAte || 0)) {
       p.modo = 'acenando';
     } else {
@@ -1610,6 +1683,7 @@ function montarInterface() {
           <span class="emp-p-status"></span>
           <div class="emp-p-dados"></div>
           <div class="emp-p-sonar" hidden></div>
+          <div class="emp-p-kyan" hidden></div>
           <div class="emp-p-cmp" hidden></div>
           <div class="emp-p-ativ"><small>Atividade recente (dados do app)</small><ul></ul></div>
           <div class="emp-p-graf"><small></small><div class="emp-p-barras"></div></div>

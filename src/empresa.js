@@ -191,12 +191,14 @@ export async function estado(tenantId) {
       extras: [
         ['Nicho', r.nicho || 'não definido (clique no Sonar)'],
         ['Objetivo', sonar.OBJETIVOS[r.objetivo]?.nome || '—'],
+        ['Redes', r.redes.map((x) => sonar.REDES[x].nome).join(', ')],
+        ['Profundidade', sonar.PROFUNDIDADES[r.profundidade].nome],
         ['Achados hoje', String(r.hoje)],
         ['Guardados no total', String(r.total)],
         ['Favoritos', String(r.favoritos)],
-        ['Garimpo diário', r.ativo ? 'ligado' : 'desligado'],
+        ['Investigação automática', r.ativo ? (sonar.FREQUENCIAS[r.frequencia]?.nome || 'ligada') : 'desligada'],
       ],
-      alerta: !r.emExecucao && r.ultimoErro ? r.ultimoErro : null,
+      alerta: !r.emExecucao && r.ultimoErro ? r.ultimoErro : null, fala: r.fala,
     };
   });
 

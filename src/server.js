@@ -3239,9 +3239,12 @@ app.get('/api/empresa/sonar', rotaIg(async (req, res) => res.json({
   config: await sonar.obterConfig(req.tenantId),
   achados: await sonar.listarAchados(req.tenantId, { limite: 40, soFavoritos: req.query.favoritos === '1' }),
   objetivos: Object.entries(sonar.OBJETIVOS).map(([id, o]) => ({ id, nome: o.nome })),
+  redes: Object.entries(sonar.REDES).map(([id, r]) => ({ id, nome: r.nome })),
+  frequencias: Object.entries(sonar.FREQUENCIAS).map(([id, f]) => ({ id, nome: f.nome })),
+  profundidades: Object.entries(sonar.PROFUNDIDADES).map(([id, p]) => ({ id, nome: p.nome, rodadas: p.rodadas, tempo: p.tempo, custo: p.custo })),
 })));
 app.post('/api/empresa/sonar/config', rotaIg(async (req, res) => {
-  await sonar.salvarConfig(req.tenantId, { nicho: req.body?.nicho, objetivo: req.body?.objetivo, ativo: req.body?.ativo !== false });
+  await sonar.salvarConfig(req.tenantId, { nicho: req.body?.nicho, objetivo: req.body?.objetivo, redes: req.body?.redes, pedido: req.body?.pedido, profundidade: req.body?.profundidade, frequencia: req.body?.frequencia, ativo: req.body?.ativo !== false });
   res.json({ ok: true, config: await sonar.obterConfig(req.tenantId) });
 }));
 app.post('/api/empresa/sonar/garimpar', rotaIg(async (req, res) => {

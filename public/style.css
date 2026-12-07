@@ -4270,3 +4270,21 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 .tab-empresa .emp-mon-botoes { display: flex; gap: 8px; }
 .tab-empresa .emp-mon-botoes button { flex: 1; border-radius: 8px; padding: 8px; font-size: 13px; font-weight: 700; cursor: pointer; border: 1px solid #4cc3d9; background: rgba(76, 195, 217, 0.16); color: #bff1fa; }
 .tab-empresa .emp-mon-botoes .emp-mon-cancelar { background: transparent; border-color: var(--border-soft); color: var(--silver); }
+
+/* Sonar: redes, pedido e investigacao */
+.tab-empresa .sn-redes { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--silver-dim); }
+.tab-empresa .sn-redes-lista { display: flex; gap: 12px; flex-wrap: wrap; }
+.tab-empresa .sn-rede { display: inline-flex; flex-direction: row !important; align-items: center; gap: 6px; font-size: 13px; color: var(--text); cursor: pointer; }
+/* Kyan: clientes monitorados no painel */
+.tab-empresa .emp-p-kyan { margin-top: 10px; border-top: 1px solid var(--border-soft); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.tab-empresa .emp-p-kyan[hidden] { display: none; }
+.tab-empresa .kb-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.tab-empresa .kb-escolher { background: rgba(76, 195, 217, 0.16); border: 1px solid #4cc3d9; color: #bff1fa; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.tab-empresa .kb-cliente { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.04); border: 1px solid var(--border-soft); border-radius: 8px; padding: 6px 9px; color: var(--text); font-size: 12px; cursor: pointer; text-align: left; }
+.tab-empresa .kb-cliente span { flex: 1; font-weight: 600; }
+.tab-empresa .kb-cliente em { font-style: normal; color: var(--silver-dim); }
+.tab-empresa .kb-cliente i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid; background: #e0a030; flex: none; }
+.tab-empresa .kb-cliente i.on { background: #3ddc84; }
+.tab-empresa .kb-cliente i.alerta { background: #ff5252; }
+.tab-empresa .kb-vazio { margin: 0; font-size: 12px; color: var(--silver-dim); line-height: 1.4; }
+.tab-empresa .emp-painel { max-height: calc(100% - 24px); overflow-y: auto; }
