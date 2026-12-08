@@ -3281,7 +3281,7 @@ app.post('/api/empresa/sonar/garimpar', rotaIg(async (req, res) => {
   res.json({ ok: true, iniciado: true });
 }));
 app.post('/api/empresa/sonar/roteiro', rotaIg(async (req, res) => res.json({ roteiro: await sonar.gerarRoteiro(req.tenantId, req.body?.id) })));
-app.get('/api/empresa/sonar/roteiro', rotaIg(async (req, res) => res.json(await sonar.obterRoteiro(req.tenantId, req.query.id))));
+app.get('/api/empresa/sonar/roteiro', rotaIg(async (req, res) => { if (!Number(req.query.id)) return res.status(400).json({ erro: 'id do achado obrigatorio' }); res.json(await sonar.obterRoteiro(req.tenantId, req.query.id)); }));
 app.post('/api/empresa/sonar/favorito', rotaIg(async (req, res) => { await sonar.favoritar(req.tenantId, req.body?.id, !!req.body?.favorito); res.json({ ok: true }); }));
 app.get('/api/empresa/kyan/monitorados', rotaIg(async (req, res) => res.json(await empresa.kyanMonitorados(req.tenantId))));
 app.post('/api/empresa/kyan/monitorados', rotaIg(async (req, res) => res.json(await empresa.kyanDefinirMonitorados(req.tenantId, req.body?.ids))));

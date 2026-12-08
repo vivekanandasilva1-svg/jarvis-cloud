@@ -119,11 +119,6 @@ async function garantirTabelas() {
       criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
-  // funil dos pacientes da pesquisa + anotacoes tambem nas respostas
-  await pool.query(`ALTER TABLE ind_respostas ADD COLUMN IF NOT EXISTS etapa TEXT NOT NULL DEFAULT 'nova'`);
-  await pool.query(`UPDATE ind_respostas SET etapa = 'contato' WHERE contatado = true AND etapa = 'nova'`);
-  await pool.query(`ALTER TABLE ind_notas ALTER COLUMN indicado_id DROP NOT NULL`);
-  await pool.query(`ALTER TABLE ind_notas ADD COLUMN IF NOT EXISTS resposta_id INT REFERENCES ind_respostas(id) ON DELETE CASCADE`);
   // respostas da pesquisa de satisfacao (formulario publico)
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ind_respostas (
@@ -139,6 +134,11 @@ async function garantirTabelas() {
     );
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS ind_respostas_tenant_idx ON ind_respostas (tenant_id, criado_em DESC)`);
+  // funil dos pacientes da pesquisa + anotacoes tambem nas respostas (DEPOIS de criar ind_respostas: em banco novo a ordem antiga falhava)
+  await pool.query(`ALTER TABLE ind_respostas ADD COLUMN IF NOT EXISTS etapa TEXT NOT NULL DEFAULT 'nova'`);
+  await pool.query(`UPDATE ind_respostas SET etapa = 'contato' WHERE contatado = true AND etapa = 'nova'`);
+  await pool.query(`ALTER TABLE ind_notas ALTER COLUMN indicado_id DROP NOT NULL`);
+  await pool.query(`ALTER TABLE ind_notas ADD COLUMN IF NOT EXISTS resposta_id INT REFERENCES ind_respostas(id) ON DELETE CASCADE`);
 }
 const tabelasProntas = garantirTabelas().catch((err) => console.error('[indicacoes] erro criando tabelas:', err.message));
 
