@@ -1,0 +1,234 @@
+// Testes da porta de leitura do Oca Digital Lumia (src/oca.js) com Meta e IA FALSOS - nao toca em conta real nem gasta credito.
+// Rodar: node --test scripts/teste-oca.mjs
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import { criarRouter, baixarCapa, METRICAS_PERMITIDAS, periodoDoMes } from '../src/oca.js';
+import { normalizarLinha, ACAO_CONVERSA } from '../src/metaMetricas.js';
+
+const CHAVE = 'chave-de-teste-bem-longa-0123456789';
+let servidor; let base; let chamadas; let ultimoPrompt; let metaFalha; let iaFalha; let baixou;
+
+// linha de insights do Meta (formato real da API)
+const linha = (o) => ({
+  spend: String(o.gasto), impressions: String(o.imp), reach: String(o.alc), frequency: String((o.imp / o.alc).toFixed(2)), clicks: String(o.cliques),
+  actions: o.conv ? [{ action_type: ACAO_CONVERSA, value: String(o.conv) }] : [],
+  video_p50_watched_actions: [{ value: String(o.v50 || 0) }], video_p75_watched_actions: [{ value: String(o.v75 || 0) }], video_p100_watched_actions: [{ value: String(o.v100 || 0) }],
+  ...(o.ad ? { ad_id: o.ad } : {}),
+});
+const CONTAS = [
+  { id: 'act_111', name: 'Conta Secreta A', empresa: 'BM A', account_status: 1 },
+  { id: 'act_222', name: 'Conta Secreta B', empresa: 'BM B', account_status: 1 },
+];
+const INSIGHTS_CONTA = {
+  act_111: linha({ gasto: 600, imp: 40000, alc: 20000, cliques: 900, conv: 60, v50: 700, v75: 500, v100: 300 }),
+  act_222: linha({ gasto: 400, imp: 30000, alc: 15000, cliques: 600, conv: 20, v50: 400, v75: 300, v100: 100 }),
+};
+const ANUNCIOS = { // anuncios ATIVOS por conta (com criativo)
+  act_111: [
+    { id: 'ad1', name: 'Anuncio 1', creative: { id: 'c1', name: 'Criativo Implante', thumbnail_url: 'https://scontent.fbcdn.net/c1.jpg', video_id: 'v1' } },
+    { id: 'ad2', name: 'Anuncio 2', creative: { id: 'c1', name: 'Criativo Implante', thumbnail_url: 'https://scontent.fbcdn.net/c1.jpg', video_id: 'v1' } }, // mesmo criativo em outro anuncio
+    { id: 'ad3', name: 'Anuncio 3', creative: { id: 'c2', name: 'Criativo Lentes', thumbnail_url: 'https://scontent.fbcdn.net/c2.jpg' } },
+    { id: 'ad4', name: 'Anuncio 4', creative: { id: 'c3', name: 'Criativo Sem Conversa', thumbnail_url: 'https://evil.example.com/x.jpg' } },
+  ],
+  act_222: [{ id: 'ad5', name: 'Anuncio 5', creative: { id: 'c4', name: 'Criativo Macae', image_url: 'https://scontent.fbcdn.net/c4.jpg' } }],
+};
+const INSIGHTS_AD = {
+  act_111: [
+    linha({ ad: 'ad1', gasto: 100, imp: 10000, alc: 5000, cliques: 200, conv: 20, v50: 300, v75: 200, v100: 100 }),
+    linha({ ad: 'ad2', gasto: 100, imp: 8000, alc: 4000, cliques: 150, conv: 10, v50: 200, v75: 150, v100: 80 }),
+    linha({ ad: 'ad3', gasto: 90, imp: 9000, alc: 6000, cliques: 160, conv: 25, v50: 100, v75: 50, v100: 20 }),
+    linha({ ad: 'ad4', gasto: 50, imp: 4000, alc: 3000, cliques: 40, conv: 0 }),
+    linha({ ad: 'adPAUSADO', gasto: 500, imp: 50000, alc: 30000, cliques: 900, conv: 99 }), // nao esta mais ativo: tem que ficar de fora
+  ],
+  act_222: [linha({ ad: 'ad5', gasto: 80, imp: 7000, alc: 5000, cliques: 120, conv: 5 })],
+};
+const deps = {
+  normalizar: normalizarLinha,
+  meta: {
+    listAdAccounts: async () => CONTAS,
+    getInsights: async (_t, { objectId, level }) => { chamadas++; if (metaFalha) throw new Error(metaFalha); return level === 'ad' ? INSIGHTS_AD[objectId] : [INSIGHTS_CONTA[objectId]]; },
+    listarAnunciosAtivosDaConta: async (_t, id) => ANUNCIOS[id],
+  },
+  baixarCapa: async (url) => { baixou.push(url); return url.includes('evil') ? null : `data:image/jpeg;base64,AAAA`; },
+  ia: { messages: { create: async (p) => { if (iaFalha) throw new Error('ia fora'); ultimoPrompt = p.messages[0].content; return { content: [{ type: 'text', text: '**Bom ritmo.** Aposte no primeiro criativo.' }] }; } } },
+};
+
+const chamar = (caminho, { metodo = 'GET', corpo, chave = CHAVE } = {}) => fetch(base + caminho, {
+  method: metodo, headers: { 'Content-Type': 'application/json', ...(chave ? { Authorization: `Bearer ${chave}` } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined,
+}).then(async (r) => ({ status: r.status, corpo: await r.json() }));
+const consulta = (tipo, contas) => chamar('/api/oca/consulta', { metodo: 'POST', corpo: { tipo, contas, unidade: 'Méier' } });
+
+before(async () => {
+  const app = express(); app.use(express.json());
+  app.use(criarRouter(deps, { chave: CHAVE, tenantId: 1, agora: () => new Date('2026-12-10T15:00:00Z') }));
+  await new Promise((ok) => { servidor = app.listen(0, '127.0.0.1', ok); });
+  base = `http://127.0.0.1:${servidor.address().port}`;
+});
+after(() => servidor.close());
+const zerar = () => { chamadas = 0; ultimoPrompt = ''; metaFalha = ''; iaFalha = false; baixou = []; };
+
+test('autenticacao: sem chave configurada 503; sem chave ou errada 401', async () => {
+  zerar();
+  const app = express(); app.use(criarRouter(deps, { chave: '' }));
+  const s = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)); });
+  const r = await fetch(`http://127.0.0.1:${s.address().port}/api/oca/contas`); assert.equal(r.status, 503); s.close();
+  assert.equal((await chamar('/api/oca/contas', { chave: '' })).status, 401);
+  assert.equal((await chamar('/api/oca/contas', { chave: 'errada' })).status, 401);
+  assert.equal((await chamar('/api/oca/contas')).status, 200);
+});
+
+test('lista so as contas do tenant, sem token', async () => {
+  const r = await chamar('/api/oca/contas');
+  assert.deepEqual(r.corpo.contas.map((c) => c.id), ['act_111', 'act_222']);
+  assert.ok(!JSON.stringify(r.corpo).toLowerCase().includes('token'));
+});
+
+test('valida o pedido e recusa conta de outro cliente', async () => {
+  zerar();
+  assert.equal((await consulta('xyz', ['act_111'])).status, 400);
+  assert.equal((await consulta('relatorio', [])).status, 400);
+  assert.equal((await consulta('relatorio', ['111'])).status, 400);
+  assert.equal((await consulta('relatorio', ['act_111; DROP'])).status, 400);
+  assert.equal((await consulta('relatorio', Array.from({ length: 11 }, (_, i) => `act_${100 + i}`))).status, 400);
+  const alheia = await consulta('relatorio', ['act_111', 'act_999999']);
+  assert.equal(alheia.status, 403);
+  assert.equal(chamadas, 0); // nem chegou a chamar o Meta
+});
+
+test('relatorio de uma conta: so as metricas liberadas (sem valor gasto) e a IA recebe so numeros', async () => {
+  zerar();
+  const r = await consulta('relatorio', ['act_111']);
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(r.corpo.total).sort(), [...METRICAS_PERMITIDAS].sort());
+  assert.equal(r.corpo.total.conversas, 60); assert.equal(r.corpo.total.impressoes, 40000); assert.equal(r.corpo.total.alcance, 20000);
+  assert.equal(r.corpo.total.custoPorConversa, 10); assert.equal(r.corpo.total.video100, 300);
+  assert.ok(!JSON.stringify(r.corpo).includes('gasto')); // valor gasto so existe na consulta "gasto"
+  assert.equal(r.corpo.porConta.length, 0);
+  assert.equal(r.corpo.analise, 'Bom ritmo. Aposte no primeiro criativo.'); // markdown removido
+  assert.ok(!ultimoPrompt.includes('Conta Secreta')); // nome de conta/anuncio nunca vai para a IA
+  assert.match(ultimoPrompt, /Conversas iniciadas: 60/);
+  assert.equal(r.corpo.periodo.de, '2026-12-01'); assert.equal(r.corpo.periodo.ate, '2026-12-10');
+});
+
+test('relatorio de varias contas: soma o somavel e deixa alcance/frequencia por conta', async () => {
+  zerar();
+  const r = (await consulta('relatorio', ['act_111', 'act_222'])).corpo;
+  assert.equal(r.total.conversas, 80); assert.equal(r.total.impressoes, 70000); assert.equal(r.total.cliques, 1500);
+  assert.equal(r.total.custoPorConversa, 12.5); // (600+400)/80
+  assert.equal(r.total.alcance, null); assert.equal(r.total.frequencia, null);
+  assert.equal(r.alcanceFrequenciaPorConta, true);
+  assert.deepEqual(r.porConta.map((c) => [c.nome, c.alcance]), [['Conta Secreta A', 20000], ['Conta Secreta B', 15000]]);
+});
+
+test('gasto do mes e media por dia (dia 10 do mes)', async () => {
+  zerar();
+  const r = (await consulta('gasto', ['act_111', 'act_222'])).corpo;
+  assert.equal(r.gasto, 1000); assert.equal(r.dias, 10); assert.equal(r.mediaPorDia, 100);
+  assert.equal(r.analise, undefined); assert.equal(ultimoPrompt, ''); // gasto nao usa IA
+});
+
+test('criativos: so ativos, agrupa por criativo, ranking por conversas, sem valor gasto', async () => {
+  zerar();
+  const r = (await consulta('criativos', ['act_111', 'act_222'])).corpo;
+  // adPAUSADO (99 conversas) nao esta ativo e fica de fora; c1 junta ad1+ad2; ranking por conversas: 30, 25, 5, 0
+  assert.deepEqual(r.criativos.map((c) => c.nome), ['Criativo Implante', 'Criativo Lentes', 'Criativo Macae', 'Criativo Sem Conversa']);
+  assert.deepEqual(r.criativos.map((c) => c.posicao), [1, 2, 3, 4]);
+  const c1 = r.criativos[0];
+  assert.equal(c1.anuncios, 2); assert.equal(c1.alcanceSomado, true); assert.equal(c1.conversas, 30); assert.equal(c1.impressoes, 18000);
+  assert.equal(c1.custoPorConversa, 6.67); assert.equal(c1.tipo, 'video'); assert.equal(r.criativos[1].tipo, 'imagem');
+  assert.equal(c1.capa, 'data:image/jpeg;base64,AAAA'); assert.equal(r.criativos[3].capa, null); // host nao permitido: sem capa
+  assert.ok(baixou.includes('https://scontent.fbcdn.net/c4.jpg')); // sem thumbnail usa a image_url
+  for (const c of r.criativos) assert.ok(METRICAS_PERMITIDAS.every((k) => k in c)); // metricas liberadas presentes
+  assert.ok(!JSON.stringify(r).includes('"gasto"')); // e nada de valor gasto
+  assert.ok(!ultimoPrompt.includes('Criativo Implante')); // nome do criativo nao vai para a IA
+  assert.match(ultimoPrompt, /1º \(vídeo\)/);
+});
+
+test('criativos: devolve no maximo 5', async () => {
+  zerar();
+  const muitos = Array.from({ length: 8 }, (_, i) => ({ id: `m${i}`, name: `A${i}`, creative: { id: `cm${i}`, name: `C${i}`, thumbnail_url: 'https://scontent.fbcdn.net/x.jpg' } }));
+  const d2 = { ...deps, meta: { ...deps.meta, listarAnunciosAtivosDaConta: async () => muitos, getInsights: async () => muitos.map((a, i) => linha({ ad: a.id, gasto: 10, imp: 1000, alc: 800, cliques: 20, conv: i })) } };
+  const app = express(); app.use(express.json()); app.use(criarRouter(d2, { chave: CHAVE, tenantId: 1 }));
+  const s = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)); });
+  const r = await fetch(`http://127.0.0.1:${s.address().port}/api/oca/consulta`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CHAVE}` }, body: JSON.stringify({ tipo: 'criativos', contas: ['act_111'] }) }).then((x) => x.json());
+  s.close();
+  assert.equal(r.criativos.length, 5); assert.deepEqual(r.criativos.map((c) => c.conversas), [7, 6, 5, 4, 3]);
+});
+
+test('baixarCapa: so https de host do Meta, so imagem, com limite de tamanho', async () => {
+  const ok = (tipo, tam = 10) => async () => ({ ok: true, headers: { get: () => tipo }, arrayBuffer: async () => new Uint8Array(tam).buffer });
+  assert.match(await baixarCapa('https://scontent.fbcdn.net/a.jpg', ok('image/jpeg')), /^data:image\/jpeg;base64,/);
+  assert.equal(await baixarCapa('http://scontent.fbcdn.net/a.jpg', ok('image/jpeg')), null); // sem https
+  assert.equal(await baixarCapa('https://evil.example.com/a.jpg', ok('image/jpeg')), null); // host de fora (SSRF)
+  assert.equal(await baixarCapa('https://fbcdn.net.evil.com/a.jpg', ok('image/jpeg')), null); // truque de dominio parecido
+  assert.equal(await baixarCapa('https://scontent.fbcdn.net/a.html', ok('text/html')), null); // nao e imagem
+  assert.equal(await baixarCapa('https://scontent.fbcdn.net/a.jpg', ok('image/jpeg', 2_000_000)), null); // grande demais
+  assert.equal(await baixarCapa('lixo', ok('image/jpeg')), null);
+  assert.equal(await baixarCapa('https://scontent.fbcdn.net/a.jpg', async () => { throw new Error('rede'); }), null);
+});
+
+test('IA fora do ar: a consulta continua valendo, so sem a analise', async () => {
+  zerar(); iaFalha = true;
+  const r = await consulta('relatorio', ['act_222']);
+  assert.equal(r.status, 200); assert.equal(r.corpo.analise, null); assert.equal(r.corpo.total.conversas, 20);
+});
+
+test('falha do Meta: erro amigavel, sem vazar detalhe/token, e nao fica em cache', async () => {
+  zerar(); metaFalha = 'Invalid OAuth access token EAAB-SEGREDO-123';
+  const r = await consulta('criativos', ['act_222']);
+  assert.equal(r.status, 502);
+  assert.ok(!JSON.stringify(r.corpo).includes('SEGREDO')); assert.match(r.corpo.erro, /Não consegui consultar o Meta/);
+  metaFalha = '';
+  assert.equal((await consulta('criativos', ['act_222'])).status, 200); // a falha nao foi guardada
+});
+
+test('cache de 10 min: a mesma consulta nao chama o Meta de novo', async () => {
+  zerar();
+  const a = await consulta('gasto', ['act_111']); const c1 = chamadas;
+  const b = await consulta('gasto', ['act_111']);
+  assert.equal(c1, 1); assert.equal(chamadas, 1); assert.deepEqual(a.corpo, b.corpo);
+  await consulta('gasto', ['act_222']); assert.equal(chamadas, 2); // outra conta: consulta nova
+});
+
+test('periodo do mes', () => {
+  assert.deepEqual(periodoDoMes('2026-12-10'), { de: '2026-12-01', ate: '2026-12-10', dias: 10, rotulo: 'Este mês (de 01/12 até hoje)' });
+  assert.equal(periodoDoMes('2027-03-31').dias, 31);
+});
+
+
+// ---------- envio de WhatsApp ----------
+async function comZap(enviar, extra = {}) {
+  const app = express(); app.use(express.json());
+  app.use(criarRouter({ ...deps, enviarWhatsapp: enviar, ehSemWhatsapp: (e) => /exists/.test(e.message), ...extra }, { chave: CHAVE, tenantId: 7, agora: () => new Date('2026-12-10T15:00:00Z') }));
+  const s = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)); });
+  const enviar2 = (corpo, chave = CHAVE) => fetch(`http://127.0.0.1:${s.address().port}/api/oca/whatsapp`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(chave ? { Authorization: `Bearer ${chave}` } : {}) }, body: JSON.stringify(corpo) }).then(async (r) => ({ status: r.status, corpo: await r.json() }));
+  return { enviar: enviar2, fechar: () => s.close() };
+}
+
+test('whatsapp: exige a chave, valida numero e texto, e manda pelo tenant dono', async () => {
+  const mandados = [];
+  const z = await comZap(async (tenant, numero, texto) => { mandados.push({ tenant, numero, texto }); });
+  assert.equal((await z.enviar({ numero: '5521988887777', mensagem: 'oi' }, '')).status, 401);
+  assert.equal((await z.enviar({ numero: '5521988887777', mensagem: 'oi' }, 'errada')).status, 401);
+  assert.equal((await z.enviar({ numero: '21988887777', mensagem: 'oi' })).status, 400); // sem DDI
+  assert.equal((await z.enviar({ numero: '5521', mensagem: 'oi' })).status, 400);
+  assert.equal((await z.enviar({ numero: '5521988887777', mensagem: '' })).status, 400);
+  assert.equal((await z.enviar({ numero: '5521988887777', mensagem: 'x'.repeat(1501) })).status, 400);
+  assert.equal(mandados.length, 0);
+  const ok = await z.enviar({ numero: '+55 (21) 98888-7777', mensagem: '  Olá!  ' });
+  assert.equal(ok.status, 200); assert.deepEqual(mandados, [{ tenant: 7, numero: '5521988887777', texto: 'Olá!' }]);
+  z.fechar();
+});
+
+test('whatsapp: erro amigavel (sem vazar detalhe), numero sem WhatsApp e limite por minuto', async () => {
+  const z = await comZap(async () => { throw new Error('Evolution 500 apikey=SEGREDO'); });
+  const r = await z.enviar({ numero: '5521988887777', mensagem: 'oi' });
+  assert.equal(r.status, 502); assert.ok(!JSON.stringify(r.corpo).includes('SEGREDO')); z.fechar();
+  const z2 = await comZap(async () => { throw new Error('{"exists":false}'); });
+  const r2 = await z2.enviar({ numero: '5521988887777', mensagem: 'oi' }); assert.equal(r2.status, 400); assert.match(r2.corpo.erro, /não tem WhatsApp/); z2.fechar();
+  const z3 = await comZap(async () => {});
+  let ultimo; for (let i = 0; i < 21; i++) ultimo = await z3.enviar({ numero: '5521988887777', mensagem: `m${i}` });
+  assert.equal(ultimo.status, 429); z3.fechar();
+  const z4 = await comZap(undefined); const sem = await z4.enviar({ numero: '5521988887777', mensagem: 'oi' }); assert.equal(sem.status, 501); z4.fechar();
+});

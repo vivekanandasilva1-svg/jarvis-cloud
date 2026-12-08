@@ -333,6 +333,29 @@ export async function listAds(tenantId, { adSetId } = {}) {
   return data.data;
 }
 
+// anuncios que estao RODANDO agora (effective_status ACTIVE) de uma conta, com o criativo (id, nome, capa e se e video).
+// So leitura - usado pela porta de leitura do app Oca Digital Lumia (oca.js). A capa vem em 480x480.
+export async function listarAnunciosAtivosDaConta(tenantId, accountId) {
+  const acc = normalizeAccountId(accountId);
+  const anuncios = [];
+  let path = `/${acc}/ads`;
+  let query = {
+    fields: 'id,name,effective_status,creative.thumbnail_width(480).thumbnail_height(480){id,name,thumbnail_url,image_url,video_id}',
+    effective_status: JSON.stringify(['ACTIVE']),
+    limit: 100,
+  };
+  for (let pagina = 0; pagina < 5; pagina++) { // ate 500 anuncios ativos por conta
+    const data = await requestForId(tenantId, accountTokenCache, acc, 'GET', path, { query });
+    anuncios.push(...(data.data || []));
+    if (!data.paging?.next) break;
+    const nextUrl = new URL(data.paging.next);
+    path = nextUrl.pathname.replace(`/${API_VERSION}`, '');
+    query = Object.fromEntries(nextUrl.searchParams);
+    delete query.access_token;
+  }
+  return anuncios;
+}
+
 export function extractResultsAndCPA(insightRow) {
   const actions = insightRow.actions || [];
   const costPerAction = insightRow.cost_per_action_type || [];
