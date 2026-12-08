@@ -861,11 +861,25 @@ export async function obterContato(tenantId, numero, instancia) {
 export async function estaPausado(tenantId, numero, instancia) {
   if (!pool) return false;
   await tabelasProntas;
+  // com e sem o 9 depois do DDD: o card pode ter sido criado com um formato e a mensagem chegar no outro (a pausa valia so pro formato exato)
+  const variante = varianteNonoDigito(numero);
   const { rows } = await pool.query(
-    `SELECT (auto_pausado OR etapa = 'contatos_pessoais') AS auto_pausado FROM crm_contatos WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3`,
-    [tenantId, numerosDe(numero), instancia],
+    `SELECT bool_or(auto_pausado OR etapa = 'contatos_pessoais') AS auto_pausado FROM crm_contatos WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3`,
+    [tenantId, variante ? [numero, variante] : [numero], instancia],
   );
   return rows[0]?.auto_pausado || false;
+}
+
+// quantas respostas AUTOMATICAS (IA) esse contato recebeu nos ultimos `segundos` - base do disjuntor contra loop (ex: a IA conversando com o robo de outra empresa)
+export async function respostasRecentesDaIA(tenantId, numero, instancia, segundos) {
+  if (!pool) return 0;
+  await tabelasProntas;
+  const variante = varianteNonoDigito(numero);
+  const { rows } = await pool.query(
+    `SELECT count(*)::int AS n FROM crm_mensagens WHERE tenant_id = $1 AND numero = ANY($2::text[]) AND instancia = $3 AND direcao = 'saida' AND autor = 'ia' AND criado_em > now() - ($4 || ' seconds')::interval`,
+    [tenantId, variante ? [numero, variante] : [numero], instancia, String(segundos)],
+  );
+  return rows[0].n;
 }
 
 // apaga a conversa inteira (card + historico de mensagens do CRM) - irreversivel, usado pelo

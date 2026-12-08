@@ -19,6 +19,7 @@ import * as evolutionApi from './evolutionApi.js';
 import * as crm from './crm.js';
 import { tabelasProntas as tenantsProntos } from './tenants.js';
 import { esperarVez, instanteDoReforco, horaLocalHHMM } from './ritmoEnvio.js';
+import { ehErroDeCredito, registrarFalhaCredito } from './alertaCreditos.js';
 
 const MODEL = 'claude-sonnet-5';
 
@@ -522,7 +523,14 @@ export async function processarContato(tenantId, contato, etapas, config) {
   }
 }
 
+// conversa pausada no CRM (ou oculta/pessoal): o Follow Up NAO manda nada proativo
+async function contatoPausado(tenantId, contatoId) {
+  const { rows: [r] } = await pool.query(`SELECT (auto_pausado OR oculto OR etapa = 'contatos_pessoais') AS bloqueado FROM crm_contatos WHERE id = $1 AND tenant_id = $2`, [contatoId, tenantId]);
+  return !r || !!r.bloqueado;
+}
+
 async function processarContatoSeguro(tenantId, contato, etapas, config) {
+  if (await contatoPausado(tenantId, contato.contato_id)) return false;
   // fora do horario de funcionamento - nao manda tentativa nenhuma agora; o proprio agendador
   // (roda a cada 15min) pega essa tentativa vencida assim que o horario configurado abrir
   if (!dentroDoHorarioFuncionamento(config)) return false;
@@ -543,6 +551,7 @@ async function processarContatoSeguro(tenantId, contato, etapas, config) {
     } else if (Date.now() >= instanteDoReforco(enviadaEm, config).getTime()) {
       await esperarVez(contato.instancia);
       if (!dentroDoHorarioFuncionamento(config)) return false;
+      if (await contatoPausado(tenantId, contato.contato_id)) return false; // pausaram enquanto esperava a vez
       const { rows: [fr] } = await pool.query(`SELECT ultima_etapa_enviada, ultima_etapa_reforcada, finalizado FROM follow_up_contatos WHERE contato_id = $1 AND tenant_id = $2`, [contato.contato_id, tenantId]);
       if (!fr || fr.finalizado || (fr.ultima_etapa_reforcada || 0) >= ultimaOrdem || (fr.ultima_etapa_enviada || 0) !== ultimaOrdem) return false;
       const etapaAtual = etapas.find((e) => e.ordem === ultimaOrdem) || { ordem: ultimaOrdem, dias: 0, prompt: '' };
@@ -567,6 +576,7 @@ async function processarContatoSeguro(tenantId, contato, etapas, config) {
     // ritmo seguro: uma mensagem proativa por vez em cada numero de WhatsApp, 45 a 110 s entre elas (ver ritmoEnvio.js)
     await esperarVez(contato.instancia);
     if (!dentroDoHorarioFuncionamento(config)) return false; // o horario fechou enquanto esperava a vez
+    if (await contatoPausado(tenantId, contato.contato_id)) return false; // pausaram enquanto esperava a vez
     // outra rodada pode ter mexido nesse lead durante a espera: confere o estado de agora
     const { rows: [fresco] } = await pool.query(`SELECT ultima_etapa_enviada, finalizado FROM follow_up_contatos WHERE contato_id = $1 AND tenant_id = $2`, [contato.contato_id, tenantId]);
     if (!fresco || fresco.finalizado || (fresco.ultima_etapa_enviada || 0) !== ultimaOrdem) return false;
@@ -683,6 +693,7 @@ export function iniciarSchedulerFollowUp() {
               await processarContato(tenantId, contato, etapas, config);
             } catch (err) {
               if (await tratarFalhaDeEnvio(tenantId, contato, err).catch(() => false)) continue;
+              if (ehErroDeCredito(err)) { registrarFalhaCredito().catch(() => {}); console.error('Follow up: creditos da IA acabaram - rodada interrompida.'); break; }
               console.error(`Erro no follow up do contato ${contato.contato_id} (tenant ${tenantId}):`, err.message);
             }
             await new Promise((r) => setTimeout(r, 1000)); // o espaco seguro entre envios e feito por esperarVez (45 a 110 s por numero)

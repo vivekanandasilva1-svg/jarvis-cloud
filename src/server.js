@@ -1363,12 +1363,34 @@ function processarEmFila(chave, tarefa) {
   return atual;
 }
 
+// ULTIMA CHECAGEM antes de qualquer resposta automatica: o contato foi pausado enquanto a resposta era pensada/esperava a vez? ou a conversa
+// virou um LOOP (muitas respostas da IA em poucos minutos - normalmente e um robo do outro lado)? Devolve o motivo (e nao envia) ou null.
+async function motivoParaNaoResponder(tenantId, numero, instancia) {
+  if (await crm.estaPausado(tenantId, numero, instancia).catch(() => false)) return 'pausado';
+  const n1 = await crm.respostasRecentesDaIA(tenantId, numero, instancia, 60).catch(() => 0);
+  const n10 = n1 >= 8 ? n1 : await crm.respostasRecentesDaIA(tenantId, numero, instancia, 600).catch(() => 0);
+  if (n1 >= 8 || n10 >= 30) {
+    console.error(`[loop] IA pausada automaticamente (tenant ${tenantId}): ${n1} respostas em 1 min / ${n10} em 10 min para o mesmo contato - provavel robo do outro lado.`);
+    try {
+      const card = await crm.obterContato(tenantId, numero, instancia);
+      if (card) {
+        await crm.alternarAutoAtendimento(tenantId, card.id, true);
+        await crm.criarNota(tenantId, card.id, { texto: '🤖 A IA foi PAUSADA automaticamente nesta conversa: respondeu muitas vezes em poucos minutos (provável robô ou loop do outro lado). Confira e reative se quiser.', autorNome: 'Sistema' });
+      }
+    } catch (err) { console.error('Erro pausando conversa em loop:', err.message); }
+    return 'loop';
+  }
+  return null;
+}
+
 // gera e manda a resposta do Auto Atendimento pra um contato (presenca "digitando", IA, espera
 // configurada, envio em texto/audio, registro no CRM). Usado pelo webhook (mensagem nova) e pelo
 // verificador de pendentes (lead que escreveu fora do horario - retomarPendente=true). Quem chama
 // e responsavel por serializar via processarEmFila.
 async function atenderContato(tenantId, numero, instanciaDoWebhook, configAuto, { texto, tipo, data, retomarPendente = false, retomadaRetorno = null }) {
   if (!(await tenants.estaAtivo(tenantId))) return 'inativo'; // conta desativada: nao responde nada
+  // conversa PAUSADA (ou em loop): nada de pensar nem responder - a checagem tambem se repete logo antes de enviar
+  if (await motivoParaNaoResponder(tenantId, numero, instanciaDoWebhook)) return 'pausado';
   // "digitando..."/"gravando audio..." no WhatsApp expira sozinho depois de poucos segundos
   // (o app do contato esconde o indicador se nao renovar) - como pensar a resposta (chamar a
   // IA, rodar ferramenta de agenda/Clinicorp etc) pode levar bem mais que isso, reenvia o
@@ -1408,6 +1430,9 @@ async function atenderContato(tenantId, numero, instanciaDoWebhook, configAuto, 
     }
 
     clearInterval(manterPresenca); // para de renovar bem no instante de mandar a mensagem
+
+    // pausaram a conversa (ou ela virou loop) enquanto a resposta era pensada: descarta, nao envia
+    if (await motivoParaNaoResponder(tenantId, numero, instanciaDoWebhook)) return 'pausado';
 
     if (resultado.respondeComAudio) {
       try {
@@ -1570,11 +1595,14 @@ async function processarMensagemEvolution(instanciaDoWebhook, data) {
             return;
           }
         }
+        if (await motivoParaNaoResponder(tenantId, numero, instanciaDoWebhook)) return; // pausaram enquanto pensava (ou loop)
         await evolutionApi.enviarMensagemTextoPor(instanciaDoWebhook, numero, resultado.texto);
         crm.registrarMensagem(tenantId, { numero, instancia: instanciaDoWebhook, direcao: 'saida', tipo: 'text', texto: resultado.texto, autor: 'ia' })
           .catch((err) => console.error('Erro registrando mensagem no CRM:', err.message));
       } catch (err) {
         console.error('Erro no follow up via Evolution/WhatsApp:', err);
+        // sem creditos da IA: avisa o dono e NAO manda pedido de desculpas pro paciente (a equipe ve a mensagem no CRM)
+        if (ehErroDeCredito(err)) { registrarFalhaCredito().catch(() => {}); return; }
         await evolutionApi.enviarMensagemTextoPor(instanciaDoWebhook, numero, 'Desculpa, tive um probleminha técnico aqui agora. Pode mandar sua mensagem de novo?').catch(() => {});
       }
     });

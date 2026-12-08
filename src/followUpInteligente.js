@@ -15,6 +15,7 @@ import * as evolutionApi from './evolutionApi.js';
 import * as crm from './crm.js';
 import { tabelasProntas as tenantsProntos } from './tenants.js';
 import { esperarVez, instanteDoReforco, horaLocalHHMM } from './ritmoEnvio.js';
+import { ehErroDeCredito, registrarFalhaCredito } from './alertaCreditos.js';
 
 const MODEL = 'claude-sonnet-5';
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -363,6 +364,12 @@ async function gerarMensagem({ tenantId, config, card, contato, numeroMensagem, 
 // mesmo tempo - sem isso a 1a mensagem sairia duplicada
 const emProcessamento = new Set();
 
+// conversa pausada no CRM (ou oculta/pessoal) depois que o lead foi escolhido: nao manda nada
+async function contatoBloqueado(tenantId, contatoId) {
+  const { rows: [r] } = await pool.query(`SELECT (auto_pausado OR oculto OR etapa = 'contatos_pessoais') AS bloqueado FROM crm_contatos WHERE id = $1 AND tenant_id = $2`, [contatoId, tenantId]);
+  return !r || !!r.bloqueado;
+}
+
 export async function processarCard(tenantId, card, config, { somenteContatoId = null } = {}) {
   const nomes = new Map(crm.ETAPAS.map((e) => [e.id, e.nome]));
   const { rows: contatos } = await pool.query(
@@ -418,6 +425,7 @@ export async function processarCard(tenantId, card, config, { somenteContatoId =
           if (!dentroDoHorario(config)) return;
           await esperarVez(c.instancia);
           if (!dentroDoHorario(config)) return;
+          if (await contatoBloqueado(tenantId, c.id)) continue; // pausaram enquanto esperava a vez
           const { rows: [fr] } = await pool.query(`SELECT enviados, reforcados, finalizado FROM fui_execucoes WHERE card_id = $1 AND contato_id = $2`, [card.id, c.id]);
           if (!fr || fr.finalizado || fr.reforcados >= fr.enviados || fr.enviados !== estado.enviados) continue;
           const msgReforco = await gerarMensagem({
@@ -452,6 +460,7 @@ export async function processarCard(tenantId, card, config, { somenteContatoId =
       // ritmo seguro: uma mensagem proativa por vez em cada numero de WhatsApp, 45 a 110 s entre elas (ver ritmoEnvio.js)
       await esperarVez(c.instancia);
       if (!dentroDoHorario(config)) return; // o horario fechou enquanto esperava a vez
+      if (await contatoBloqueado(tenantId, c.id)) continue; // pausaram enquanto esperava a vez
       // outra rodada pode ter mexido nesse lead durante a espera: confere o estado de agora
       const { rows: [fresco] } = await pool.query(`SELECT enviados, finalizado FROM fui_execucoes WHERE card_id = $1 AND contato_id = $2`, [card.id, c.id]);
       if (fresco && (fresco.finalizado || fresco.enviados !== estado.enviados)) continue;
@@ -485,6 +494,11 @@ export async function processarCard(tenantId, card, config, { somenteContatoId =
         await pool.query(`UPDATE fui_execucoes SET finalizado = true, motivo = 'numero_sem_whatsapp' WHERE card_id = $1 AND contato_id = $2`, [card.id, c.id]).catch(() => {});
         await crm.marcarSemWhatsapp(tenantId, c.numero, c.instancia).catch(() => {});
         console.log(`[ffu] contato ${c.id} (tenant ${tenantId}): numero sem WhatsApp - encerrado nesse card e etiquetado`);
+      } else if (ehErroDeCredito(err)) {
+        // sem creditos da IA: avisa o dono e PARA a rodada (nao adianta tentar os outros leads)
+        registrarFalhaCredito().catch(() => {});
+        console.error('Follow-up inteligente: creditos da IA acabaram - rodada interrompida.');
+        return;
       } else {
         console.error(`Erro no follow-up inteligente (card ${card.id}, contato ${c.id}, tenant ${tenantId}):`, err.message);
       }
