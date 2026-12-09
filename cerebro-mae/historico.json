@@ -1624,5 +1624,13 @@
     "tipo": "funcao",
     "titulo": "Lumia: listar grupos de WhatsApp e enviar para grupo (avisos das clinicas do Oca)",
     "conteudo": "O dono quer que os avisos das clinicas (roteiro publicado, lembretes de eventos, programacao do mes) saiam tambem no GRUPO de WhatsApp de cada clinica, alem do numero. Lado Lumia: evolutionApi.listarGrupos (Evolution group/fetchAllGroups?getParticipants=false, sem telefones) e GET /api/oca/grupos (id, nome, quantidade); POST /api/oca/whatsapp agora aceita numero = id de grupo (@g.us) mas SO se o grupo estiver na lista do numero da instancia (403 caso contrario) e valida o formato. Mesmos limites de envio (20/min, 200/dia). Lado Oca: clientes.grupo_id/grupo_nome/grupo_ativo com indice unico (um grupo so em UMA clinica); enfileirar duplica o aviso destino cliente para o grupo; avisos do dono nunca vao ao grupo; mesma trava avisos_ativos e janela 8h-19h. Pendente: o dono precisa adicionar o numero da Lumia ao grupo pelo WhatsApp e ligar Avisar tambem no grupo clinica a clinica."
+  },
+  {
+    "chave": "oca:tutoriais-e-senhas",
+    "modulo": "oca",
+    "data": "2026-12-09",
+    "tipo": "funcao",
+    "titulo": "Oca: aba Tutoriais com 3 videos narrados, video de apresentacao e senhas das clinicas visiveis ao admin",
+    "conteudo": "Pedido do dono: tutoriais em video (Roteiros, Agenda Anual, IA Ads) para os clientes numa aba propria, um video generico de apresentacao do Oca para enviar a todos, e poder ver/alterar as senhas das clinicas. Videos feitos com HyperFrames + voz padrao da Lumia (edge-tts Thalita) sobre telas reais do app com dados de exemplo (sem nome de cliente); producao em C:/Users/nando/tutoriais-oca. Aba Tutoriais (src/tutoriais.js + public/telas-tutoriais.js): so logado, Range, capitulos clicaveis, retoma de onde parou, registra atividade tutorial_visto para o Sonar do dono. Senhas: copia cifrada AES-256-GCM em usuarios.senha_cifrada com chave OCA_CHAVE_SENHAS fora do banco; admin ve/copia/define/gera; definir derruba as sessoes da clinica; clinica antiga so passa a ter a senha visivel depois de definir/gerar uma nova. Pendente: o dono enviar o video de apresentacao aos clientes."
   }
 ]
