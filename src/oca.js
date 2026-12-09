@@ -280,6 +280,42 @@ export function criarRouter(deps, { chave = process.env.OCA_API_KEY, tenantId = 
       res.status(semZap ? 400 : 502).json({ erro: semZap ? 'Esse número não tem WhatsApp.' : 'Não consegui enviar agora.' });
     }
   });
+
+  // ---- conversa do Sonar do DONO (escritorio do administrador no Oca) ----
+  // O Oca monta a conversa e as ferramentas (so leitura, do banco dele); aqui so e a ponte com a IA: modelo FIXO, tamanho e uso limitados.
+  // Uma chave vazada nunca vira uma torneira de IA aberta: sem escolher modelo, com teto de tokens, de tamanho e de chamadas por minuto/dia.
+  const LIMITE_IA_MIN = 20; const LIMITE_IA_DIA = 400;
+  const chamadasIa = []; const diaIa = { d: '', n: 0 };
+  const blocoOk = (b) => b && typeof b === 'object' && ['text', 'tool_use', 'tool_result'].includes(b.type);
+  r.post('/api/oca/ia', async (req, res) => {
+    const { sistema, mensagens, tools } = req.body || {};
+    if (!deps.ia) return res.status(501).json({ erro: 'IA indisponível.' });
+    if (typeof sistema !== 'string' || !sistema || sistema.length > 12000) return res.status(400).json({ erro: 'Instrução inválida.' });
+    if (!Array.isArray(mensagens) || !mensagens.length || mensagens.length > 40
+      || mensagens.some((m) => !m || !['user', 'assistant'].includes(m.role) || !(typeof m.content === 'string' ? m.content.length <= 60000 : Array.isArray(m.content) && m.content.length <= 20 && m.content.every(blocoOk)))) {
+      return res.status(400).json({ erro: 'Mensagens inválidas.' });
+    }
+    if (tools !== undefined && (!Array.isArray(tools) || tools.length > 8 || tools.some((t) => !t || !/^[a-z_]{1,40}$/.test(String(t.name)) || typeof t.description !== 'string' || t.description.length > 800 || typeof t.input_schema !== 'object'))) {
+      return res.status(400).json({ erro: 'Ferramentas inválidas.' });
+    }
+    if (JSON.stringify([sistema, mensagens, tools]).length > 160000) return res.status(413).json({ erro: 'Conversa grande demais.' });
+    const t = Date.now();
+    while (chamadasIa.length && t - chamadasIa[0] > 60000) chamadasIa.shift();
+    const hoje = hojeSP(agora());
+    if (diaIa.d !== hoje) { diaIa.d = hoje; diaIa.n = 0; }
+    if (chamadasIa.length >= LIMITE_IA_MIN || diaIa.n >= LIMITE_IA_DIA) return res.status(429).json({ erro: 'Limite de conversas atingido. Tente mais tarde.' });
+    chamadasIa.push(t); diaIa.n++;
+    try {
+      const resp = await deps.ia.messages.create({
+        model: MODELO, max_tokens: 1200, system: sistema, messages: mensagens, ...(tools?.length ? { tools } : {}),
+        _uso: { tenantId, modulo: 'oca' },
+      });
+      res.json({ content: Array.isArray(resp?.content) ? resp.content : [], stop_reason: resp?.stop_reason || null });
+    } catch (err) {
+      console.error(`[oca] conversa do Sonar falhou: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui falar com a IA agora.' });
+    }
+  });
   return r;
 }
 

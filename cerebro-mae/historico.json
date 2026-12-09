@@ -1608,5 +1608,13 @@
     "tipo": "melhoria",
     "titulo": "IA Ads do Oca: criativos agrupados pela mesma midia e novo botao Relatorio do dia",
     "conteudo": "Os Criativos Campeoes nao batiam com o Gerenciador porque agrupavamos pelo id do criativo (muda a cada anuncio duplicado): o mesmo video aparecia varias vezes. Agora agrupa pela midia (video_id/image_hash, tambem dentro de object_story_spec/asset_feed_spec), vale para video e imagem, e o alcance de criativo usado em varios anuncios vem do Meta SEM repeticao (insights com filtering ad.id IN) - se falhar, cai na soma e marca como somado. Continua so anuncios ATIVOS (o Gerenciador tambem conta pausados que gastaram no mes, entao pode haver pequena diferenca de proposito). Novo tipo relatorio_dia em src/oca.js: periodo de HOJE, mesmas metricas liberadas + valor gasto do dia (total e por conta); o relatorio do mes segue sem gasto. getInsights ganhou param opcional adIds (aditivo). Lado Oca: tabela ia_consultas recriada em migracao unica para aceitar o tipo novo. Pendente: conferir no Meta real depois do deploy e decidir se inclui anuncios pausados que gastaram no periodo."
+  },
+  {
+    "chave": "oca:ponte-ia-sonar-do-dono",
+    "modulo": "oca",
+    "data": "2026-12-08",
+    "tipo": "funcao",
+    "titulo": "Porta /api/oca/ia: ponte com a IA para o escritorio do Sonar do dono no Oca",
+    "conteudo": "O dono pediu um escritorio do Sonar na conta de administrador do Oca, com conversa livre sobre tudo que as clinicas fazem e relatorios de qualquer clinica. A IA fica na Lumia: POST /api/oca/ia (mesma chave OCA_API_KEY) recebe sistema + mensagens + ferramentas e devolve os blocos da resposta. Seguranca: modelo FIXO (claude-sonnet-5-5), max_tokens 1200, ate 40 mensagens, 8 ferramentas com nome [a-z_], corpo ate 160k caracteres, 20 chamadas/min e 400/dia, uso contabilizado no modulo oca. As ferramentas (so leitura) rodam no Oca, no banco dele; a Lumia nao executa nada. Pendente: grupo de WhatsApp da clinica como segundo destino dos avisos (roteiro publicado e lembretes) - precisa listar grupos e enviar para @g.us via Evolution."
   }
 ]

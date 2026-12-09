@@ -7,7 +7,7 @@ import { criarRouter, baixarCapa, METRICAS_PERMITIDAS, periodoDoMes } from '../s
 import { normalizarLinha, ACAO_CONVERSA } from '../src/metaMetricas.js';
 
 const CHAVE = 'chave-de-teste-bem-longa-0123456789';
-let servidor; let base; let chamadas; let ultimoPrompt; let metaFalha; let iaFalha; let baixou;
+let servidor; let base; let chamadas; let ultimoPrompt; let ultimaIa = null; let metaFalha; let iaFalha; let baixou;
 
 // linha de insights do Meta (formato real da API)
 const linha = (o) => ({
@@ -61,7 +61,7 @@ const deps = {
     listarAnunciosAtivosDaConta: async (_t, id) => ANUNCIOS[id],
   },
   baixarCapa: async (url) => { baixou.push(url); return url.includes('evil') ? null : `data:image/jpeg;base64,AAAA`; },
-  ia: { messages: { create: async (p) => { if (iaFalha) throw new Error('ia fora'); ultimoPrompt = p.messages[0].content; return { content: [{ type: 'text', text: '**Bom ritmo.** Aposte no primeiro criativo.' }] }; } } },
+  ia: { messages: { create: async (p) => { if (iaFalha) throw new Error('ia fora'); ultimoPrompt = p.messages[0].content; ultimaIa = p; return { content: [{ type: 'text', text: '**Bom ritmo.** Aposte no primeiro criativo.' }] }; } } },
 };
 
 const chamar = (caminho, { metodo = 'GET', corpo, chave = CHAVE } = {}) => fetch(base + caminho, {
@@ -154,6 +154,21 @@ test('criativos: so ativos, agrupa por criativo, ranking por conversas, sem valo
   assert.ok(!JSON.stringify(r).includes('"gasto"')); // e nada de valor gasto
   assert.ok(!ultimoPrompt.includes('Criativo Implante')); // nome do criativo nao vai para a IA
   assert.match(ultimoPrompt, /1º \(vídeo\)/);
+});
+
+test('conversa do Sonar do dono: exige a chave, modelo fixo (nao escolhido por quem chama), valida tamanho e ferramentas', async () => {
+  zerar();
+  const corpo = { sistema: 'Voce e o Sonar.', mensagens: [{ role: 'user', content: 'oi' }], tools: [{ name: 'listar_clinicas', description: 'lista', input_schema: { type: 'object', properties: {} } }] };
+  assert.equal((await chamar('/api/oca/ia', { metodo: 'POST', corpo, chave: '' })).status, 401);
+  const ok = await chamar('/api/oca/ia', { metodo: 'POST', corpo: { ...corpo, model: 'claude-opus-gigante', max_tokens: 99999 } });
+  assert.equal(ok.status, 200); assert.ok(Array.isArray(ok.corpo.content));
+  assert.equal(ultimaIa.model, 'claude-sonnet-5-5'); assert.equal(ultimaIa.max_tokens, 1200); // quem chama nao escolhe modelo nem teto
+  assert.equal(ultimaIa.tools[0].name, 'listar_clinicas'); assert.equal(ultimaIa._uso.modulo, 'oca');
+  const ruins = [{ ...corpo, sistema: '' }, { ...corpo, mensagens: [] }, { ...corpo, mensagens: [{ role: 'system', content: 'x' }] },
+    { ...corpo, tools: [{ name: 'Nome Ruim!', description: 'x', input_schema: {} }] }, { ...corpo, mensagens: [{ role: 'user', content: 'x'.repeat(60001) }] }];
+  for (const b of ruins) assert.equal((await chamar('/api/oca/ia', { metodo: 'POST', corpo: b })).status, 400);
+  const blocos = await chamar('/api/oca/ia', { metodo: 'POST', corpo: { ...corpo, mensagens: [{ role: 'user', content: 'oi' }, { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'listar_clinicas', input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: '[]' }] }] } });
+  assert.equal(blocos.status, 200);
 });
 
 test('relatorio do dia: periodo de hoje, mostra o valor gasto (total e por conta); o do mes continua sem gasto', async () => {
