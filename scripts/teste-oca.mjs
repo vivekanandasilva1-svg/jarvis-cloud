@@ -276,7 +276,7 @@ async function comZap(enviar, extra = {}) {
   app.use(criarRouter({ ...deps, enviarWhatsapp: enviar, ehSemWhatsapp: (e) => /exists/.test(e.message), ...extra }, { chave: CHAVE, tenantId: 7, agora: () => new Date('2026-12-10T15:00:00Z') }));
   const s = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)); });
   const enviar2 = (corpo, chave = CHAVE) => fetch(`http://127.0.0.1:${s.address().port}/api/oca/whatsapp`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(chave ? { Authorization: `Bearer ${chave}` } : {}) }, body: JSON.stringify(corpo) }).then(async (r) => ({ status: r.status, corpo: await r.json() }));
-  return { enviar: enviar2, fechar: () => s.close() };
+  return { enviar: enviar2, base: `http://127.0.0.1:${s.address().port}`, fechar: () => s.close() };
 }
 
 test('whatsapp: exige a chave, valida numero e texto, e manda pelo tenant dono', async () => {
@@ -292,6 +292,26 @@ test('whatsapp: exige a chave, valida numero e texto, e manda pelo tenant dono',
   const ok = await z.enviar({ numero: '+55 (21) 98888-7777', mensagem: '  Olá!  ' });
   assert.equal(ok.status, 200); assert.deepEqual(mandados, [{ tenant: 7, numero: '5521988887777', texto: 'Olá!' }]);
   z.fechar();
+});
+
+test('grupos de WhatsApp: lista so os grupos do numero e so envia para grupo conhecido', async () => {
+  const mandados = [];
+  const GRUPO = '120363041234567890@g.us';
+  const z = await comZap(async (tenant, numero, texto) => { mandados.push({ tenant, numero, texto }); }, { listarGrupos: async () => [{ id: GRUPO, nome: 'Vamos Sorrir Méier', participantes: 7 }, { id: '120363000000000002@g.us', nome: 'Alfa', participantes: 3 }] });
+  const lista = await fetch(`${z.base}/api/oca/grupos`, { headers: { Authorization: `Bearer ${CHAVE}` } });
+  assert.equal(lista.status, 200); const j = await lista.json();
+  assert.deepEqual(j.grupos.map((g) => g.nome), ['Alfa', 'Vamos Sorrir Méier']); assert.deepEqual(Object.keys(j.grupos[0]).sort(), ['id', 'nome', 'participantes']); // sem telefones
+  assert.equal((await fetch(`${z.base}/api/oca/grupos`)).status, 401);
+  assert.equal((await z.enviar({ numero: GRUPO, mensagem: 'Roteiro pronto!' })).status, 200);
+  assert.deepEqual(mandados, [{ tenant: 7, numero: GRUPO, texto: 'Roteiro pronto!' }]);
+  assert.equal((await z.enviar({ numero: '120363099999999999@g.us', mensagem: 'x' })).status, 403); // grupo que o numero nao conhece
+  assert.equal((await z.enviar({ numero: 'abc@g.us', mensagem: 'x' })).status, 400); // formato invalido
+  assert.equal((await z.enviar({ numero: GRUPO, mensagem: '' })).status, 400);
+  assert.equal(mandados.length, 1);
+  z.fechar();
+  const zq = await comZap(async () => {}, { listarGrupos: async () => { throw new Error('Evolution 500 apikey=SEGREDO'); } });
+  const falha = await fetch(`${zq.base}/api/oca/grupos`, { headers: { Authorization: `Bearer ${CHAVE}` } });
+  assert.equal(falha.status, 502); assert.ok(!(await falha.text()).includes('SEGREDO')); zq.fechar();
 });
 
 test('whatsapp: erro amigavel (sem vazar detalhe), numero sem WhatsApp e limite por minuto', async () => {

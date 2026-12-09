@@ -256,14 +256,38 @@ export function criarRouter(deps, { chave = process.env.OCA_API_KEY, tenantId = 
   });
 
   // ---- envio de WhatsApp (so TEXTO, pela instancia da Lumia). Quem decide destinatario e texto e o Oca; aqui so valida e limita. ----
+  // grupos de WhatsApp em que o numero esta (lista curta em cache): so desses grupos sai mensagem
+  let cacheGrupos = { em: 0, lista: null };
+  async function gruposDoTenant(forcar = false) {
+    if (!deps.listarGrupos) return [];
+    if (!forcar && cacheGrupos.lista && Date.now() - cacheGrupos.em < 3 * 60 * 1000) return cacheGrupos.lista;
+    const lista = await deps.listarGrupos(tenantId);
+    cacheGrupos = { em: Date.now(), lista }; return lista;
+  }
+  r.get('/api/oca/grupos', async (_req, res) => {
+    try {
+      const lista = await gruposDoTenant(true);
+      res.json({ grupos: lista.map((g) => ({ id: g.id, nome: String(g.nome || '').slice(0, 100), participantes: Number(g.participantes) || 0 })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')) });
+    } catch (err) {
+      console.error(`[oca] listar grupos: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui listar os grupos do WhatsApp agora.' });
+    }
+  });
+
   const LIMITE_MIN = 20; const LIMITE_DIA = 200;
   const recentes = []; const dia = { d: '', n: 0 };
   r.post('/api/oca/whatsapp', async (req, res) => {
-    const numero = String(req.body?.numero || '').replace(/\D/g, '');
+    const bruto = String(req.body?.numero || '').trim();
+    const ehGrupo = /@g\.us$/.test(bruto); // grupo: id do WhatsApp (ex.: 120363...@g.us); pessoa: 55 + DDD + numero
+    const numero = ehGrupo ? bruto : bruto.replace(/\D/g, '');
     const mensagem = String(req.body?.mensagem || '').trim();
-    if (!/^55\d{10,11}$/.test(numero)) return res.status(400).json({ erro: 'Número inválido (use DDI 55 + DDD + número).' });
+    if (ehGrupo ? !/^\d{10,25}(-\d{1,20})?@g\.us$/.test(numero) : !/^55\d{10,11}$/.test(numero)) return res.status(400).json({ erro: ehGrupo ? 'Grupo inválido.' : 'Número inválido (use DDI 55 + DDD + número).' });
     if (!mensagem || mensagem.length > 1500) return res.status(400).json({ erro: 'Mensagem vazia ou longa demais.' });
     if (!deps.enviarWhatsapp) return res.status(501).json({ erro: 'Envio de WhatsApp indisponível.' });
+    if (ehGrupo) { // nunca para um grupo que o numero nao conhece (id digitado errado ou de outro lugar)
+      try { if (!(await gruposDoTenant()).some((g) => g.id === numero)) return res.status(403).json({ erro: 'O número da Lumia não está nesse grupo.' }); }
+      catch { return res.status(502).json({ erro: 'Não consegui conferir o grupo agora.' }); }
+    }
     const t = Date.now();
     while (recentes.length && t - recentes[0] > 60000) recentes.shift();
     const hoje = hojeSP(agora());
@@ -272,10 +296,10 @@ export function criarRouter(deps, { chave = process.env.OCA_API_KEY, tenantId = 
     recentes.push(t); dia.n++;
     try {
       await deps.enviarWhatsapp(tenantId, numero, mensagem);
-      console.log(`[oca] WhatsApp enviado para ...${numero.slice(-4)} (${mensagem.length} caracteres)`);
+      console.log(`[oca] WhatsApp enviado para ${ehGrupo ? 'um grupo' : `...${numero.slice(-4)}`} (${mensagem.length} caracteres)`);
       res.json({ ok: true });
     } catch (err) {
-      console.error(`[oca] WhatsApp para ...${numero.slice(-4)} falhou: ${String(err.message).slice(0, 160)}`);
+      console.error(`[oca] WhatsApp para ${ehGrupo ? 'um grupo' : `...${numero.slice(-4)}`} falhou: ${String(err.message).slice(0, 160)}`);
       const semZap = deps.ehSemWhatsapp?.(err);
       res.status(semZap ? 400 : 502).json({ erro: semZap ? 'Esse número não tem WhatsApp.' : 'Não consegui enviar agora.' });
     }
@@ -329,6 +353,7 @@ async function carregarDeps() {
       meta, normalizar: metricas.normalizarLinha, ia: cliente.anthropic,
       enviarWhatsapp: (tenant, numero, texto) => (instancia ? evo.enviarMensagemTextoPor(instancia, numero, texto) : evo.enviarMensagemTexto(tenant, numero, texto)),
       ehSemWhatsapp: evo.ehNumeroSemWhatsapp,
+      listarGrupos: (tenant) => (instancia ? evo.listarGrupos(instancia) : evo.listarGruposDoTenant(tenant)), // mesma instancia do envio
     };
   }
   return depsReais;

@@ -1616,5 +1616,13 @@
     "tipo": "funcao",
     "titulo": "Porta /api/oca/ia: ponte com a IA para o escritorio do Sonar do dono no Oca",
     "conteudo": "O dono pediu um escritorio do Sonar na conta de administrador do Oca, com conversa livre sobre tudo que as clinicas fazem e relatorios de qualquer clinica. A IA fica na Lumia: POST /api/oca/ia (mesma chave OCA_API_KEY) recebe sistema + mensagens + ferramentas e devolve os blocos da resposta. Seguranca: modelo FIXO (claude-sonnet-5-5), max_tokens 1200, ate 40 mensagens, 8 ferramentas com nome [a-z_], corpo ate 160k caracteres, 20 chamadas/min e 400/dia, uso contabilizado no modulo oca. As ferramentas (so leitura) rodam no Oca, no banco dele; a Lumia nao executa nada. Pendente: grupo de WhatsApp da clinica como segundo destino dos avisos (roteiro publicado e lembretes) - precisa listar grupos e enviar para @g.us via Evolution."
+  },
+  {
+    "chave": "oca:grupos-whatsapp-lumia",
+    "modulo": "oca",
+    "data": "2026-12-09",
+    "tipo": "funcao",
+    "titulo": "Lumia: listar grupos de WhatsApp e enviar para grupo (avisos das clinicas do Oca)",
+    "conteudo": "O dono quer que os avisos das clinicas (roteiro publicado, lembretes de eventos, programacao do mes) saiam tambem no GRUPO de WhatsApp de cada clinica, alem do numero. Lado Lumia: evolutionApi.listarGrupos (Evolution group/fetchAllGroups?getParticipants=false, sem telefones) e GET /api/oca/grupos (id, nome, quantidade); POST /api/oca/whatsapp agora aceita numero = id de grupo (@g.us) mas SO se o grupo estiver na lista do numero da instancia (403 caso contrario) e valida o formato. Mesmos limites de envio (20/min, 200/dia). Lado Oca: clientes.grupo_id/grupo_nome/grupo_ativo com indice unico (um grupo so em UMA clinica); enfileirar duplica o aviso destino cliente para o grupo; avisos do dono nunca vao ao grupo; mesma trava avisos_ativos e janela 8h-19h. Pendente: o dono precisa adicionar o numero da Lumia ao grupo pelo WhatsApp e ligar Avisar tambem no grupo clinica a clinica."
   }
 ]

@@ -173,7 +173,22 @@ export async function enviarPresenca(instancia, numero, presence, delayMs = 6000
   });
 }
 
+// ---------- grupos de WhatsApp (so leitura da lista; o envio para grupo usa o mesmo sendText com o id @g.us) ----------
+// Lista os grupos em que o numero da instancia ESTA. Sem participantes (leve e sem expor telefone de ninguem).
+export async function listarGrupos(instancia) {
+  await exigirContaAtiva(instancia);
+  const g = await chamar('GET', `/group/fetchAllGroups/${instancia}?getParticipants=false`);
+  return (Array.isArray(g) ? g : [])
+    .filter((x) => typeof x?.id === 'string' && x.id.endsWith('@g.us'))
+    .map((x) => ({ id: x.id, nome: String(x.subject || '').slice(0, 100), participantes: Number(x.size ?? x.participants?.length ?? 0) || 0 }));
+}
+
 // ---------- operacoes na instancia ATIVA (a que a Lumia usa no dia a dia) ----------
+
+export async function listarGruposDoTenant(tenantId) {
+  const { instanciaAtiva } = await obterConfig(tenantId);
+  return listarGrupos(instanciaAtiva);
+}
 
 export async function enviarMensagemTexto(tenantId, numero, texto) {
   const { instanciaAtiva } = await obterConfig(tenantId);
