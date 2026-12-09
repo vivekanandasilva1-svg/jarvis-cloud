@@ -1,12 +1,13 @@
 // Porta de LEITURA do app "Oca Digital Lumia" (app separado: area exclusiva de cada clinica cliente).
 // So o servidor do Oca chama aqui (chave propria OCA_API_KEY, nunca o login de um cliente). Tres consultas apenas:
 //   relatorio  - metricas do mes das contas de anuncio da clinica
-//   criativos  - os 5 melhores criativos ATIVOS, com a capa e as mesmas metricas
+//   relatorio_dia - as mesmas metricas, so de HOJE, e tambem o valor gasto no dia
+//   criativos  - os 5 melhores criativos ATIVOS (agrupados pela mesma midia), com a capa e as mesmas metricas
 //   gasto      - quanto ja foi gasto no mes e a media por dia
 // Regras de seguranca (todas aplicadas AQUI, no servidor da Lumia, para nao depender do outro app):
 //   - o token do Meta nunca sai da Lumia; so saem numeros ja filtrados
 //   - so contas que pertencem ao tenant dono (OCA_TENANT_ID) - um id de conta alheio e recusado
-//   - so as metricas liberadas pelo dono (METRICAS_PERMITIDAS); "valor gasto" so existe na consulta "gasto"
+//   - so as metricas liberadas pelo dono (METRICAS_PERMITIDAS); "valor gasto" so existe nas consultas "gasto" e "relatorio_dia"
 //   - SO LEITURA: nada aqui cria, altera ou pausa campanha/anuncio
 //   - a IA recebe so numeros (nunca nomes de anuncio, que vem do Meta e poderiam conter instrucoes) e escreve ate 3 frases
 // Nenhum import pesado no topo: as dependencias reais (Meta, IA) so carregam na 1a chamada, e os testes injetam as deles.
@@ -22,7 +23,7 @@ const CACHE_MS = 10 * 60 * 1000;
 // as UNICAS metricas que o dono liberou para a clinica ver (relatorio e criativos)
 export const METRICAS_PERMITIDAS = ['conversas', 'custoPorConversa', 'alcance', 'frequencia', 'cliques', 'video50', 'video75', 'video100', 'impressoes'];
 const ADITIVAS = ['conversas', 'cliques', 'video50', 'video75', 'video100', 'impressoes'];
-export const TIPOS = ['relatorio', 'criativos', 'gasto'];
+export const TIPOS = ['relatorio', 'relatorio_dia', 'criativos', 'gasto'];
 
 const so = (m) => Object.fromEntries(METRICAS_PERMITIDAS.map((k) => [k, m?.[k] ?? null]));
 const arred = (v, c = 2) => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v * 10 ** c) / 10 ** c);
@@ -30,6 +31,10 @@ const arred = (v, c = 2) => (v === null || v === undefined || !Number.isFinite(v
 export const hojeSP = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: FUSO });
 export function periodoDoMes(hoje = hojeSP()) {
   return { de: `${hoje.slice(0, 7)}-01`, ate: hoje, dias: Number(hoje.slice(8, 10)), rotulo: `Este mês (de 01/${hoje.slice(5, 7)} até hoje)` };
+}
+
+export function periodoDoDia(hoje = hojeSP()) {
+  return { de: hoje, ate: hoje, dias: 1, rotulo: `Hoje (${hoje.slice(8, 10)}/${hoje.slice(5, 7)})` };
 }
 
 // ---------- calculo das consultas (puro: recebe as dependencias) ----------
@@ -48,7 +53,8 @@ async function lerContas(deps, tenantId, contas, per, nomes) {
   return { lidas, avisos };
 }
 
-export async function relatorio(deps, tenantId, contas, per, nomes) {
+// comGasto = "Relatorio do dia": alem das metricas liberadas, mostra o valor gasto (o do mes tem botao proprio, "Valor Gasto")
+async function montarRelatorio(tipo, comGasto, deps, tenantId, contas, per, nomes) {
   const { lidas, avisos } = await lerContas(deps, tenantId, contas, per, nomes);
   const total = {};
   if (lidas.length === 1) Object.assign(total, so(lidas[0].m));
@@ -60,12 +66,16 @@ export async function relatorio(deps, tenantId, contas, per, nomes) {
     total.alcance = null; total.frequencia = null;
   }
   total.custoPorConversa = arred(total.custoPorConversa); total.frequencia = arred(total.frequencia);
+  const totalSaida = so(total);
+  if (comGasto) totalSaida.gasto = arred(lidas.reduce((s, c) => s + (c.m.gasto || 0), 0));
   return {
-    tipo: 'relatorio', periodo: per, total: so(total), alcanceFrequenciaPorConta: lidas.length > 1,
-    porConta: lidas.length > 1 ? lidas.map((c) => ({ nome: c.nome, ...so({ ...c.m, custoPorConversa: arred(c.m.custoPorConversa), frequencia: arred(c.m.frequencia) }) })) : [],
+    tipo, periodo: per, total: totalSaida, alcanceFrequenciaPorConta: lidas.length > 1,
+    porConta: lidas.length > 1 ? lidas.map((c) => ({ nome: c.nome, ...so({ ...c.m, custoPorConversa: arred(c.m.custoPorConversa), frequencia: arred(c.m.frequencia) }), ...(comGasto ? { gasto: arred(c.m.gasto || 0) } : {}) })) : [],
     avisos,
   };
 }
+export const relatorio = (...a) => montarRelatorio('relatorio', false, ...a);
+export const relatorioDia = (...a) => montarRelatorio('relatorio_dia', true, ...a);
 
 export async function gasto(deps, tenantId, contas, per, nomes) {
   const { lidas, avisos } = await lerContas(deps, tenantId, contas, per, nomes);
@@ -103,11 +113,15 @@ export async function criativos(deps, tenantId, contas, per, nomes) {
         const ad = porAd.get(l.ad_id);
         if (!ad) continue; // so criativo que esta RODANDO agora
         const cr = ad.creative || {};
-        const chave = cr.id || `ad:${ad.id}`;
+        // mesma midia (video ou imagem) = mesmo criativo, como no Gerenciador ("Usado em N anuncios");
+        // o id do criativo muda a cada anuncio duplicado, entao so serve de ultimo recurso
+        const videoId = cr.video_id || cr.object_story_spec?.video_data?.video_id || cr.asset_feed_spec?.videos?.[0]?.video_id || null;
+        const imagemHash = cr.image_hash || cr.object_story_spec?.link_data?.image_hash || cr.asset_feed_spec?.images?.[0]?.hash || null;
+        const chave = `${id}|${videoId ? `v:${videoId}` : imagemHash ? `i:${imagemHash}` : cr.id ? `c:${cr.id}` : `ad:${ad.id}`}`;
         const m = deps.normalizar(l);
         let g = grupos.get(chave);
-        if (!g) { g = { nome: String(cr.name || ad.name || 'Criativo').slice(0, 80), capaUrl: cr.thumbnail_url || cr.image_url || null, tipo: cr.video_id ? 'video' : 'imagem', anuncios: 0, gasto: 0, conversas: 0, alcance: 0, impressoes: 0, cliques: 0, video50: 0, video75: 0, video100: 0 }; grupos.set(chave, g); }
-        g.anuncios++;
+        if (!g) { g = { conta: id, adIds: [], nome: String(cr.name || ad.name || 'Criativo').slice(0, 80), capaUrl: cr.thumbnail_url || cr.image_url || null, tipo: videoId ? 'video' : 'imagem', anuncios: 0, gasto: 0, conversas: 0, alcance: 0, impressoes: 0, cliques: 0, video50: 0, video75: 0, video100: 0 }; grupos.set(chave, g); }
+        g.anuncios++; g.adIds.push(ad.id);
         for (const k of ['gasto', 'conversas', 'alcance', 'impressoes', 'cliques', 'video50', 'video75', 'video100']) g[k] += m[k] || 0;
       }
     } catch (err) {
@@ -121,13 +135,23 @@ export async function criativos(deps, tenantId, contas, per, nomes) {
   })).sort((a, b) => (b.conversas - a.conversas)
     || ((a.custoPorConversa ?? Infinity) - (b.custoPorConversa ?? Infinity))
     || (b.impressoes - a.impressoes)).slice(0, 5);
+  // criativo usado em varios anuncios: pede ao Meta o alcance SEM repeticao do conjunto (igual ao Gerenciador).
+  // Se falhar, mantem a soma e marca como "somado".
+  for (const g of ranking) {
+    if (g.anuncios < 2) continue;
+    try {
+      const l = (await deps.meta.getInsights(tenantId, { objectId: g.conta, objectType: 'account', level: 'account', since: per.de, until: per.ate, adIds: g.adIds }))?.[0];
+      const m = l ? deps.normalizar(l) : null;
+      if (m && m.alcance > 0) { g.alcance = m.alcance; g.frequencia = m.impressoes > 0 ? m.impressoes / m.alcance : g.frequencia; g.alcanceExato = true; }
+    } catch (err) { console.error(`[oca] alcance do criativo: ${err.message}`); }
+  }
   const lista = [];
   for (let i = 0; i < ranking.length; i++) {
     const g = ranking[i];
     lista.push({
       posicao: i + 1, nome: g.nome, tipo: g.tipo, anuncios: g.anuncios,
       capa: g.capaUrl ? await (deps.baixarCapa || baixarCapa)(g.capaUrl) : null,
-      alcanceSomado: g.anuncios > 1, // criativo usado em varios anuncios: o alcance e a soma (pode repetir pessoas)
+      alcanceSomado: g.anuncios > 1 && !g.alcanceExato, // criativo usado em varios anuncios: o alcance e a soma (pode repetir pessoas)
       ...so({ ...g, custoPorConversa: arred(g.custoPorConversa), frequencia: arred(g.frequencia) }),
     });
   }
@@ -142,9 +166,10 @@ Referências gerais: frequência acima de 3 costuma indicar cansaço do público
 
 const n2 = (v) => (v === null || v === undefined ? 'sem dado' : String(v).replace('.', ','));
 function descrever(r) {
-  if (r.tipo === 'relatorio') {
+  if (r.tipo === 'relatorio' || r.tipo === 'relatorio_dia') {
     const t = r.total;
-    return `Período: ${r.periodo.rotulo}. Conversas iniciadas: ${n2(t.conversas)}; custo por conversa: R$ ${n2(t.custoPorConversa)}; alcance: ${n2(t.alcance)}; frequência: ${n2(t.frequencia)}; cliques: ${n2(t.cliques)}; impressões: ${n2(t.impressoes)}; reproduções do vídeo 50%/75%/100%: ${n2(t.video50)}/${n2(t.video75)}/${n2(t.video100)}.`;
+    const dia = r.tipo === 'relatorio_dia' ? ` Dados parciais: o dia ainda não terminou. Valor gasto hoje: R$ ${n2(t.gasto)}.` : '';
+    return `Período: ${r.periodo.rotulo}.${dia} Conversas iniciadas: ${n2(t.conversas)}; custo por conversa: R$ ${n2(t.custoPorConversa)}; alcance: ${n2(t.alcance)}; frequência: ${n2(t.frequencia)}; cliques: ${n2(t.cliques)}; impressões: ${n2(t.impressoes)}; reproduções do vídeo 50%/75%/100%: ${n2(t.video50)}/${n2(t.video75)}/${n2(t.video100)}.`;
   }
   return `Período: ${r.periodo.rotulo}. Os melhores criativos ativos, em ordem:\n${r.criativos.map((c) => `${c.posicao}º (${c.tipo === 'video' ? 'vídeo' : 'imagem'}): conversas ${n2(c.conversas)}, custo por conversa R$ ${n2(c.custoPorConversa)}, alcance ${n2(c.alcance)}, frequência ${n2(c.frequencia)}, cliques ${n2(c.cliques)}, impressões ${n2(c.impressoes)}, vídeo 50/75/100%: ${n2(c.video50)}/${n2(c.video75)}/${n2(c.video100)}`).join('\n')}`;
 }
@@ -211,12 +236,12 @@ export function criarRouter(deps, { chave = process.env.OCA_API_KEY, tenantId = 
       const alheia = ids.find((id) => !permitidas.has(id));
       if (alheia) return res.status(403).json({ erro: 'Uma das contas não pertence a este cliente.' });
       const nomes = new Map(ids.map((id) => [id, permitidas.get(id).name || id]));
-      const per = periodoDoMes(hojeSP(agora()));
+      const per = tipo === 'relatorio_dia' ? periodoDoDia(hojeSP(agora())) : periodoDoMes(hojeSP(agora()));
       const chaveCache = `${tipo}|${[...ids].sort().join(',')}|${per.ate}`;
       const antigo = cache.get(chaveCache);
       if (antigo && Date.now() - antigo.em < CACHE_MS) return res.json(await antigo.promessa);
       const promessa = (async () => {
-        const calc = { relatorio, criativos, gasto }[tipo];
+        const calc = { relatorio, relatorio_dia: relatorioDia, criativos, gasto }[tipo];
         const resultado = await calc(deps, tenantId, ids, per, nomes);
         if (tipo !== 'gasto') resultado.analise = await analisar(deps, tenantId, resultado);
         return resultado;

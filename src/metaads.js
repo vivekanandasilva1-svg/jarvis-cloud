@@ -233,7 +233,7 @@ export async function listCampaigns(tenantId, { accountId, status } = {}) {
 // objectType = tipo do objeto sendo consultado (account/campaign/adset/ad), usado so para
 // achar o token certo no cache. level = granularidade do resultado (pode ser mais fino que
 // objectType, ex: objectType 'campaign' + level 'ad' devolve 1 linha por anuncio dentro dela).
-export async function getInsights(tenantId, { objectId, objectType = 'account', level, since, until, datePreset } = {}) {
+export async function getInsights(tenantId, { objectId, objectType = 'account', level, since, until, datePreset, adIds } = {}) {
   const id = objectType === 'account' ? normalizeAccountId(objectId) : objectId;
   const cache = CACHE_BY_TYPE[objectType] || accountTokenCache;
   const breakdownLevel = level || objectType;
@@ -253,6 +253,9 @@ export async function getInsights(tenantId, { objectId, objectType = 'account', 
   } else {
     query.date_preset = datePreset || 'yesterday';
   }
+
+  // opcional: restringe a alguns anuncios (alcance/frequencia sem repeticao do conjunto, como o Gerenciador mostra)
+  if (Array.isArray(adIds) && adIds.length) query.filtering = JSON.stringify([{ field: 'ad.id', operator: 'IN', value: adIds }]);
 
   const data = await requestForId(tenantId, cache, id, 'GET', `/${id}/insights`, { query });
   return data.data;
@@ -340,7 +343,8 @@ export async function listarAnunciosAtivosDaConta(tenantId, accountId) {
   const anuncios = [];
   let path = `/${acc}/ads`;
   let query = {
-    fields: 'id,name,effective_status,creative.thumbnail_width(480).thumbnail_height(480){id,name,thumbnail_url,image_url,video_id}',
+    // video_id/image_hash (inclusive dentro de object_story_spec/asset_feed_spec) deixam agrupar anuncios que usam a MESMA midia, como o Gerenciador
+    fields: 'id,name,effective_status,creative.thumbnail_width(480).thumbnail_height(480){id,name,thumbnail_url,image_url,video_id,image_hash,object_story_spec{video_data{video_id},link_data{image_hash}},asset_feed_spec{videos{video_id},images{hash}}}',
     effective_status: JSON.stringify(['ACTIVE']),
     limit: 100,
   };

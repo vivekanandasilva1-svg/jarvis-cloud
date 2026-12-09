@@ -27,7 +27,8 @@ const INSIGHTS_CONTA = {
 const ANUNCIOS = { // anuncios ATIVOS por conta (com criativo)
   act_111: [
     { id: 'ad1', name: 'Anuncio 1', creative: { id: 'c1', name: 'Criativo Implante', thumbnail_url: 'https://scontent.fbcdn.net/c1.jpg', video_id: 'v1' } },
-    { id: 'ad2', name: 'Anuncio 2', creative: { id: 'c1', name: 'Criativo Implante', thumbnail_url: 'https://scontent.fbcdn.net/c1.jpg', video_id: 'v1' } }, // mesmo criativo em outro anuncio
+    // mesmo VIDEO em outro anuncio, mas com id de criativo diferente (acontece ao duplicar o anuncio): tem que juntar
+    { id: 'ad2', name: 'Anuncio 2', creative: { id: 'c1b', name: 'Criativo Implante', thumbnail_url: 'https://scontent.fbcdn.net/c1.jpg', object_story_spec: { video_data: { video_id: 'v1' } } } },
     { id: 'ad3', name: 'Anuncio 3', creative: { id: 'c2', name: 'Criativo Lentes', thumbnail_url: 'https://scontent.fbcdn.net/c2.jpg' } },
     { id: 'ad4', name: 'Anuncio 4', creative: { id: 'c3', name: 'Criativo Sem Conversa', thumbnail_url: 'https://evil.example.com/x.jpg' } },
   ],
@@ -47,7 +48,16 @@ const deps = {
   normalizar: normalizarLinha,
   meta: {
     listAdAccounts: async () => CONTAS,
-    getInsights: async (_t, { objectId, level }) => { chamadas++; if (metaFalha) throw new Error(metaFalha); return level === 'ad' ? INSIGHTS_AD[objectId] : [INSIGHTS_CONTA[objectId]]; },
+    getInsights: async (_t, { objectId, level, adIds }) => {
+      chamadas++; if (metaFalha) throw new Error(metaFalha);
+      if (adIds) { // conjunto de anuncios: alcance SEM repeticao (aqui 80% da soma, como o Meta faria)
+        const rs = INSIGHTS_AD[objectId].filter((r) => adIds.includes(r.ad_id));
+        const s = (f) => rs.reduce((t, r) => t + Number(r[f]), 0);
+        const imp = s('impressions'); const alc = Math.round(s('reach') * 0.8);
+        return [linha({ gasto: s('spend'), imp, alc, cliques: s('clicks'), conv: rs.reduce((t, r) => t + Number(r.actions[0]?.value || 0), 0) })];
+      }
+      return level === 'ad' ? INSIGHTS_AD[objectId] : [INSIGHTS_CONTA[objectId]];
+    },
     listarAnunciosAtivosDaConta: async (_t, id) => ANUNCIOS[id],
   },
   baixarCapa: async (url) => { baixou.push(url); return url.includes('evil') ? null : `data:image/jpeg;base64,AAAA`; },
@@ -135,7 +145,8 @@ test('criativos: so ativos, agrupa por criativo, ranking por conversas, sem valo
   assert.deepEqual(r.criativos.map((c) => c.nome), ['Criativo Implante', 'Criativo Lentes', 'Criativo Macae', 'Criativo Sem Conversa']);
   assert.deepEqual(r.criativos.map((c) => c.posicao), [1, 2, 3, 4]);
   const c1 = r.criativos[0];
-  assert.equal(c1.anuncios, 2); assert.equal(c1.alcanceSomado, true); assert.equal(c1.conversas, 30); assert.equal(c1.impressoes, 18000);
+  assert.equal(c1.anuncios, 2); assert.equal(c1.alcanceSomado, false); assert.equal(c1.conversas, 30); assert.equal(c1.impressoes, 18000);
+  assert.equal(c1.alcance, 7200); assert.equal(c1.frequencia, 2.5); // alcance sem repeticao do conjunto (80% de 9000), nao a soma
   assert.equal(c1.custoPorConversa, 6.67); assert.equal(c1.tipo, 'video'); assert.equal(r.criativos[1].tipo, 'imagem');
   assert.equal(c1.capa, 'data:image/jpeg;base64,AAAA'); assert.equal(r.criativos[3].capa, null); // host nao permitido: sem capa
   assert.ok(baixou.includes('https://scontent.fbcdn.net/c4.jpg')); // sem thumbnail usa a image_url
@@ -143,6 +154,38 @@ test('criativos: so ativos, agrupa por criativo, ranking por conversas, sem valo
   assert.ok(!JSON.stringify(r).includes('"gasto"')); // e nada de valor gasto
   assert.ok(!ultimoPrompt.includes('Criativo Implante')); // nome do criativo nao vai para a IA
   assert.match(ultimoPrompt, /1º \(vídeo\)/);
+});
+
+test('relatorio do dia: periodo de hoje, mostra o valor gasto (total e por conta); o do mes continua sem gasto', async () => {
+  zerar();
+  const um = (await consulta('relatorio_dia', ['act_111'])).corpo;
+  assert.equal(um.tipo, 'relatorio_dia'); assert.deepEqual(um.periodo, { de: '2026-12-10', ate: '2026-12-10', dias: 1, rotulo: 'Hoje (10/12)' });
+  assert.equal(um.total.gasto, 600); assert.equal(um.total.conversas, 60); assert.equal(um.total.custoPorConversa, 10);
+  const dois = (await consulta('relatorio_dia', ['act_111', 'act_222'])).corpo;
+  assert.equal(dois.total.gasto, 1000); assert.equal(dois.total.alcance, null);
+  assert.deepEqual(dois.porConta.map((c) => c.gasto), [600, 400]);
+  assert.match(ultimoPrompt, /Dados parciais/); assert.match(ultimoPrompt, /Valor gasto hoje: R\$ 1000/);
+  assert.ok(!ultimoPrompt.includes('Conta Secreta')); // IA so recebe numeros
+  const mes = (await consulta('relatorio', ['act_111'])).corpo;
+  assert.equal(mes.total.gasto, undefined); assert.equal(mes.periodo.de, '2026-12-01');
+});
+
+test('criativos: imagens com o mesmo arquivo juntam; se o alcance exato falhar, cai na soma marcada', async () => {
+  zerar();
+  const ads = [
+    { id: 'i1', name: 'A', creative: { id: 'x1', name: 'Foto', image_hash: 'h1', thumbnail_url: 'https://scontent.fbcdn.net/x.jpg' } },
+    { id: 'i2', name: 'B', creative: { id: 'x2', name: 'Foto', asset_feed_spec: { images: [{ hash: 'h1' }] }, thumbnail_url: 'https://scontent.fbcdn.net/x.jpg' } },
+    { id: 'i3', name: 'C', creative: { id: 'x3', name: 'Outra', image_hash: 'h2', thumbnail_url: 'https://scontent.fbcdn.net/y.jpg' } },
+  ];
+  const rows = [linha({ ad: 'i1', gasto: 10, imp: 1000, alc: 800, cliques: 20, conv: 3 }), linha({ ad: 'i2', gasto: 10, imp: 1000, alc: 700, cliques: 10, conv: 2 }), linha({ ad: 'i3', gasto: 10, imp: 500, alc: 400, cliques: 5, conv: 1 })];
+  const d2 = { ...deps, meta: { ...deps.meta, listarAnunciosAtivosDaConta: async () => ads, getInsights: async (_t, o) => { if (o.adIds) throw new Error('falhou'); return rows; } } };
+  const app = express(); app.use(express.json()); app.use(criarRouter(d2, { chave: CHAVE, tenantId: 1 }));
+  const s = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)); });
+  const r = await fetch(`http://127.0.0.1:${s.address().port}/api/oca/consulta`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CHAVE}` }, body: JSON.stringify({ tipo: 'criativos', contas: ['act_111'] }) }).then((x) => x.json());
+  s.close();
+  assert.equal(r.criativos.length, 2);
+  assert.equal(r.criativos[0].tipo, 'imagem'); assert.equal(r.criativos[0].anuncios, 2); assert.equal(r.criativos[0].conversas, 5);
+  assert.equal(r.criativos[0].alcance, 1500); assert.equal(r.criativos[0].alcanceSomado, true);
 });
 
 test('criativos: devolve no maximo 5', async () => {
