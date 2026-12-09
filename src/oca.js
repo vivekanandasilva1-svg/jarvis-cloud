@@ -113,11 +113,11 @@ export async function criativos(deps, tenantId, contas, per, nomes) {
         const ad = porAd.get(l.ad_id);
         if (!ad) continue; // so criativo que esta RODANDO agora
         const cr = ad.creative || {};
-        // mesma midia (video ou imagem) = mesmo criativo, como no Gerenciador ("Usado em N anuncios");
-        // o id do criativo muda a cada anuncio duplicado, entao so serve de ultimo recurso
+        // mesmo criativo = mesmo post do Instagram (source_instagram_media_id), como o Gerenciador junta ("Usado em N anuncios").
+        // video_id e id do criativo MUDAM a cada anuncio duplicado (o Meta reenvia o arquivo), entao so servem de reserva
         const videoId = cr.video_id || cr.object_story_spec?.video_data?.video_id || cr.asset_feed_spec?.videos?.[0]?.video_id || null;
         const imagemHash = cr.image_hash || cr.object_story_spec?.link_data?.image_hash || cr.asset_feed_spec?.images?.[0]?.hash || null;
-        const chave = `${id}|${videoId ? `v:${videoId}` : imagemHash ? `i:${imagemHash}` : cr.id ? `c:${cr.id}` : `ad:${ad.id}`}`;
+        const chave = `${id}|${cr.source_instagram_media_id ? `ig:${cr.source_instagram_media_id}` : videoId ? `v:${videoId}` : imagemHash ? `i:${imagemHash}` : cr.id ? `c:${cr.id}` : `ad:${ad.id}`}`;
         const m = deps.normalizar(l);
         let g = grupos.get(chave);
         if (!g) { g = { conta: id, adIds: [], nome: String(cr.name || ad.name || 'Criativo').slice(0, 80), capaUrl: cr.thumbnail_url || cr.image_url || null, tipo: videoId ? 'video' : 'imagem', anuncios: 0, gasto: 0, conversas: 0, alcance: 0, impressoes: 0, cliques: 0, video50: 0, video75: 0, video100: 0 }; grupos.set(chave, g); }

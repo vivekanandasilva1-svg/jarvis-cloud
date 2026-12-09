@@ -343,8 +343,8 @@ export async function listarAnunciosAtivosDaConta(tenantId, accountId) {
   const anuncios = [];
   let path = `/${acc}/ads`;
   let query = {
-    // video_id/image_hash (inclusive dentro de object_story_spec/asset_feed_spec) deixam agrupar anuncios que usam a MESMA midia, como o Gerenciador
-    fields: 'id,name,effective_status,creative.thumbnail_width(480).thumbnail_height(480){id,name,thumbnail_url,image_url,video_id,image_hash,object_story_spec{video_data{video_id},link_data{image_hash}},asset_feed_spec{videos{video_id},images{hash}}}',
+    // source_instagram_media_id (mesmo post do Instagram) e o que junta os anuncios duplicados como o Gerenciador faz: video_id e id do criativo mudam a cada duplicata. video_id/image_hash ficam de reserva
+    fields: 'id,name,effective_status,creative.thumbnail_width(480).thumbnail_height(480){id,name,thumbnail_url,image_url,video_id,image_hash,source_instagram_media_id,object_story_spec{video_data{video_id},link_data{image_hash}},asset_feed_spec{videos{video_id},images{hash}}}',
     effective_status: JSON.stringify(['ACTIVE']),
     limit: 100,
   };

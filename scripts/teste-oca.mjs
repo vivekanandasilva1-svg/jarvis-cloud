@@ -170,6 +170,21 @@ test('relatorio do dia: periodo de hoje, mostra o valor gasto (total e por conta
   assert.equal(mes.total.gasto, undefined); assert.equal(mes.periodo.de, '2026-12-01');
 });
 
+test('criativos: duplicatas do mesmo post do Instagram juntam mesmo com video_id e criativo diferentes', async () => {
+  zerar();
+  const mk = (id, vid) => ({ id, name: 'X', creative: { id: `c${id}`, name: 'Implante', video_id: vid, source_instagram_media_id: 'IG1', thumbnail_url: 'https://scontent.fbcdn.net/z.jpg' } });
+  const ads = [mk('p1', 'V1'), mk('p2', 'V2'), mk('p3', 'V3'), { id: 'p4', name: 'Y', creative: { id: 'cp4', name: 'Outro', video_id: 'V9', source_instagram_media_id: 'IG2', thumbnail_url: 'https://scontent.fbcdn.net/w.jpg' } }];
+  const rows = [linha({ ad: 'p1', gasto: 10, imp: 1000, alc: 800, cliques: 20, conv: 15 }), linha({ ad: 'p2', gasto: 10, imp: 1000, alc: 700, cliques: 10, conv: 7 }), linha({ ad: 'p3', gasto: 10, imp: 500, alc: 400, cliques: 5, conv: 7 }), linha({ ad: 'p4', gasto: 10, imp: 500, alc: 400, cliques: 5, conv: 2 })];
+  const d2 = { ...deps, meta: { ...deps.meta, listarAnunciosAtivosDaConta: async () => ads, getInsights: async (_t, o) => (o.adIds ? [linha({ gasto: 30, imp: 2500, alc: 1500, cliques: 35, conv: 29 })] : rows) } };
+  const app = express(); app.use(express.json()); app.use(criarRouter(d2, { chave: CHAVE, tenantId: 1 }));
+  const s = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)); });
+  const r = await fetch(`http://127.0.0.1:${s.address().port}/api/oca/consulta`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CHAVE}` }, body: JSON.stringify({ tipo: 'criativos', contas: ['act_111'] }) }).then((x) => x.json());
+  s.close();
+  assert.equal(r.criativos.length, 2);
+  assert.equal(r.criativos[0].anuncios, 3); assert.equal(r.criativos[0].conversas, 29); assert.equal(r.criativos[0].impressoes, 2500); assert.equal(r.criativos[0].alcance, 1500);
+  assert.equal(r.criativos[1].anuncios, 1);
+});
+
 test('criativos: imagens com o mesmo arquivo juntam; se o alcance exato falhar, cai na soma marcada', async () => {
   zerar();
   const ads = [
