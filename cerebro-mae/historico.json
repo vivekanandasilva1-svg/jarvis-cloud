@@ -1656,5 +1656,13 @@
     "tipo": "melhoria",
     "titulo": "Ciclo ouro líquido ↔ prata líquido no app inteiro",
     "conteudo": "Pedido do dono: estender o ciclo dourado→prata a todo o app, com aspecto de metal líquido fluido. O ciclo (12 s) passou para a raiz do CSS: todas as cores douradas (rgba 212,175,55 e 245,213,118, --gold, --gold-bright) agora leem as variáveis animadas. Efeito líquido: faixa de reflexo que escorre em títulos, marca, item ativo do menu e fios das divisórias, mais manchas de luz que se deformam no login. Respeita reduzir movimento. Cores fixas em JS/3D (Minha Empresa, gráficos) continuam douradas."
+  },
+  {
+    "chave": "app:responsivo-celular-tablet",
+    "modulo": "app",
+    "data": "2026-12-10",
+    "tipo": "melhoria",
+    "titulo": "App adaptado para celular, tablet, iPhone e Android",
+    "conteudo": "Pedido do dono: revisar o app em celular/tablet, com barras de rolagem, colunas e avisos bem organizados e nada cobrindo os toques. Causa de sobreposição: barras com overflow eram esmagadas (até 4 px) pelo container flex vertical; corrigido com flex-shrink:0 e wrap só no desktop. Quadros: colunas com largura confortável, rolagem lateral que encaixa, altura que cabe na tela. Avisos Como usar recolhidos no celular (toque abre). Coruja do Lumien menor e some enquanto rola/digita. iPhone: campos 16px (sem zoom automático), área segura (entalhe/barra), alvos de toque ≥40 px, altura 100dvh. Regressão corrigida no mesmo dia: o position:relative do menu lateral (ciclo líquido) quebrava a gaveta no celular. Novo public/mobile.js. PENDENTE: arrastar cards no toque usa o seletor dentro do card (drag HTML5 não funciona em touch); conferir aba a aba com dados reais no aparelho do dono."
   }
 ]

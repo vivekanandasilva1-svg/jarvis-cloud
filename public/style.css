@@ -4378,3 +4378,79 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 @media (prefers-reduced-motion: reduce) {
   .sidebar-brand-text, .login-card h1, .page-header-etiqueta, .panel-title, .nav-btn.active, #loginForm button, .window-titlebar::after, .app-sidebar::after, .login-screen::before, .login-screen::after { animation: none !important; }
 }
+
+/* ======================================================================= Celular, tablet, iPhone e Android
+   - nada encolhe por cima de nada (o cabecalho e os filtros do quadro nao esmagam mais);
+   - barras de filtros/botoes rolam de lado (ja existia) e agora tem dica visual e nao ficam sob a coruja;
+   - quadros em colunas: colunas largas o bastante pra ler, rolagem lateral que "encaixa" em cada coluna;
+   - avisos "Como usar" ficam recolhidos (toque para abrir);
+   - respeita a area segura (entalhe/barra inferior do iPhone) e nao da zoom automatico ao tocar nos campos. */
+.crm-board-wrap > :not(.crm-board) { flex-shrink: 0; }
+@media (min-width: 901px) {
+  .crm-board-header { flex-wrap: wrap; gap: 8px 12px; }
+  .crm-board-header > span { flex: 1 1 320px; min-width: 0; line-height: 1.4; }
+  .crm-board-nav { flex-wrap: wrap; justify-content: flex-end; }
+}
+.res-filtros { row-gap: 8px; }
+.ind-resumo:empty { display: none; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+@media (max-width: 1100px) {
+  .crm-coluna { flex-basis: clamp(210px, 30vw, 280px); scroll-snap-align: start; }
+  .crm-board { scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; padding-bottom: 8px; }
+  .crm-coluna-cards { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+}
+
+@media (max-width: 900px) {
+  /* quadro com altura que cabe na tela (antes ficava com 820px de altura minima e sobrava coluna vazia) */
+  #tabResgate .crm-board, .crm-board { height: clamp(380px, calc(100dvh - 230px), 760px); min-height: 380px; }
+  .crm-board-header { flex-wrap: nowrap; }
+  .crm-board-header > span { flex: 0 0 auto; }
+  .crm-board-nav { justify-content: flex-start; flex-wrap: nowrap; }
+  .ind-busca { min-width: 150px; }
+  /* barras que rolam de lado: sempre com respiro e sem barra de rolagem feia */
+  :is(.crm-board-nav, .res-filtros, .res-modos, .res-rel-filtros, .ind-subnav, .ind-filtros, .cv-filtros, .aniv-nav, .ct-barra, .ct-acoes, .disp-botoes, .fui-topo) { scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 4px; scroll-snap-type: x proximity; }
+  :is(.crm-board-nav, .res-filtros, .res-modos, .res-rel-filtros, .ind-subnav, .ind-filtros, .cv-filtros, .aniv-nav, .ct-barra, .ct-acoes, .disp-botoes, .fui-topo)::-webkit-scrollbar { display: none; }
+  /* avisos longos recolhidos: tocar abre/fecha */
+  .ind-dica { position: relative; cursor: pointer; max-height: calc(2.9em + 17px); overflow: hidden; padding-right: 76px; transition: max-height .25s ease; }
+  .ind-dica::after { content: 'ver tudo ▾'; position: absolute; right: 8px; top: 8px; font-size: 11px; font-weight: 700; color: var(--gold-bright); background: linear-gradient(90deg, transparent, #2c2e33 30%); padding-left: 16px; }
+  .ind-dica.aberta { max-height: 60em; padding-right: 12px; }
+  .ind-dica.aberta::after { content: 'recolher ▴'; position: static; display: block; text-align: right; background: none; margin-top: 4px; }
+  /* espaco no fim de toda aba que rola: a coruja nunca fica sobre o ultimo botao */
+  .window-body:not(.tab-conversas) { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  /* area segura do iPhone (entalhe e barra inferior) */
+  .sidebar-toggle { top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); }
+  .app-sidebar { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .lumien-btn { right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); width: 46px; height: 46px; transition: opacity .2s ease, transform .15s ease; }
+  /* enquanto a pessoa rola ou digita, a coruja some e nao atrapalha o toque */
+  body.rolando .lumien-btn, body.digitando .lumien-btn { opacity: 0; pointer-events: none; transform: scale(.8); }
+  .voltar-topo:not(.voltar-topo-lista) { bottom: calc(66px + env(safe-area-inset-bottom)); }
+  .ct-caixa, .res-rel-caixa { max-height: calc(100dvh - 24px); }
+  .res-rel-caixa { height: calc(100dvh - 24px); }
+}
+
+/* celular */
+@media (max-width: 600px) {
+  .crm-coluna { flex-basis: min(80vw, 300px); }
+  .page-header { padding: 14px 14px 8px; }
+  .page-header-titulo { font-size: 20px; }
+  .window-body { padding-left: 12px; padding-right: 12px; }
+}
+
+/* telas de toque (iPhone, iPad, Android): campos que nao disparam zoom e alvos de toque confortaveis */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]), select, textarea { font-size: 16px; }
+  .nav-btn { min-height: 44px; }
+  :is(.crm-board-nav, .res-filtros, .res-modos, .res-rel-filtros, .ind-subnav, .ind-filtros, .cv-filtros, .aniv-nav, .ct-barra, .ct-acoes, .disp-botoes) :is(button, select, input:not([type="checkbox"]):not([type="radio"])) { min-height: 40px; }
+  .crm-board-header button, .ind-sub, .ct-fechar { min-height: 40px; min-width: 40px; }
+}
+
+/* celular deitado: mais largura util, menos altura */
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 500px) {
+  .crm-board { height: calc(100dvh - 120px); min-height: 220px; }
+  .lumien-btn { width: 40px; height: 40px; }
+}
+
+/* barras que rolam de lado tem overflow: sem isto o container flex vertical as esmagava ate 4px de altura */
+:is(.crm-board-nav, .res-filtros, .res-modos, .res-rel-filtros, .ind-subnav, .ind-filtros, .cv-filtros, .aniv-nav, .ct-barra, .ct-acoes, .disp-botoes, .fui-topo, .crm-board-header, .ind-dica, .ind-resumo) { flex-shrink: 0; }
