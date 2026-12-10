@@ -4364,7 +4364,8 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 .nav-btn.active { background: linear-gradient(100deg, rgb(var(--tr) var(--tg) var(--tb) / .26), rgb(var(--br) var(--bg) var(--bb) / .05) 45%, rgb(var(--tr) var(--tg) var(--tb) / .26)); background-size: 250% 100%; animation: liquidoFlui 5s ease-in-out infinite alternate; }
 #loginForm button { background: linear-gradient(100deg, rgb(var(--tr) var(--tg) var(--tb) / .2), rgb(var(--br) var(--bg) var(--bb) / .06) 50%, rgb(var(--tr) var(--tg) var(--tb) / .2)); background-size: 250% 100%; animation: liquidoFlui 5s ease-in-out infinite alternate; }
 /* fios de metal liquido nas divisorias principais */
-.window-titlebar, .app-sidebar { position: relative; }
+.window-titlebar { position: relative; }
+@media (min-width: 901px) { .app-sidebar { position: relative; } }
 .window-titlebar::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--liquido); background-size: 300% 100%; animation: liquidoFlui 7s linear infinite alternate; opacity: .8; pointer-events: none; }
 .app-sidebar::after { content: ''; position: absolute; top: 0; bottom: 0; right: -1px; width: 2px; background: linear-gradient(180deg, var(--tom-escuro), var(--tom-claro), #fffaf0, var(--tom-claro), var(--tom-escuro)); background-size: 100% 300%; animation: liquidoFluiV 8s linear infinite alternate; opacity: .7; pointer-events: none; }
 @keyframes liquidoFluiV { 0% { background-position: 50% 0%; } 100% { background-position: 50% 100%; } }
