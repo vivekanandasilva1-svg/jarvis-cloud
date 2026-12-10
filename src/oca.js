@@ -309,7 +309,7 @@ export function criarRouter(deps, { chave = process.env.OCA_API_KEY, tenantId = 
   // Mesmas travas do texto (numero valido, grupo so se o numero da Lumia esta nele) + tipo/tamanho/conteudo conferidos aqui, no servidor da Lumia.
   const MB = 1024 * 1024;
   const ANEXOS = {
-    image: { max: 16 * MB, mimes: ['image/jpeg', 'image/png', 'image/webp'] }, video: { max: 16 * MB, mimes: ['video/mp4'] },
+    image: { max: 16 * MB, mimes: ['image/jpeg', 'image/png', 'image/webp'] }, video: { max: 50 * MB, mimes: ['video/mp4'] },
     audio: { max: 16 * MB, mimes: ['audio/mpeg', 'audio/ogg', 'audio/mp4', 'audio/wav'] }, document: { max: 25 * MB, mimes: ['application/pdf'] },
   };
   const asc = (b, de, ate) => b.subarray(de, ate).toString('latin1');
@@ -319,8 +319,8 @@ export function criarRouter(deps, { chave = process.env.OCA_API_KEY, tenantId = 
     'audio/mpeg': () => asc(b, 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0), 'audio/ogg': () => asc(b, 0, 4) === 'OggS', 'audio/wav': () => asc(b, 0, 4) === 'RIFF' && asc(b, 8, 12) === 'WAVE',
   }[mime]?.() ?? false);
   const LIMITE_MIDIA_MIN = 12; const LIMITE_MIDIA_DIA = 300; const MAX_SIMULTANEOS = 2;
-  const recentesMidia = []; const diaMidia = { d: '', n: 0 }; let emEnvioMidia = 0;
-  r.post('/api/oca/whatsapp-anexo', express.raw({ type: () => true, limit: '26mb' }), async (req, res) => {
+  const recentesMidia = []; const diaMidia = { d: '', n: 0 }; let emEnvioMidia = 0; let grandesEmEnvio = 0; // arquivo grande (acima de 16 MB) ocupa muita memoria: so um por vez
+  r.post('/api/oca/whatsapp-anexo', express.raw({ type: () => true, limit: '51mb' }), async (req, res) => {
     const bruto = String(req.get('x-numero') || '').trim();
     const ehGrupo = /@g\.us$/.test(bruto);
     const numero = ehGrupo ? bruto : bruto.replace(/\D/g, '');
@@ -345,8 +345,9 @@ export function criarRouter(deps, { chave = process.env.OCA_API_KEY, tenantId = 
     while (recentesMidia.length && t - recentesMidia[0] > 60000) recentesMidia.shift();
     const hoje = hojeSP(agora());
     if (diaMidia.d !== hoje) { diaMidia.d = hoje; diaMidia.n = 0; }
-    if (recentesMidia.length >= LIMITE_MIDIA_MIN || diaMidia.n >= LIMITE_MIDIA_DIA || emEnvioMidia >= MAX_SIMULTANEOS) return res.status(429).json({ erro: 'Limite de envios de arquivo atingido. Tente mais tarde.' });
+    if (recentesMidia.length >= LIMITE_MIDIA_MIN || diaMidia.n >= LIMITE_MIDIA_DIA || emEnvioMidia >= MAX_SIMULTANEOS || (arquivo.length > 16 * MB && grandesEmEnvio >= 1)) return res.status(429).json({ erro: 'Limite de envios de arquivo atingido. Tente mais tarde.' });
     recentesMidia.push(t); diaMidia.n++; emEnvioMidia++;
+    const grande = arquivo.length > 16 * MB; if (grande) grandesEmEnvio++;
     try {
       await deps.enviarAnexo(tenantId, numero, { tipo, mimetype, nome, legenda, base64: arquivo.toString('base64') });
       console.log(`[oca] arquivo (${tipo}, ${Math.round(arquivo.length / 1024)} KB) enviado para ${ehGrupo ? 'um grupo' : `...${numero.slice(-4)}`}`);
@@ -355,7 +356,7 @@ export function criarRouter(deps, { chave = process.env.OCA_API_KEY, tenantId = 
       console.error(`[oca] arquivo para ${ehGrupo ? 'um grupo' : `...${numero.slice(-4)}`} falhou: ${String(err.message).slice(0, 160)}`);
       const semZap = deps.ehSemWhatsapp?.(err);
       res.status(semZap ? 400 : 502).json({ erro: semZap ? 'Esse número não tem WhatsApp.' : 'Não consegui enviar agora.' });
-    } finally { emEnvioMidia--; }
+    } finally { emEnvioMidia--; if (grande) grandesEmEnvio--; }
   });
 
   // ---- conversa do Sonar do DONO (escritorio do administrador no Oca) ----

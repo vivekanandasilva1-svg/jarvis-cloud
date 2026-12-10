@@ -387,3 +387,18 @@ test('arquivo: limite de 12 por minuto', async () => {
   assert.equal((await z.mandar('5521988887777', 'image', 'image/jpeg', JPG_B)).status, 429);
   z.fechar();
 });
+
+test('arquivo: video de ate 50 MB; acima disso 413; arquivo grande so um por vez', async () => {
+  const MP4_B = (mb) => Buffer.concat([Buffer.alloc(4), Buffer.from('ftypisom'), Buffer.alloc(mb * 1024 * 1024)]);
+  let solta; const prende = new Promise((r) => { solta = r; }); let primeiro = true;
+  const z = await comAnexo(async () => { if (primeiro) { primeiro = false; await prende; } });
+  const N = '5521988887777';
+  assert.equal((await z.mandar(N, 'video', 'video/mp4', MP4_B(51))).status, 413); // passa de 50 MB
+  const grande1 = z.mandar(N, 'video', 'video/mp4', MP4_B(40)); // fica "enviando" ate soltarmos
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal((await z.mandar(N, 'video', 'video/mp4', MP4_B(20))).status, 429); // outro grande ao mesmo tempo: recusado
+  assert.equal((await z.mandar(N, 'image', 'image/jpeg', JPG_B)).status, 200); // pequeno passa
+  solta(); assert.equal((await grande1).status, 200);
+  assert.equal((await z.mandar(N, 'video', 'video/mp4', MP4_B(20))).status, 200); // liberado de novo
+  z.fechar();
+});
