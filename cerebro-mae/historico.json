@@ -1648,5 +1648,13 @@
     "tipo": "melhoria",
     "titulo": "Login e marca da Lumia no estilo Oca Digital, com ciclo dourado↔prata",
     "conteudo": "Pedido do dono: mesmo visual animado do Oca (anel de LED, filete de luz, fundo de constelação) no login e na marca da barra lateral, mas com a cor alternando dourado→prata em loop (10 s) em vez de só dourado. Feito com @property de cores em CSS (--tr/--tg/--tb) lidas também pelo canvas de fundo (public/fundo-lumia.js); respeita reduzir movimento. PENDENTE: estender o ciclo ao app inteiro se o dono quiser."
+  },
+  {
+    "chave": "app:metal-liquido-ouro-prata-app-inteiro",
+    "modulo": "app",
+    "data": "2026-12-10",
+    "tipo": "melhoria",
+    "titulo": "Ciclo ouro líquido ↔ prata líquido no app inteiro",
+    "conteudo": "Pedido do dono: estender o ciclo dourado→prata a todo o app, com aspecto de metal líquido fluido. O ciclo (12 s) passou para a raiz do CSS: todas as cores douradas (rgba 212,175,55 e 245,213,118, --gold, --gold-bright) agora leem as variáveis animadas. Efeito líquido: faixa de reflexo que escorre em títulos, marca, item ativo do menu e fios das divisórias, mais manchas de luz que se deformam no login. Respeita reduzir movimento. Cores fixas em JS/3D (Minha Empresa, gráficos) continuam douradas."
   }
 ]
