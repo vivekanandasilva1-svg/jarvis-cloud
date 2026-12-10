@@ -1632,5 +1632,13 @@
     "tipo": "funcao",
     "titulo": "Oca: aba Tutoriais com 3 videos narrados, video de apresentacao e senhas das clinicas visiveis ao admin",
     "conteudo": "Pedido do dono: tutoriais em video (Roteiros, Agenda Anual, IA Ads) para os clientes numa aba propria, um video generico de apresentacao do Oca para enviar a todos, e poder ver/alterar as senhas das clinicas. Videos feitos com HyperFrames + voz padrao da Lumia (edge-tts Thalita) sobre telas reais do app com dados de exemplo (sem nome de cliente); producao em C:/Users/nando/tutoriais-oca. Aba Tutoriais (src/tutoriais.js + public/telas-tutoriais.js): so logado, Range, capitulos clicaveis, retoma de onde parou, registra atividade tutorial_visto para o Sonar do dono. Senhas: copia cifrada AES-256-GCM em usuarios.senha_cifrada com chave OCA_CHAVE_SENHAS fora do banco; admin ve/copia/define/gera; definir derruba as sessoes da clinica; clinica antiga so passa a ter a senha visivel depois de definir/gerar uma nova. Pendente: o dono enviar o video de apresentacao aos clientes."
+  },
+  {
+    "chave": "oca:comunicados-anexos",
+    "modulo": "oca",
+    "data": "2026-12-10",
+    "tipo": "funcao",
+    "titulo": "Comunicados: o dono manda mensagem com anexos (PDF, imagem, video, audio) para varias clinicas, agora ou programado",
+    "conteudo": "Pedido do dono: uma aba para falar com os grupos e numeros das clinicas (todas ou so uma), com envio agendado em dia e hora e anexos. Lado Lumia: nova porta POST /api/oca/whatsapp-anexo (src/oca.js) - arquivo CRU no corpo (sem base64) e dados nos cabecalhos; confere tipo, tamanho (imagem/video/audio 16 MB, PDF 25 MB) e o inicio real do arquivo; grupo so se o numero esta nele; limite 12/min, 300/dia, 2 simultaneos; envio pela Evolution (sendMedia, audio como nota de voz). Lado Oca: aba Comunicados (src/comunicados.js, public/telas-comunicados.js), tabelas comunicados e comunicado_anexos, linhas na mesma fila da Caixa de saida (tipo comunicado) - entao valem as travas Avisos da clinica ligados e o horario de envio; {clinica} vira o nome de cada uma; previa + confirmacao antes de gravar; cancelar e reenviar falhas; teste no WhatsApp do dono; arquivos guardados 30 dias. PORQUE 16/25 MB: a Lumia atende os pacientes e nao pode ser sobrecarregada por arquivo grande; o video de apresentacao (45 MB) precisa de versao menor para ser enviado por aqui. Testes: Oca 50, Lumia 23. Correcao junto: o Sonar do dono falhava (400 tool_use.id) porque o bloco thinking do modelo voltava como tool_use sem id; agora so texto e ferramentas voltam na conversa."
   }
 ]

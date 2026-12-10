@@ -325,3 +325,65 @@ test('whatsapp: erro amigavel (sem vazar detalhe), numero sem WhatsApp e limite 
   assert.equal(ultimo.status, 429); z3.fechar();
   const z4 = await comZap(undefined); const sem = await z4.enviar({ numero: '5521988887777', mensagem: 'oi' }); assert.equal(sem.status, 501); z4.fechar();
 });
+
+
+// ---------- envio de ARQUIVO (PDF, imagem, video, audio) ----------
+const PDF_B = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(400, 1)]);
+const JPG_B = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 2)]);
+const MP3_B = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(400, 3)]);
+async function comAnexo(enviarAnexo, extra = {}) {
+  const z = await comZap(async () => {}, { enviarAnexo, ...extra });
+  const mandar = (numero, tipo, mime, corpo, cab = {}, chave = CHAVE) => fetch(`${z.base}/api/oca/whatsapp-anexo`, {
+    method: 'POST', body: corpo,
+    headers: { 'Content-Type': mime, 'X-Numero': numero, 'X-Tipo': tipo, 'X-Nome': encodeURIComponent('Cartilha Dezembro ç.pdf'), 'X-Legenda': encodeURIComponent('Olá, tudo bem?'), ...(chave ? { Authorization: `Bearer ${chave}` } : {}), ...cab },
+  }).then(async (r) => ({ status: r.status, corpo: await r.json().catch(() => ({})) }));
+  return { ...z, mandar };
+}
+
+test('arquivo: exige a chave, valida numero, tipo, tamanho e o conteudo real antes de mandar', async () => {
+  const mandados = [];
+  const z = await comAnexo(async (tenant, numero, a) => { mandados.push({ tenant, numero, a }); });
+  const N = '5521988887777';
+  assert.equal((await z.mandar(N, 'document', 'application/pdf', PDF_B, {}, '')).status, 401);
+  assert.equal((await z.mandar(N, 'document', 'application/pdf', PDF_B, {}, 'errada')).status, 401);
+  assert.equal((await z.mandar('21988887777', 'document', 'application/pdf', PDF_B)).status, 400); // sem DDI
+  assert.equal((await z.mandar(N, 'document', 'application/x-msdownload', PDF_B)).status, 400); // tipo nao aceito
+  assert.equal((await z.mandar(N, 'video', 'application/pdf', PDF_B)).status, 400); // tipo e mimetype nao combinam
+  assert.equal((await z.mandar(N, 'document', 'application/pdf', JPG_B)).status, 400); // diz PDF, o conteudo e imagem
+  assert.equal((await z.mandar(N, 'document', 'application/pdf', Buffer.alloc(0))).status, 400);
+  assert.equal((await z.mandar(N, 'image', 'image/jpeg', Buffer.concat([JPG_B, Buffer.alloc(17 * 1024 * 1024)]))).status, 413); // imagem: ate 16 MB
+  assert.equal((await z.mandar(N, 'document', 'application/pdf', PDF_B, { 'X-Legenda': encodeURIComponent('x'.repeat(1025)) })).status, 400);
+  assert.equal(mandados.length, 0);
+  const ok = await z.mandar(N, 'document', 'application/pdf', PDF_B);
+  assert.equal(ok.status, 200);
+  assert.equal(mandados.length, 1); assert.equal(mandados[0].tenant, 7); assert.equal(mandados[0].numero, N);
+  assert.deepEqual({ ...mandados[0].a, base64: undefined }, { tipo: 'document', mimetype: 'application/pdf', nome: 'Cartilha Dezembro ç.pdf', legenda: 'Olá, tudo bem?', base64: undefined });
+  assert.ok(Buffer.from(mandados[0].a.base64, 'base64').equals(PDF_B));
+  assert.equal((await z.mandar(N, 'audio', 'audio/mpeg', MP3_B)).status, 200);
+  z.fechar();
+});
+
+test('arquivo: grupo so se o numero da Lumia esta nele; sem WhatsApp = 400; falha = 502 sem vazar o motivo; sem suporte = 501', async () => {
+  const GRUPO = '120363041234567890@g.us';
+  const mandados = [];
+  const z = await comAnexo(async (tenant, numero) => { mandados.push(numero); }, { listarGrupos: async () => [{ id: GRUPO, nome: 'A', participantes: 3 }] });
+  assert.equal((await z.mandar('120363099999999999@g.us', 'image', 'image/jpeg', JPG_B)).status, 403);
+  assert.equal(mandados.length, 0);
+  assert.equal((await z.mandar(GRUPO, 'image', 'image/jpeg', JPG_B)).status, 200); assert.deepEqual(mandados, [GRUPO]);
+  z.fechar();
+  const semZap = await comAnexo(async () => { throw new Error('{"exists":false}'); });
+  assert.equal((await semZap.mandar('5521988887777', 'image', 'image/jpeg', JPG_B)).status, 400); semZap.fechar();
+  const falha = await comAnexo(async () => { throw new Error('token EAAB-SEGREDO'); });
+  const r = await falha.mandar('5521988887777', 'image', 'image/jpeg', JPG_B);
+  assert.equal(r.status, 502); assert.ok(!JSON.stringify(r.corpo).includes('SEGREDO')); falha.fechar();
+  const sem = await comZap(async () => {}); // sem enviarAnexo nas dependencias
+  const r2 = await fetch(`${sem.base}/api/oca/whatsapp-anexo`, { method: 'POST', body: JPG_B, headers: { 'Content-Type': 'image/jpeg', 'X-Numero': '5521988887777', 'X-Tipo': 'image', Authorization: `Bearer ${CHAVE}` } });
+  assert.equal(r2.status, 501); sem.fechar();
+});
+
+test('arquivo: limite de 12 por minuto', async () => {
+  const z = await comAnexo(async () => {});
+  for (let i = 0; i < 12; i++) assert.equal((await z.mandar('5521988887777', 'image', 'image/jpeg', JPG_B)).status, 200);
+  assert.equal((await z.mandar('5521988887777', 'image', 'image/jpeg', JPG_B)).status, 429);
+  z.fechar();
+});

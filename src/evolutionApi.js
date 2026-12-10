@@ -195,6 +195,16 @@ export async function enviarMensagemTexto(tenantId, numero, texto) {
   return enviarMensagemTextoPor(instanciaAtiva, numero, texto);
 }
 
+// arquivo para um numero ou grupo: audio vai como mensagem de voz (sem legenda); PDF/imagem/video como midia, com a legenda. `base64` puro.
+export async function enviarAnexoPor(instancia, numero, { tipo, mimetype, nome, legenda, base64 }) {
+  if (tipo === 'audio') return enviarAudio(instancia, numero, base64);
+  return enviarMidia(instancia, numero, { mediatype: tipo, mimetype, media: base64, fileName: nome, caption: legenda || undefined });
+}
+export async function enviarAnexoDoTenant(tenantId, numero, anexo) {
+  const { instanciaAtiva } = await obterConfig(tenantId);
+  return enviarAnexoPor(instanciaAtiva, numero, anexo);
+}
+
 // liga o evento CALL (ligacoes) no webhook de uma instancia JA existente, mantendo a url e os outros
 // eventos - so mexe no webhook (NUNCA em /settings: isso ja derrubou uma sessao de WhatsApp)
 export async function habilitarEventoChamada(instancia) {

@@ -305,6 +305,59 @@ export function criarRouter(deps, { chave = process.env.OCA_API_KEY, tenantId = 
     }
   });
 
+  // ---- envio de ARQUIVO (PDF, imagem, video, audio) para numero ou grupo. O arquivo vem CRU no corpo (sem base64) e os dados nos cabecalhos. ----
+  // Mesmas travas do texto (numero valido, grupo so se o numero da Lumia esta nele) + tipo/tamanho/conteudo conferidos aqui, no servidor da Lumia.
+  const MB = 1024 * 1024;
+  const ANEXOS = {
+    image: { max: 16 * MB, mimes: ['image/jpeg', 'image/png', 'image/webp'] }, video: { max: 16 * MB, mimes: ['video/mp4'] },
+    audio: { max: 16 * MB, mimes: ['audio/mpeg', 'audio/ogg', 'audio/mp4', 'audio/wav'] }, document: { max: 25 * MB, mimes: ['application/pdf'] },
+  };
+  const asc = (b, de, ate) => b.subarray(de, ate).toString('latin1');
+  const conteudoConfere = (mime, b) => b.length >= 12 && ({
+    'application/pdf': () => asc(b, 0, 4) === '%PDF', 'image/jpeg': () => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff, 'image/png': () => b[0] === 0x89 && asc(b, 1, 4) === 'PNG',
+    'image/webp': () => asc(b, 0, 4) === 'RIFF' && asc(b, 8, 12) === 'WEBP', 'video/mp4': () => asc(b, 4, 8) === 'ftyp', 'audio/mp4': () => asc(b, 4, 8) === 'ftyp',
+    'audio/mpeg': () => asc(b, 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0), 'audio/ogg': () => asc(b, 0, 4) === 'OggS', 'audio/wav': () => asc(b, 0, 4) === 'RIFF' && asc(b, 8, 12) === 'WAVE',
+  }[mime]?.() ?? false);
+  const LIMITE_MIDIA_MIN = 12; const LIMITE_MIDIA_DIA = 300; const MAX_SIMULTANEOS = 2;
+  const recentesMidia = []; const diaMidia = { d: '', n: 0 }; let emEnvioMidia = 0;
+  r.post('/api/oca/whatsapp-anexo', express.raw({ type: () => true, limit: '26mb' }), async (req, res) => {
+    const bruto = String(req.get('x-numero') || '').trim();
+    const ehGrupo = /@g\.us$/.test(bruto);
+    const numero = ehGrupo ? bruto : bruto.replace(/\D/g, '');
+    if (ehGrupo ? !/^\d{10,25}(-\d{1,20})?@g\.us$/.test(numero) : !/^55\d{10,11}$/.test(numero)) return res.status(400).json({ erro: ehGrupo ? 'Grupo inválido.' : 'Número inválido (use DDI 55 + DDD + número).' });
+    const tipo = String(req.get('x-tipo') || ''); const regra = ANEXOS[tipo];
+    const mimetype = String(req.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!regra || !regra.mimes.includes(mimetype)) return res.status(400).json({ erro: 'Tipo de arquivo não aceito.' });
+    let nome; let legenda;
+    try { nome = decodeURIComponent(String(req.get('x-nome') || '')).replace(/[\u0000-\u001f\/]/g, '_').slice(0, 100) || 'arquivo'; legenda = decodeURIComponent(String(req.get('x-legenda') || '')).trim(); }
+    catch { return res.status(400).json({ erro: 'Dados do arquivo inválidos.' }); }
+    if (legenda.length > 1024) return res.status(400).json({ erro: 'Legenda longa demais.' });
+    const arquivo = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!arquivo.length) return res.status(400).json({ erro: 'Arquivo vazio.' });
+    if (arquivo.length > regra.max) return res.status(413).json({ erro: 'Arquivo grande demais.' });
+    if (!conteudoConfere(mimetype, arquivo)) return res.status(400).json({ erro: 'O conteúdo não bate com o tipo do arquivo.' });
+    if (!deps.enviarAnexo) return res.status(501).json({ erro: 'Envio de arquivos indisponível.' });
+    if (ehGrupo) {
+      try { if (!(await gruposDoTenant()).some((g) => g.id === numero)) return res.status(403).json({ erro: 'O número da Lumia não está nesse grupo.' }); }
+      catch { return res.status(502).json({ erro: 'Não consegui conferir o grupo agora.' }); }
+    }
+    const t = Date.now();
+    while (recentesMidia.length && t - recentesMidia[0] > 60000) recentesMidia.shift();
+    const hoje = hojeSP(agora());
+    if (diaMidia.d !== hoje) { diaMidia.d = hoje; diaMidia.n = 0; }
+    if (recentesMidia.length >= LIMITE_MIDIA_MIN || diaMidia.n >= LIMITE_MIDIA_DIA || emEnvioMidia >= MAX_SIMULTANEOS) return res.status(429).json({ erro: 'Limite de envios de arquivo atingido. Tente mais tarde.' });
+    recentesMidia.push(t); diaMidia.n++; emEnvioMidia++;
+    try {
+      await deps.enviarAnexo(tenantId, numero, { tipo, mimetype, nome, legenda, base64: arquivo.toString('base64') });
+      console.log(`[oca] arquivo (${tipo}, ${Math.round(arquivo.length / 1024)} KB) enviado para ${ehGrupo ? 'um grupo' : `...${numero.slice(-4)}`}`);
+      res.json({ ok: true });
+    } catch (err) {
+      console.error(`[oca] arquivo para ${ehGrupo ? 'um grupo' : `...${numero.slice(-4)}`} falhou: ${String(err.message).slice(0, 160)}`);
+      const semZap = deps.ehSemWhatsapp?.(err);
+      res.status(semZap ? 400 : 502).json({ erro: semZap ? 'Esse número não tem WhatsApp.' : 'Não consegui enviar agora.' });
+    } finally { emEnvioMidia--; }
+  });
+
   // ---- conversa do Sonar do DONO (escritorio do administrador no Oca) ----
   // O Oca monta a conversa e as ferramentas (so leitura, do banco dele); aqui so e a ponte com a IA: modelo FIXO, tamanho e uso limitados.
   // Uma chave vazada nunca vira uma torneira de IA aberta: sem escolher modelo, com teto de tokens, de tamanho e de chamadas por minuto/dia.
@@ -352,6 +405,7 @@ async function carregarDeps() {
     depsReais = {
       meta, normalizar: metricas.normalizarLinha, ia: cliente.anthropic,
       enviarWhatsapp: (tenant, numero, texto) => (instancia ? evo.enviarMensagemTextoPor(instancia, numero, texto) : evo.enviarMensagemTexto(tenant, numero, texto)),
+      enviarAnexo: (tenant, numero, anexo) => (instancia ? evo.enviarAnexoPor(instancia, numero, anexo) : evo.enviarAnexoDoTenant(tenant, numero, anexo)),
       ehSemWhatsapp: evo.ehNumeroSemWhatsapp,
       listarGrupos: (tenant) => (instancia ? evo.listarGrupos(instancia) : evo.listarGruposDoTenant(tenant)), // mesma instancia do envio
     };
