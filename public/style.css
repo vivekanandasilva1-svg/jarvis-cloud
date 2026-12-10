@@ -4288,3 +4288,60 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 .tab-empresa .kb-cliente i.alerta { background: #ff5252; }
 .tab-empresa .kb-vazio { margin: 0; font-size: 12px; color: var(--silver-dim); line-height: 1.4; }
 .tab-empresa .emp-painel { max-height: calc(100% - 24px); overflow-y: auto; }
+
+/* ---------- Identidade viva: dourado <-> prata em loop (estilo Oca Digital) ----------
+   --tr/--tg/--tb = tom principal; --br/--bg/--bb = tom claro. Animados em ciclo de 10 s
+   (dourado -> prata -> dourado). Tudo que usa a cor le essas variaveis. */
+@property --tr { syntax: '<number>'; initial-value: 212; inherits: true; }
+@property --tg { syntax: '<number>'; initial-value: 175; inherits: true; }
+@property --tb { syntax: '<number>'; initial-value: 55; inherits: true; }
+@property --br { syntax: '<number>'; initial-value: 245; inherits: true; }
+@property --bg { syntax: '<number>'; initial-value: 213; inherits: true; }
+@property --bb { syntax: '<number>'; initial-value: 118; inherits: true; }
+@keyframes cicloOuroPrata {
+  0%, 100% { --tr: 212; --tg: 175; --tb: 55;  --br: 245; --bg: 213; --bb: 118; }
+  50%      { --tr: 201; --tg: 206; --tb: 214; --br: 236; --bg: 239; --bb: 245; }
+}
+.login-screen, .sidebar-brand { animation: cicloOuroPrata 10s ease-in-out infinite; --tom: rgb(var(--tr) var(--tg) var(--tb)); --tom-claro: rgb(var(--br) var(--bg) var(--bb)); }
+
+.fundo-lumia { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.login-card { z-index: 1; border-color: rgb(var(--tr) var(--tg) var(--tb) / .32); box-shadow: 0 0 0 1px rgb(var(--tr) var(--tg) var(--tb) / .1), 0 30px 80px rgba(0,0,0,.6); }
+.login-circuits { color: var(--tom); }
+.login-card::before { background: conic-gradient(from var(--borda-ang, 0deg), transparent 0%, var(--tom-claro) 8%, transparent 18%); }
+.login-card h1 { color: var(--tom-claro); text-shadow: 0 0 16px rgb(var(--tr) var(--tg) var(--tb) / .55); }
+#usernameInput, #passwordInput { border-color: rgb(var(--tr) var(--tg) var(--tb) / .3); }
+#usernameInput:focus, #passwordInput:focus { border-color: var(--tom); box-shadow: 0 0 0 3px rgb(var(--tr) var(--tg) var(--tb) / .16), 0 0 12px rgb(var(--tr) var(--tg) var(--tb) / .3); }
+#loginForm button { background: rgb(var(--tr) var(--tg) var(--tb) / .14); border-color: rgb(var(--tr) var(--tg) var(--tb) / .5); color: var(--tom-claro); }
+#loginForm button:hover { background: rgb(var(--tr) var(--tg) var(--tb) / .26); box-shadow: 0 0 16px rgb(var(--tr) var(--tg) var(--tb) / .4); }
+
+/* simbolo com anel de LED */
+.logo-simbolo { position: relative; flex: none; display: grid; place-items: center; }
+.logo-simbolo-g { width: 132px; height: 132px; margin: 0 auto 6px; }
+.logo-simbolo-m { width: 46px; height: 46px; }
+.logo-anel { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.anel-base { fill: none; stroke: rgb(var(--tr) var(--tg) var(--tb) / .24); stroke-width: .8; }
+.anel-giro { fill: none; stroke: rgb(var(--br) var(--bg) var(--bb) / .55); stroke-width: .8; stroke-dasharray: 1.5 7; stroke-linecap: round; transform-origin: 60px 60px; animation: anelGira 26s linear infinite; }
+.led { fill: var(--tom-claro); opacity: .2; animation: ledCorre 2.4s linear infinite; animation-delay: calc(var(--i) * .1s); filter: drop-shadow(0 0 3px rgb(var(--br) var(--bg) var(--bb) / .9)); }
+@keyframes anelGira { to { transform: rotate(360deg); } }
+@keyframes ledCorre { 0% { opacity: 1; } 35% { opacity: .2; } 100% { opacity: .2; } }
+.logo-simbolo-g .login-logo-wrap { width: 62%; height: 62%; margin: 0; animation: none; }
+.login-logo { animation: logoPrata 10s ease-in-out infinite, logoRespira 4.5s ease-in-out infinite; }
+.sidebar-logo { width: 62%; height: 62%; object-fit: contain; animation: logoPrata 10s ease-in-out infinite, logoRespira 4.5s ease-in-out infinite; filter: none; }
+/* o PNG da logo e dourado: no meio do ciclo ele perde a cor (prata) e volta */
+@keyframes logoPrata {
+  0%, 100% { filter: saturate(1) brightness(1) drop-shadow(0 0 8px rgba(212,175,55,.55)); }
+  50%      { filter: saturate(0) brightness(1.25) drop-shadow(0 0 12px rgba(220,226,235,.75)); }
+}
+@keyframes logoRespira { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+/* filete de luz */
+.logo-filete { display: block; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--tom), var(--tom-claro), var(--tom), transparent); background-size: 220% 100%; animation: fileteCorre 3.2s linear infinite; box-shadow: 0 0 8px rgb(var(--tr) var(--tg) var(--tb) / .6); }
+@keyframes fileteCorre { to { background-position: -200% 0; } }
+.login-card .logo-filete { width: 70%; margin: 0 auto 14px; }
+.sidebar-brand-col { display: grid; gap: 6px; }
+.sidebar-brand-text { color: var(--tom-claro); text-shadow: 0 0 12px rgb(var(--tr) var(--tg) var(--tb) / .55); }
+.sidebar-brand { border-bottom-color: rgb(var(--tr) var(--tg) var(--tb) / .28); }
+
+@media (prefers-reduced-motion: reduce) {
+  .login-screen, .sidebar-brand, .anel-giro, .led, .login-logo, .sidebar-logo, .logo-filete { animation: none !important; }
+}

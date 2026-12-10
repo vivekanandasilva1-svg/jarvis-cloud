@@ -1640,5 +1640,13 @@
     "tipo": "funcao",
     "titulo": "Comunicados: o dono manda mensagem com anexos (PDF, imagem, video, audio) para varias clinicas, agora ou programado",
     "conteudo": "Pedido do dono: uma aba para falar com os grupos e numeros das clinicas (todas ou so uma), com envio agendado em dia e hora e anexos. Lado Lumia: nova porta POST /api/oca/whatsapp-anexo (src/oca.js) - arquivo CRU no corpo (sem base64) e dados nos cabecalhos; confere tipo, tamanho (imagem/video/audio 16 MB, PDF 25 MB) e o inicio real do arquivo; grupo so se o numero esta nele; limite 12/min, 300/dia, 2 simultaneos; envio pela Evolution (sendMedia, audio como nota de voz). Lado Oca: aba Comunicados (src/comunicados.js, public/telas-comunicados.js), tabelas comunicados e comunicado_anexos, linhas na mesma fila da Caixa de saida (tipo comunicado) - entao valem as travas Avisos da clinica ligados e o horario de envio; {clinica} vira o nome de cada uma; previa + confirmacao antes de gravar; cancelar e reenviar falhas; teste no WhatsApp do dono; arquivos guardados 30 dias. PORQUE 16/25 MB: a Lumia atende os pacientes e nao pode ser sobrecarregada por arquivo grande; o video de apresentacao (45 MB) precisa de versao menor para ser enviado por aqui. Testes: Oca 50, Lumia 23. Correcao junto: o Sonar do dono falhava (400 tool_use.id) porque o bloco thinking do modelo voltava como tool_use sem id; agora so texto e ferramentas voltam na conversa."
+  },
+  {
+    "chave": "app:identidade-ouro-prata-login",
+    "modulo": "app",
+    "data": "2026-12-10",
+    "tipo": "melhoria",
+    "titulo": "Login e marca da Lumia no estilo Oca Digital, com ciclo dourado↔prata",
+    "conteudo": "Pedido do dono: mesmo visual animado do Oca (anel de LED, filete de luz, fundo de constelação) no login e na marca da barra lateral, mas com a cor alternando dourado→prata em loop (10 s) em vez de só dourado. Feito com @property de cores em CSS (--tr/--tg/--tb) lidas também pelo canvas de fundo (public/fundo-lumia.js); respeita reduzir movimento. PENDENTE: estender o ciclo ao app inteiro se o dono quiser."
   }
 ]
