@@ -20,3 +20,17 @@
   });
   document.addEventListener('focusout', () => document.body.classList.remove('digitando'));
 })();
+
+// Tabelas (relatorios, listas): se passarem da largura da tela ganham rolagem lateral propria, em vez de empurrar a pagina
+(() => {
+  const envolver = (t) => {
+    if (t.dataset.rolagemOk || t.closest('.tabela-rolagem')) return;
+    t.dataset.rolagemOk = '1';
+    const w = document.createElement('div'); w.className = 'tabela-rolagem';
+    t.parentNode.insertBefore(w, t); w.appendChild(t);
+  };
+  const varrer = (raiz) => (raiz.querySelectorAll ? raiz.querySelectorAll('table') : []).forEach(envolver);
+  varrer(document);
+  new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.tagName === 'TABLE') envolver(n); else varrer(n); } })
+    .observe(document.body, { childList: true, subtree: true });
+})();

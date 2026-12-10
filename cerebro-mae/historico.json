@@ -1664,5 +1664,13 @@
     "tipo": "melhoria",
     "titulo": "App adaptado para celular, tablet, iPhone e Android",
     "conteudo": "Pedido do dono: revisar o app em celular/tablet, com barras de rolagem, colunas e avisos bem organizados e nada cobrindo os toques. Causa de sobreposição: barras com overflow eram esmagadas (até 4 px) pelo container flex vertical; corrigido com flex-shrink:0 e wrap só no desktop. Quadros: colunas com largura confortável, rolagem lateral que encaixa, altura que cabe na tela. Avisos Como usar recolhidos no celular (toque abre). Coruja do Lumien menor e some enquanto rola/digita. iPhone: campos 16px (sem zoom automático), área segura (entalhe/barra), alvos de toque ≥40 px, altura 100dvh. Regressão corrigida no mesmo dia: o position:relative do menu lateral (ciclo líquido) quebrava a gaveta no celular. Novo public/mobile.js. PENDENTE: arrastar cards no toque usa o seletor dentro do card (drag HTML5 não funciona em touch); conferir aba a aba com dados reais no aparelho do dono."
+  },
+  {
+    "chave": "app:responsivo-rodada-2",
+    "modulo": "app",
+    "data": "2026-12-10",
+    "tipo": "melhoria",
+    "titulo": "Celular/tablet rodada 2: conteúdo dinâmico, tabelas e janelas",
+    "conteudo": "Continuação do ajuste mobile. Auditoria automática em todas as abas (390 px) não achou barras esmagadas nem conteúdo cortado no layout estático; reforço para conteúdo que chega da API: textos longos quebram (overflow-wrap), imagens/vídeos limitados à largura, tabelas ganham rolagem lateral própria (mobile.js envolve cada <table>), janelas (modais) cabem na tela com topo fixo e rolagem por dentro, e o botão do menu/coruja saem da frente quando há janela aberta; formulários em linha viram coluna. PENDENTE: conferir com dados reais no aparelho (CRM, Conversas, Follow Up) e o arrastar de cards no toque."
   }
 ]

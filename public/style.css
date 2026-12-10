@@ -4454,3 +4454,30 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 
 /* barras que rolam de lado tem overflow: sem isto o container flex vertical as esmagava ate 4px de altura */
 :is(.crm-board-nav, .res-filtros, .res-modos, .res-rel-filtros, .ind-subnav, .ind-filtros, .cv-filtros, .aniv-nav, .ct-barra, .ct-acoes, .disp-botoes, .fui-topo, .crm-board-header, .ind-dica, .ind-resumo) { flex-shrink: 0; }
+
+/* ======================================================================= Celular - rodada 2 (conteudo dinamico) */
+.window-body :is(p, span, div, td, th, li, a, strong, b, small, label, h1, h2, h3, h4) { overflow-wrap: anywhere; }
+.window-body :is(img, video) { max-width: 100%; height: auto; }
+.tabela-rolagem { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.tabela-rolagem > table { min-width: max-content; }
+@media (max-width: 900px) {
+  /* janelas (modais): cabem na tela, topo sempre visivel e conteudo rola por dentro */
+  .ct-modal { padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom)); align-items: center; }
+  .ct-caixa { width: 100%; max-width: 100%; max-height: calc(100dvh - 16px); display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; }
+  .ct-caixa > :not(.ct-caixa-topo) { min-height: 0; }
+  .ct-caixa-topo { position: sticky; top: 0; z-index: 2; background: inherit; flex: 0 0 auto; }
+  .ct-caixa { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+  .ct-fechar { font-size: 18px; }
+  /* cards de CRM e conversas: textos longos quebram em vez de empurrar a coluna */
+  .crm-card, .crm-card * { min-width: 0; }
+  /* formularios em linha viram uma coluna so */
+  .window-body :is(.auto-row, .form-linha, .agenda-form-linha, .ffu-agenda-campos, .aniv-envio-config) { flex-wrap: wrap; grid-template-columns: 1fr; }
+  .aniv-envio-config select { min-width: 0; width: 100%; }
+}
+@media (max-width: 600px) {
+  .window-body :is(.ind-cards-resumo, .fui-etapas) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  /* com uma janela aberta, o botao do menu e a coruja saem da frente */
+  body:has(.ct-modal:not([hidden])) :is(.sidebar-toggle, .lumien-btn, .voltar-topo) { display: none; }
+}
