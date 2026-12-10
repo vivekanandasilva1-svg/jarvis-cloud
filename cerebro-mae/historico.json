@@ -1672,5 +1672,13 @@
     "tipo": "melhoria",
     "titulo": "Celular/tablet rodada 2: conteúdo dinâmico, tabelas e janelas",
     "conteudo": "Continuação do ajuste mobile. Auditoria automática em todas as abas (390 px) não achou barras esmagadas nem conteúdo cortado no layout estático; reforço para conteúdo que chega da API: textos longos quebram (overflow-wrap), imagens/vídeos limitados à largura, tabelas ganham rolagem lateral própria (mobile.js envolve cada <table>), janelas (modais) cabem na tela com topo fixo e rolagem por dentro, e o botão do menu/coruja saem da frente quando há janela aberta; formulários em linha viram coluna. PENDENTE: conferir com dados reais no aparelho (CRM, Conversas, Follow Up) e o arrastar de cards no toque."
+  },
+  {
+    "chave": "app:ouro-fixo-detalhes-grafite",
+    "modulo": "app",
+    "data": "2026-12-10",
+    "tipo": "decisao",
+    "titulo": "App volta a ser dourado; só detalhes alternam ouro e grafite líquido",
+    "conteudo": "Feedback do dono: o ciclo dourado→prata no app inteiro deixava o app com cara de morto. Decisão: o app fica dourado fixo; o ciclo (12 s) roda só em detalhes: login (tela toda), marca/logo e anel de LED da barra lateral, fios líquidos do topo e da lateral, brilho da coruja e botão do menu. O prata ficou mais escuro, estilo grafite líquido (150,157,170 no pico). Técnica: o animation das variáveis --tr/--tg/--tb saiu da raiz e foi para os elementos escolhidos; no resto do app valem os valores iniciais (ouro)."
   }
 ]

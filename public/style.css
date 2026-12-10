@@ -4300,13 +4300,13 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 @property --bb { syntax: '<number>'; initial-value: 118; inherits: true; }
 @keyframes cicloOuroPrata {
   0%, 100% { --tr: 212; --tg: 175; --tb: 55;  --br: 245; --bg: 213; --bb: 118; }
-  50%      { --tr: 201; --tg: 206; --tb: 214; --br: 236; --bg: 239; --bb: 245; }
+  50%      { --tr: 150; --tg: 157; --tb: 170; --br: 196; --bg: 202; --bb: 214; --dr: 62; --dg: 67; --db: 78; }
 }
 @property --dr { syntax: '<number>'; initial-value: 150; inherits: true; }
 @property --dg { syntax: '<number>'; initial-value: 106; inherits: true; }
 @property --db { syntax: '<number>'; initial-value: 24; inherits: true; }
 /* o ciclo roda na raiz: o app inteiro (tudo que usa --gold, --gold-bright, --border...) muda junto */
-:root { animation: cicloOuroPrata 12s ease-in-out infinite; --tom: rgb(var(--tr) var(--tg) var(--tb)); --tom-claro: rgb(var(--br) var(--bg) var(--bb)); --tom-escuro: rgb(var(--dr) var(--dg) var(--db)); }
+:root { --tom: rgb(var(--tr) var(--tg) var(--tb)); --tom-claro: rgb(var(--br) var(--bg) var(--bb)); --tom-escuro: rgb(var(--dr) var(--dg) var(--db)); }
 
 .fundo-lumia { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .login-card { z-index: 1; border-color: rgb(var(--tr) var(--tg) var(--tb) / .32); box-shadow: 0 0 0 1px rgb(var(--tr) var(--tg) var(--tb) / .1), 0 30px 80px rgba(0,0,0,.6); }
@@ -4334,7 +4334,7 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 /* o PNG da logo e dourado: no meio do ciclo ele perde a cor (prata) e volta */
 @keyframes logoPrata {
   0%, 100% { filter: saturate(1) brightness(1) drop-shadow(0 0 8px rgba(212,175,55,.55)); }
-  50%      { filter: saturate(0) brightness(1.25) drop-shadow(0 0 12px rgba(220,226,235,.75)); }
+  50%      { filter: saturate(0) brightness(.82) contrast(1.15) drop-shadow(0 0 10px rgba(170,178,192,.6)); }
 }
 @keyframes logoRespira { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 
@@ -4347,9 +4347,17 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 .sidebar-brand { border-bottom-color: rgb(var(--tr) var(--tg) var(--tb) / .28); }
 
 @media (prefers-reduced-motion: reduce) {
-  html, .anel-giro, .led, .login-logo, .sidebar-logo, .logo-filete { animation: none !important; }
+  .login-screen, .sidebar-brand, .window-titlebar::after, .app-sidebar::after, .lumien-btn, .sidebar-toggle, .anel-giro, .led, .login-logo, .sidebar-logo, .logo-filete { animation: none !important; }
 }
 
+
+/* ---------- So os detalhes mudam de ouro para prata (o resto do app fica dourado fixo) ----------
+   O ciclo roda apenas nestes elementos; as variaveis --tr/--tg/--tb valem ouro no resto do app. */
+.login-screen, .sidebar-brand, .window-titlebar::after, .app-sidebar::after, .lumien-btn, .sidebar-toggle {
+  animation: cicloOuroPrata 12s ease-in-out infinite;
+  --tom: rgb(var(--tr) var(--tg) var(--tb)); --tom-claro: rgb(var(--br) var(--bg) var(--bb)); --tom-escuro: rgb(var(--dr) var(--dg) var(--db));
+  --liquido: linear-gradient(100deg, var(--tom-escuro) 0%, var(--tom) 18%, var(--tom-claro) 36%, #fffaf0 50%, var(--tom-claro) 64%, var(--tom) 82%, var(--tom-escuro) 100%);
+}
 /* ---------- Metal liquido ----------
    Faixa de reflexo (escuro -> tom -> claro -> brilho -> claro -> tom -> escuro) que escorre devagar
    pela superficie: ouro liquido que vai virando prata liquido junto com o ciclo de cor. */
