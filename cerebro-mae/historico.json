@@ -1680,5 +1680,13 @@
     "tipo": "decisao",
     "titulo": "App volta a ser dourado; só detalhes alternam ouro e grafite líquido",
     "conteudo": "Feedback do dono: o ciclo dourado→prata no app inteiro deixava o app com cara de morto. Decisão: o app fica dourado fixo; o ciclo (12 s) roda só em detalhes: login (tela toda), marca/logo e anel de LED da barra lateral, fios líquidos do topo e da lateral, brilho da coruja e botão do menu. O prata ficou mais escuro, estilo grafite líquido (150,157,170 no pico). Técnica: o animation das variáveis --tr/--tg/--tb saiu da raiz e foi para os elementos escolhidos; no resto do app valem os valores iniciais (ouro)."
+  },
+  {
+    "chave": "relatorios:ads-resumo-por-bm-07h-18h",
+    "modulo": "relatorios",
+    "data": "2026-12-11",
+    "tipo": "melhoria",
+    "titulo": "Relatórios Meta Ads viram resumo por BM, às 07h (dia anterior) e às 18h (dia até agora)",
+    "conteudo": "Pedido do dono: sumir 'Meta Ads - Financeiro' e 'Dia Anterior (completo)'; 'Todas as Métricas das Campanhas' passa a ser curto e bonito, só das contas de anúncios ativas em Integrações, agrupado por BM/portfólio, no nível da conta (igual ao Gerenciador). Métricas: gasto no mês até agora e média por dia (sempre acumulado do mês), leads (conversas iniciadas), custo por lead, alcance, impressões, frequência, cliques (todos) e reproduções de vídeo 50/75/100%; mais 2-3 linhas de leitura estratégica por regra fixa (sem IA). Dois tipos: ads_metricas (07h, ontem) e ads_metricas_tarde (18h, hoje até o envio). Migração única (relatorio_migracoes): quem tinha 'Dia Anterior' ligado passa a receber o das 07h; o das 18h nasce DESLIGADO em todo cliente (dono liga na aba Relatórios). Alcance de BM com várias contas = soma das contas (a Meta não deduplica entre contas). PENDENTE: conferir o texto com dados reais no WhatsApp."
   }
 ]

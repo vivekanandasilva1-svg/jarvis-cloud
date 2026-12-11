@@ -10,7 +10,7 @@ import * as clinicorp from './clinicorp.js';
 import { enviarMensagemTexto, enviarMensagemTextoPor } from './evolutionApi.js';
 import { tabelasProntas as tenantsProntos } from './tenants.js';
 
-export const TIPOS_RELATORIO = ['ads_financeiro', 'ads_metricas', 'ads_metricas_ontem', 'clinica_financeiro', 'clinica_agendamentos', 'ads_saldo_baixo'];
+export const TIPOS_RELATORIO = ['ads_metricas', 'ads_metricas_tarde', 'clinica_financeiro', 'clinica_agendamentos', 'ads_saldo_baixo'];
 // as duas primeiras (X_horas) existem so pra fazer sentido no alerta de saldo baixo (precisa
 // checar bem mais seguido que "diario") - nada impede escolher pros outros tipos tambem, so nao
 // costuma fazer sentido pra um relatorio de metricas/financeiro mandar a cada 6h. Frequencias
@@ -19,9 +19,8 @@ export const TIPOS_RELATORIO = ['ads_financeiro', 'ads_metricas', 'ads_metricas_
 export const FREQUENCIAS = ['6_horas', '12_horas', 'diario', 'semanal', 'quinzenal', 'mensal', 'semestral', 'anual'];
 
 const NOME_TIPO = {
-  ads_financeiro: 'Meta Ads - Financeiro Completo',
-  ads_metricas: 'Meta Ads - Todas as Metricas das Campanhas',
-  ads_metricas_ontem: 'Meta Ads - Todas as Metricas do Dia Anterior (completo)',
+  ads_metricas: 'Meta Ads - Todas as Metricas das Campanhas (07h - dia anterior)',
+  ads_metricas_tarde: 'Meta Ads - Todas as Metricas das Campanhas (18h - dia ate agora)',
   clinica_financeiro: 'Clinica - Relatorio Financeiro Geral',
   clinica_agendamentos: 'Clinica - Relatorio de Agendamentos Completo',
   ads_saldo_baixo: 'Meta Ads - Saldo das Contas (diario, por cor)',
@@ -36,6 +35,8 @@ const DIAS_POR_FREQUENCIA = {
 // de saldo baixo precisa checar bem mais seguido que um relatorio normal, senao uma conta pode
 // ficar horas parada por falta de saldo antes do dono ser avisado
 const FREQUENCIA_PADRAO_POR_TIPO = { ads_saldo_baixo: '6_horas' };
+// hora de envio inicial por tipo (os dois resumos de Meta Ads: 07h = dia anterior, 18h = dia ate agora)
+const HORA_PADRAO_POR_TIPO = { ads_metricas: '07:00', ads_metricas_tarde: '18:00' };
 
 // data (AAAA-MM-DD) no fuso de Maceio de um instante - usado pra comparar "quantos DIAS DE
 // CALENDARIO se passaram" em vez de milissegundos exatos. Isso importa porque um envio manual
@@ -101,6 +102,21 @@ async function garantirTabelas() {
   // classe de bug ja corrigida em auto_atendimento_config (ver autoAtendimento.js). Bloqueava a
   // propria aba Relatorios pra qualquer tenant que nao fosse o primeiro a abri-la.
   await pool.query(`ALTER TABLE relatorio_configs DROP CONSTRAINT IF EXISTS relatorio_configs_pkey;`);
+
+  // unificacao dos relatorios de Meta Ads (2026-12): "Financeiro" e "Dia Anterior (completo)" deixaram de existir;
+  // "Todas as Metricas das Campanhas" passou a ser o resumo por BM das 07h (dia anterior) e ganhou o irmao das 18h.
+  // Roda UMA vez (marcada em relatorio_migracoes) pra nao desfazer ajuste de horario feito depois pelo dono.
+  await pool.query(`CREATE TABLE IF NOT EXISTS relatorio_migracoes (nome TEXT PRIMARY KEY, feita_em TIMESTAMPTZ NOT NULL DEFAULT now())`);
+  const { rowCount } = await pool.query(`INSERT INTO relatorio_migracoes (nome) VALUES ('ads_resumo_por_bm_2026_12') ON CONFLICT DO NOTHING`);
+  if (rowCount) {
+    // quem usava o "Dia Anterior (completo)" ligado continua recebendo o relatorio da manha
+    await pool.query(`UPDATE relatorio_configs SET ativo = true
+                      WHERE tipo = 'ads_metricas' AND tenant_id IN (SELECT tenant_id FROM relatorio_configs WHERE tipo = 'ads_metricas_ontem' AND ativo)`);
+    // o resumo das 07h e sempre diario, 07:00
+    await pool.query(`UPDATE relatorio_configs SET frequencia = 'diario', hora_envio = '07:00' WHERE tipo = 'ads_metricas'`);
+    // os tipos aposentados ficam desligados (as linhas antigas nao aparecem mais na aba)
+    await pool.query(`UPDATE relatorio_configs SET ativo = false WHERE tipo IN ('ads_financeiro', 'ads_metricas_ontem')`);
+  }
 }
 const tabelasProntas = garantirTabelas().catch((err) => {
   console.error('Erro criando tabelas de relatorios programados:', err.message);
@@ -112,8 +128,8 @@ async function garantirConfigsDoTenant(tenantId) {
   await tabelasProntas;
   for (const tipo of TIPOS_RELATORIO) {
     await pool.query(
-      'INSERT INTO relatorio_configs (tenant_id, tipo, frequencia) VALUES ($1, $2, $3) ON CONFLICT (tenant_id, tipo) DO NOTHING',
-      [tenantId, tipo, FREQUENCIA_PADRAO_POR_TIPO[tipo] || 'diario'],
+      'INSERT INTO relatorio_configs (tenant_id, tipo, frequencia, hora_envio) VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, tipo) DO NOTHING',
+      [tenantId, tipo, FREQUENCIA_PADRAO_POR_TIPO[tipo] || 'diario', HORA_PADRAO_POR_TIPO[tipo] || '07:00'],
     );
   }
 }
@@ -148,7 +164,7 @@ export async function removerDestinatario(tenantId, id) {
 // ---------- configs (quais relatorios estao ativos e com que frequencia) ----------
 
 export async function obterConfigs(tenantId) {
-  if (!pool) return TIPOS_RELATORIO.map((tipo) => ({ tipo, nome: NOME_TIPO[tipo], ativo: false, frequencia: FREQUENCIA_PADRAO_POR_TIPO[tipo] || 'diario', horaEnvio: '07:00', ultimoEnvioEm: null, instancia: null }));
+  if (!pool) return TIPOS_RELATORIO.map((tipo) => ({ tipo, nome: NOME_TIPO[tipo], ativo: false, frequencia: FREQUENCIA_PADRAO_POR_TIPO[tipo] || 'diario', horaEnvio: HORA_PADRAO_POR_TIPO[tipo] || '07:00', ultimoEnvioEm: null, instancia: null }));
   await garantirConfigsDoTenant(tenantId);
   const { rows } = await pool.query('SELECT tipo, ativo, frequencia, hora_envio, ultimo_envio_em, instancia FROM relatorio_configs WHERE tenant_id = $1', [tenantId]);
   return TIPOS_RELATORIO.map((tipo) => {
@@ -158,7 +174,7 @@ export async function obterConfigs(tenantId) {
       nome: NOME_TIPO[tipo],
       ativo: r?.ativo || false,
       frequencia: r?.frequencia || FREQUENCIA_PADRAO_POR_TIPO[tipo] || 'diario',
-      horaEnvio: r?.hora_envio || '07:00',
+      horaEnvio: r?.hora_envio || HORA_PADRAO_POR_TIPO[tipo] || '07:00',
       ultimoEnvioEm: r?.ultimo_envio_em || null,
       instancia: r?.instancia || null,
     };
@@ -206,278 +222,160 @@ function formatarDataHoraBR() {
   return new Date().toLocaleString('pt-BR', { timeZone: 'America/Maceio' });
 }
 
-// ---------- 1. Meta Ads - Financeiro Completo ----------
+// ---------- Meta Ads - resumo por BM (07h: dia anterior | 18h: dia ate agora) ----------
+// So entram as contas de anuncio que o cliente deixou ATIVAS na aba Integracoes (apenasAtivas), agrupadas por
+// BM/portifolio. Mostra so as metricas pedidas, no nivel da conta (o mesmo numero do Gerenciador, nao soma de
+// campanhas). Gasto do mes e media por dia sao SEMPRE os acumulados do mes ate o momento; o resto e do dia
+// (ontem inteiro as 07h, hoje de 00h ate o envio as 18h). Texto montado em codigo, sem IA: sai sempre igual.
 
-export async function gerarRelatorioAdsFinanceiroCompleto(tenantId) {
-  const todasContas = await metaAds.listAdAccounts(tenantId, { apenasAtivas: true });
-  const hoje = new Date();
-  const seteDiasAtras = new Date(hoje.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const ontem = hoje.toISOString().slice(0, 10);
-
-  const linhasContas = [];
-  let saldoTotalDisponivel = 0;
-  let faturaTotalAberta = 0;
-  let campanhasAtivasTotal = 0;
-  let campanhasPausadasTotal = 0;
-  let gastoMedioDiarioTotal = 0;
-
-  for (const c of todasContas) {
-    let ativas = 0;
-    let pausadas = 0;
-    try {
-      const campanhas = await metaAds.listCampaigns(tenantId, { accountId: c.id });
-      for (const camp of campanhas) {
-        if (camp.effective_status === 'ACTIVE') ativas++;
-        else pausadas++;
-      }
-    } catch { /* conta sem permissao/erro pontual - trata como sem campanha ativa, fica de fora */ }
-
-    // "conta ativa" aqui significa TEM ANUNCIO RODANDO DE VERDADE (pelo menos 1 campanha com
-    // effective_status ACTIVE) - nao e o status administrativo da conta na Meta. Pedido
-    // explicito do usuario: conta sem nenhum anuncio ativo fica de fora pra nao gastar
-    // chamada de API a toa nem poluir o relatorio/WhatsApp com conta parada.
-    if (ativas === 0) continue;
-
-    let gastoMedioDiario = null;
-    try {
-      const relatorio = await metaAds.getSpendReport(tenantId, { accountId: c.id, since: seteDiasAtras, until: ontem, timeIncrement: '1' });
-      const dias = relatorio[0]?.porPeriodo || [];
-      if (dias.length) gastoMedioDiario = dias.reduce((s, d) => s + d.gasto, 0) / dias.length;
-    } catch { /* segue sem media se der erro */ }
-
-    const saldoLinha = c.tipoConta === 'prepago'
-      ? `Saldo: ${formatarReais(c.saldoDisponivel)}`
-      : c.tipoConta === 'pos-pago (fatura)'
-        ? `Fatura pendente: ${formatarReais(c.valorEmAberto)}`
-        : 'Saldo: indisponivel';
-
-    linhasContas.push(`* ${c.name} (${c.empresa}) — ${saldoLinha} | Campanhas ativas: ${ativas} | Pausadas: ${pausadas}${gastoMedioDiario != null ? ` | Gasto medio diario (7d): ${formatarReais(gastoMedioDiario)}` : ''}`);
-
-    if (c.tipoConta === 'prepago') saldoTotalDisponivel += c.saldoDisponivel || 0;
-    if (c.tipoConta === 'pos-pago (fatura)') faturaTotalAberta += c.valorEmAberto || 0;
-    campanhasAtivasTotal += ativas;
-    campanhasPausadasTotal += pausadas;
-    if (gastoMedioDiario != null) gastoMedioDiarioTotal += gastoMedioDiario;
-  }
-
-  const linhas = [];
-  linhas.push('💳 RELATÓRIO FINANCEIRO COMPLETO - META ADS 💳');
-  linhas.push(`Gerado em: ${formatarDataHoraBR()}`);
-  linhas.push(`Contas com anuncio ativo rodando: ${linhasContas.length} (de ${todasContas.length} contas no total - as demais estao sem nenhuma campanha ativa e ficaram de fora)`);
-  linhas.push('');
-  linhas.push(...linhasContas);
-  linhas.push('');
-  linhas.push('RESUMO GERAL:');
-  linhas.push(`* 💰 Saldo total disponivel (contas prepagas): ${formatarReais(saldoTotalDisponivel)}`);
-  linhas.push(`* 💸 Total de faturas em aberto (contas pos-pagas): ${formatarReais(faturaTotalAberta)}`);
-  linhas.push(`* 📢 Campanhas ativas no total: ${campanhasAtivasTotal}`);
-  linhas.push(`* ⏸️ Campanhas pausadas no total: ${campanhasPausadasTotal}`);
-  linhas.push(`* 📉 Gasto medio diario total (soma de todas as contas, ultimos 7 dias): ${formatarReais(gastoMedioDiarioTotal)}`);
-
-  return linhas.join('\n');
-}
-
-// ---------- 2. Meta Ads - Todas as Metricas das Campanhas ----------
-
-const LABEL_FREQUENCIA = {
-  '6_horas': 'DIARIO', '12_horas': 'DIARIO',
-  diario: 'DIARIO', semanal: 'SEMANAL', quinzenal: 'QUINZENAL', mensal: 'MENSAL', semestral: 'SEMESTRAL', anual: 'ANUAL',
-};
+const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
 function formatarDataBR(isoDate) {
   const [ano, mes, dia] = isoDate.split('-');
   return `${dia}/${mes}/${ano}`;
 }
 
-// janela de datas (fuso Maceio) pro periodo do relatorio - pedido explicito do usuario:
-// relatorio diario tem que medir de 00h ate 23h59 do dia de calendario, nao "ultimas 24h"
-// corridas a partir do momento exato do envio.
-function periodoDiasCalendario(frequencia, { diaAnterior = false } = {}) {
-  const hoje = dataMaceioISO(new Date());
-  // relatorio "dia anterior": o dia de calendario de ontem inteiro (00h ate 23h59), pra mandar de manha o fechamento completo
-  if (diaAnterior) {
-    const ontem = new Date(`${hoje}T00:00:00Z`);
-    ontem.setUTCDate(ontem.getUTCDate() - 1);
-    const dia = ontem.toISOString().slice(0, 10);
-    return { since: dia, until: dia, hoje: dia };
-  }
-  // frequencias sub-diarias (6_horas/12_horas) nao fazem sentido pra janela de dia de
-  // calendario - trata como diario (00h-23h59 de hoje) nesse caso
-  const dias = Math.max(1, Math.round(DIAS_POR_FREQUENCIA[frequencia] || 1));
-  const desdeDate = new Date(`${hoje}T00:00:00Z`);
-  desdeDate.setUTCDate(desdeDate.getUTCDate() - (dias - 1));
-  return { since: desdeDate.toISOString().slice(0, 10), until: hoje, hoje };
+function somarDiasISO(iso, n) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
 }
 
-
-// dica de analise gerada por regra fixa (sem IA) - pedido explicito do usuario de nao
-// depender da Claude pra relatorio agendado, pra sempre sair identico e nao falhar se a
-// API da Anthropic estiver fora do ar na hora do envio automatico.
-function gerarDicaAnalise({ freqAnuncio, resultados, gasto, videoViews50, videoViews95 }) {
-  if (freqAnuncio >= 3.5) {
-    return `frequencia esta em ${freqAnuncio.toFixed(2)} - o publico ja viu o anuncio varias vezes, o criativo pode estar cansando. Vale testar uma variacao nova.`;
-  }
-  if (gasto > 0 && resultados === 0) {
-    return 'teve gasto no periodo mas nenhum resultado registrado - revise a oferta/pagina de destino ou o publico segmentado.';
-  }
-  if (videoViews50 > 0 && videoViews95 / videoViews50 < 0.15) {
-    return 'boa parte de quem comeca o video sai antes da metade - os primeiros segundos do criativo podem nao estar prendendo atencao.';
-  }
-  return 'sem alerta relevante no periodo - campanha performando dentro do esperado.';
+export function janelaResumoAds(modo, agora = new Date()) {
+  const hoje = dataMaceioISO(agora);
+  const dia = modo === 'manha' ? somarDiasISO(hoje, -1) : hoje; // dia que o relatorio analisa
+  const [ano, mes, diaDoMes] = dia.split('-').map(Number);
+  return {
+    dia,
+    mesIni: `${ano}-${String(mes).padStart(2, '0')}-01`, // mes do proprio dia analisado (dia 1 as 07h = fechamento do mes que acabou)
+    diasDecorridos: diaDoMes,
+    mesLabel: `${MESES_CURTOS[mes - 1]}/${String(ano).slice(2)}`,
+  };
 }
 
-// texto do periodo no cabecalho de cada relatorio: diz exatamente o que esta sendo medido
-function textoPeriodo({ frequencia, hoje, diaAnterior }) {
-  const data = formatarDataBR(hoje);
-  if (diaAnterior) return `${data} DAS 00H AS 23:59 Período de Análise: DIA ANTERIOR (COMPLETO)`;
-  if (frequencia === 'diario') {
-    const agora = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Maceio', hour: '2-digit', minute: '2-digit', hour12: false });
-    return `${data} DAS 00H ATÉ ${agora} Período de Análise: DIA ATUAL (PARCIAL ATÉ AGORA)`;
-  }
-  return `${data} DAS 00H AS 23:59 Período de Análise: ${LABEL_FREQUENCIA[frequencia] || String(frequencia).toUpperCase()}`;
+// soma metricas ja normalizadas (gasto, leads, cliques, impressoes, videos); alcance e a soma das contas
+// (a Meta nao entrega o alcance sem repeticao entre contas diferentes), frequencia e custo sao recalculados
+function somarMetricas(lista) {
+  const s = { gasto: 0, conversas: 0, alcance: 0, impressoes: 0, cliques: 0, video50: 0, video75: 0, video100: 0 };
+  for (const m of lista) for (const k of Object.keys(s)) s[k] += Number(m[k]) || 0;
+  s.custoPorConversa = s.conversas > 0 ? s.gasto / s.conversas : null;
+  s.frequencia = s.alcance > 0 ? s.impressoes / s.alcance : null;
+  return s;
 }
 
-// bloco de metricas no padrao do relatorio oficial do Gerenciador (mesmas colunas, mesmo calculo).
-// "m" = normalizarLinha(row) de UMA campanha ou de UMA conta - nunca soma de contas diferentes.
-function linhasDeMetricas(m) {
+// 2-3 linhas de leitura estrategica por regra fixa (sem IA - o relatorio agendado nao pode depender dela)
+export function resumoEstrategico({ dia, mes, mediaDiaria, modo }) {
   const f = formatarMetrica;
-  return [
-    '📥 1. CONVERSAS & CUSTO',
-    `* 💬 Conversas por mensagem iniciadas: ${f(m.conversas, 'numero')}`,
-    `* 💰 Custo por conversa por mensagem: ${f(m.custoPorConversa, 'reais')}`,
-    `* 💵 Valor gasto: ${f(m.gasto, 'reais')}`,
+  const linhas = [];
+  if (dia.gasto === 0) {
+    linhas.push(`⚠️ Sem gasto ${modo === 'manha' ? 'ontem' : 'hoje'} - confira se as campanhas estão rodando e se há saldo/limite na conta.`);
+  } else if (dia.conversas === 0) {
+    linhas.push(`⚠️ Gastou ${f(dia.gasto, 'reais')} e não gerou nenhum lead - revise a oferta, o criativo e o público.`);
+  } else if (dia.custoPorConversa != null && mes.custoPorConversa != null && mes.conversas >= 5) {
+    const variacao = (dia.custoPorConversa - mes.custoPorConversa) / mes.custoPorConversa;
+    const pct = Math.round(Math.abs(variacao) * 100);
+    if (variacao <= -0.1) linhas.push(`✅ Custo por lead ${pct}% abaixo da média do mês - bom momento para manter o ritmo.`);
+    else if (variacao >= 0.2) linhas.push(`🔺 Custo por lead ${pct}% acima da média do mês - vale checar criativos e público.`);
+    else linhas.push('➖ Custo por lead em linha com a média do mês.');
+  }
+  if (dia.frequencia != null && dia.frequencia >= 3.5) linhas.push(`🔁 Frequência alta (${f(dia.frequencia, 'decimal')}) - o público já viu muito o anúncio; hora de renovar o criativo.`);
+  if (dia.video50 > 0 && dia.video100 / dia.video50 < 0.2) linhas.push('🎬 Poucos chegam ao fim do vídeo - reforce os primeiros segundos.');
+  if (modo === 'manha' && mediaDiaria > 0 && dia.gasto > 0 && dia.gasto < mediaDiaria * 0.5) linhas.push('📉 Gasto de ontem bem abaixo da média diária - veja se alguma campanha parou ou limitou.');
+  if (!linhas.length) linhas.push('✅ Sem alertas - operação dentro do esperado.');
+  return linhas.slice(0, 3);
+}
+
+export function montarBlocoResumoBM({ nome, modo, janela, dia, mes, contas = [], agora = new Date() }) {
+  const f = formatarMetrica;
+  const mediaDiaria = janela.diasDecorridos > 0 ? mes.gasto / janela.diasDecorridos : 0;
+  const quando = modo === 'manha'
+    ? `Ontem, ${formatarDataBR(janela.dia)} (dia completo)`
+    : `Hoje, ${formatarDataBR(janela.dia)} (00h até ${agora.toLocaleTimeString('pt-BR', { timeZone: 'America/Maceio', hour: '2-digit', minute: '2-digit', hour12: false })})`;
+  const linhas = [
+    modo === 'manha' ? '☀️ *RELATÓRIO META ADS · 07h*' : '🌆 *RELATÓRIO META ADS · 18h*',
+    `🏢 *${nome}*`,
+    `📅 ${quando}`,
     '',
-    '👁️ 2. ALCANCE & ENTREGA',
-    `* 👥 Alcance: ${f(m.alcance, 'numero')} (pessoas únicas que viram)`,
-    `* 🔄 Impressões: ${f(m.impressoes, 'numero')} (total de vezes que o anúncio apareceu)`,
-    `* 🔁 Frequência: ${f(m.frequencia, 'decimal')} (quantas vezes a mesma pessoa viu o anúncio)`,
-    `* 📈 Visualizações: ${f(m.visualizacoes, 'numero')}`,
+    `💵 *Investimento (${janela.mesLabel} até agora)*`,
+    `• Gasto no mês: ${f(mes.gasto, 'reais')}`,
+    `• Média por dia: ${f(mediaDiaria, 'reais')} (${janela.diasDecorridos} ${janela.diasDecorridos === 1 ? 'dia' : 'dias'})`,
     '',
-    '🎬 3. RETENÇÃO DE VÍDEO',
-    `* 🍿 Reproduções de 50% do vídeo: ${f(m.video50, 'numero')}`,
-    `* ⏳ Reproduções de 75% do vídeo: ${f(m.video75, 'numero')}`,
-    `* 🔥 Reproduções de 95% do vídeo: ${f(m.video95, 'numero')}`,
-    `* 🏁 Reproduções de 100% do vídeo: ${f(m.video100, 'numero')}`,
+    '📥 *Leads*',
+    `• Conversas iniciadas (leads): ${f(dia.conversas, 'numero')}`,
+    `• Custo por lead: ${f(dia.custoPorConversa, 'reais')}`,
     '',
-    '🖱️ 4. CLIQUES & CUSTO DE TRÁFEGO',
-    `* 🔗 Cliques no link: ${f(m.cliquesLink, 'numero')}`,
-    `* 💲 CPC (custo por clique no link): ${f(m.cpcLink, 'reais')}`,
-    `* 👆 Cliques (todos): ${f(m.cliques, 'numero')}`,
-    `* 💲 CPC (todos): ${f(m.cpc, 'reais')}`,
-    `* 📊 CPM (custo por 1.000 impressões): ${f(m.cpm, 'reais')}`,
-    `* 📉 CTR (todos): ${f(m.ctr, 'percentual')}`,
+    '👁️ *Alcance e entrega*',
+    `• Alcance: ${f(dia.alcance, 'numero')}`,
+    `• Impressões: ${f(dia.impressoes, 'numero')}`,
+    `• Frequência: ${f(dia.frequencia, 'decimal')}`,
+    `• Cliques (todos): ${f(dia.cliques, 'numero')}`,
+    '',
+    '🎬 *Vídeo*',
+    `• Reproduções 50%: ${f(dia.video50, 'numero')}`,
+    `• Reproduções 75%: ${f(dia.video75, 'numero')}`,
+    `• Reproduções 100%: ${f(dia.video100, 'numero')}`,
   ];
+  if (contas.length > 1) {
+    linhas.push('', '🗂️ *Por conta de anúncios*');
+    for (const c of contas) linhas.push(`• ${c.nome}: ${f(c.dia.conversas, 'numero')} leads · ${f(c.dia.custoPorConversa, 'reais')}/lead`);
+    linhas.push('_Alcance do portfólio = soma das contas._');
+  }
+  linhas.push('', '🧠 *Leitura estratégica*', ...resumoEstrategico({ dia, mes, mediaDiaria, modo }));
+  return linhas.join('\n');
 }
 
-export function montarBlocoCampanha({ conta, campanha, row, frequencia, hoje, diaAnterior = false }) {
-  const m = normalizarLinha(row);
-  const dica = gerarDicaAnalise({ freqAnuncio: m.frequencia || 0, resultados: m.conversas, gasto: m.gasto, videoViews50: m.video50, videoViews95: m.video95 });
-  return [
-    '📱 RELATÓRIO DE MÉTRICAS: META ADS 📱',
-    `Conta: ${conta.name}${conta.empresa ? ` (${conta.empresa})` : ''}`,
-    `Campanha: ${campanha.name}`,
-    `Data: ${textoPeriodo({ frequencia, hoje, diaAnterior })}`,
-    '',
-    ...linhasDeMetricas(m),
-    '',
-    '🕵️‍♂️ ANÁLISE DO AGENTE DE IA',
-    `💡 Dica de análise: ${dica}`,
-    '',
-    '🤖 Relatório de Métricas Avançadas gerado pela sua IA.',
-  ].join('\n');
-}
-
-// resumo da CONTA (calculado na propria conta pelo Meta, entao alcance/frequencia ja vem sem repeticao).
-// Cada conta tem o seu bloco: contas diferentes nunca sao somadas.
-export function montarBlocoConta({ conta, row, frequencia, hoje, campanhas, diaAnterior = false }) {
-  const m = normalizarLinha(row);
-  return [
-    '📱 RELATÓRIO DE MÉTRICAS: META ADS 📱',
-    `RESUMO DA CONTA: ${conta.name}${conta.empresa ? ` (${conta.empresa})` : ''}`,
-    `Data: ${textoPeriodo({ frequencia, hoje, diaAnterior })}`,
-    `Campanhas ativas no relatório: ${campanhas}`,
-    '',
-    ...linhasDeMetricas(m),
-    '',
-    'ℹ️ Este resumo considera todas as campanhas da conta no período (inclusive as não listadas abaixo). Os números das campanhas a seguir não se somam a ele.',
-  ].join('\n');
-}
-
-// separador entre os blocos (resumo de conta / campanha) - tambem e por ele que o envio divide a mensagem
-export const SEPARADOR_BLOCOS = '\n\n═══════════════════════\n\n';
-
-export async function gerarRelatorioAdsMetricasCompleto(tenantId, { frequencia = 'diario', diaAnterior = false } = {}) {
-  const { since, until, hoje } = periodoDiasCalendario(frequencia, { diaAnterior });
+export async function gerarResumoAdsPorBM(tenantId, { modo = 'manha' } = {}) {
+  const agora = new Date();
+  const janela = janelaResumoAds(modo, agora);
   const { contas, falhas } = await metaAds.listAdAccountsDetalhado(tenantId, { apenasAtivas: true });
-  const blocos = [];
-  // nada some em silencio: conexao com problema, erro ao ler uma conta e conta sem entrega viram aviso no proprio relatorio
   const avisos = falhas.map((f) => `⚠️ A conexão "${f.label}" do Meta falhou (${f.erro}). As contas dela ficaram fora deste relatório - reconecte em Integrações.`);
+  const porBM = new Map(); // nome da BM/portifolio -> contas com dados
   const semEntrega = [];
 
   for (const c of contas) {
-    let campanhas;
     try {
-      campanhas = await metaAds.listCampaigns(tenantId, { accountId: c.id, status: 'ACTIVE' });
+      const [rowDia] = await metaAds.getInsights(tenantId, { objectId: c.id, objectType: 'account', level: 'account', since: janela.dia, until: janela.dia });
+      const [rowMes] = await metaAds.getInsights(tenantId, { objectId: c.id, objectType: 'account', level: 'account', since: janela.mesIni, until: janela.dia });
+      const dia = normalizarLinha(rowDia);
+      const mes = normalizarLinha(rowMes);
+      if (!(dia.gasto > 0 || mes.gasto > 0)) { semEntrega.push(c.name); continue; }
+      const bm = c.business_name || c.empresa || c.name;
+      if (!porBM.has(bm)) porBM.set(bm, []);
+      porBM.get(bm).push({ nome: c.name, dia, mes });
     } catch (err) {
-      console.error(`Relatorio Meta Ads (tenant ${tenantId}): nao consegui listar as campanhas de "${c.name}":`, err.message);
-      avisos.push(`⚠️ ${c.name}: não consegui ler as campanhas (${err.message}).`);
-      continue;
+      console.error(`Resumo Meta Ads (tenant ${tenantId}): erro na conta "${c.name}":`, err.message);
+      avisos.push(`⚠️ ${c.name}: não consegui ler os dados agora.`);
     }
-    if (!campanhas.length) { semEntrega.push(`${c.name} (nenhuma campanha ativa)`); continue; }
+  }
 
-    const blocosDaConta = [];
-    let erros = 0;
-    for (const camp of campanhas) {
-      // so entra no relatorio campanha que tem PELO MENOS 1 anuncio REALMENTE ativo agora
-      // (effective_status ACTIVE) com dado no periodo - campanha marcada ACTIVE mas com todos
-      // os anuncios pausados/parados ha mais de 1 dia fica de fora, pedido explicito do usuario.
-      let analise;
-      try {
-        analise = await metaAds.analyzeCampaignAds(tenantId, { campaignId: camp.id, since, until });
-      } catch (err) { erros++; console.error(`Relatorio Meta Ads (tenant ${tenantId}): erro na campanha "${camp.name}":`, err.message); continue; }
-      if (!analise.anuncios.length) continue;
-
-      // alcance/frequencia nao podem ser somados por anuncio (sobreposicao de publico) - pega
-      // o agregado direto no nivel de campanha, que ja vem deduplicado pela Meta.
-      let rows;
-      try {
-        rows = await metaAds.getInsights(tenantId, { objectId: camp.id, objectType: 'campaign', level: 'campaign', since, until });
-      } catch (err) { erros++; console.error(`Relatorio Meta Ads (tenant ${tenantId}): erro nos dados da campanha "${camp.name}":`, err.message); continue; }
-      const row = rows[0];
-      if (!row || !(Number(row.spend) > 0 || Number(row.impressions) > 0)) continue;
-
-      blocosDaConta.push(montarBlocoCampanha({ conta: c, campanha: camp, row, frequencia, hoje, diaAnterior }));
-    }
-    if (erros) avisos.push(`⚠️ ${c.name}: ${erros} campanha(s) não puderam ser lidas agora${blocosDaConta.length ? ' e ficaram de fora' : ''} - use "Enviar agora" para tentar de novo.`);
-    if (!blocosDaConta.length) {
-      if (!erros) semEntrega.push(`${c.name} (sem anúncio ativo com entrega no período)`);
-      continue;
-    }
-    // resumo da conta (nivel conta no Meta); se falhar, o relatorio segue so com as campanhas
-    try {
-      const [rowConta] = await metaAds.getInsights(tenantId, { objectId: c.id, objectType: 'account', level: 'account', since, until });
-      blocos.push(montarBlocoConta({ conta: c, row: rowConta, frequencia, hoje, campanhas: blocosDaConta.length, diaAnterior }));
-    } catch { /* sem resumo da conta */ }
-    blocos.push(...blocosDaConta);
+  const blocos = [];
+  for (const [nome, lista] of porBM) {
+    blocos.push(montarBlocoResumoBM({
+      nome, modo, janela, agora,
+      dia: somarMetricas(lista.map((x) => x.dia)),
+      mes: somarMetricas(lista.map((x) => x.mes)),
+      contas: lista,
+    }));
   }
 
   const rodape = [];
-  if (semEntrega.length) rodape.push(['ℹ️ CONTAS SEM ENTREGA NO PERÍODO', ...semEntrega.map((s) => `* ${s}`)].join('\n'));
+  if (semEntrega.length) rodape.push(`ℹ️ Sem gasto no mês: ${semEntrega.join(', ')}`);
   if (avisos.length) rodape.push(avisos.join('\n'));
 
   if (!blocos.length) {
     return [
-      '📱 RELATÓRIO DE MÉTRICAS: META ADS 📱',
-      `Data: ${textoPeriodo({ frequencia, hoje, diaAnterior })}`,
+      modo === 'manha' ? '☀️ *RELATÓRIO META ADS · 07h*' : '🌆 *RELATÓRIO META ADS · 18h*',
       '',
-      'Nenhuma campanha com anuncio realmente ativo (rodando agora) e entrega no periodo. Campanhas pausadas/paradas ha mais de 1 dia nao entram nesse relatorio.',
-      ...(rodape.length ? ['', rodape.join('\n\n')] : []),
+      'Nenhuma conta de anúncios selecionada teve gasto neste mês.',
+      ...(rodape.length ? ['', rodape.join('\n')] : []),
     ].join('\n');
   }
-
-  // os avisos finais (contas sem entrega + problemas) vao juntos num bloco so
-  return [...blocos, ...(rodape.length ? [rodape.join('\n\n')] : [])].join(SEPARADOR_BLOCOS);
+  return [...blocos, ...(rodape.length ? [rodape.join('\n')] : [])].join(SEPARADOR_BLOCOS);
 }
+
+// separador entre os blocos (uma BM por bloco) - tambem e por ele que o envio divide a mensagem
+export const SEPARADOR_BLOCOS = '\n\n═══════════════════════\n\n';
+
 
 // ---------- 3. Clinica - Relatorio Financeiro Geral ----------
 
@@ -628,7 +526,7 @@ const LIMITE_ALERTA_VERMELHO_REAIS = Number(process.env.META_ADS_LIMITE_ALERTA_V
 // de cada conta prepaga ativa, sinalizado por cor - nao so quando esta baixo (pedido explicito
 // do usuario: "quero que informe diariamente o saldo atual independente do valor"). So
 // considera contas PREPAGAS com pelo menos 1 campanha em effective_status ACTIVE - mesmo
-// criterio de "conta ativa" usado em gerarRelatorioAdsFinanceiroCompleto (conta sem nenhum
+// criterio de "conta ativa" (conta sem nenhum
 // anuncio rodando fica de fora, o saldo dela nao importa pro dia a dia).
 export async function gerarAlertaSaldoBaixo(tenantId) {
   const contas = await metaAds.listAdAccounts(tenantId, { apenasAtivas: true });
@@ -676,9 +574,8 @@ export async function gerarAlertaSaldoBaixo(tenantId) {
 }
 
 const GERADORES = {
-  ads_financeiro: gerarRelatorioAdsFinanceiroCompleto,
-  ads_metricas: gerarRelatorioAdsMetricasCompleto,
-  ads_metricas_ontem: (tenantId, opts = {}) => gerarRelatorioAdsMetricasCompleto(tenantId, { ...opts, frequencia: 'diario', diaAnterior: true }),
+  ads_metricas: (tenantId) => gerarResumoAdsPorBM(tenantId, { modo: 'manha' }),
+  ads_metricas_tarde: (tenantId) => gerarResumoAdsPorBM(tenantId, { modo: 'tarde' }),
   clinica_financeiro: gerarRelatorioClinicaFinanceiroGeral,
   clinica_agendamentos: gerarRelatorioClinicaAgendamentosCompleto,
   ads_saldo_baixo: gerarAlertaSaldoBaixo,
@@ -713,7 +610,7 @@ export function dividirRelatorio(texto, limite = LIMITE_MENSAGEM_WHATSAPP) {
   // cada conta comeca numa mensagem nova (bloco "RESUMO DA CONTA"); o rodape de avisos tambem
   const grupos = [];
   for (const b of blocos) {
-    const abreGrupo = b.includes('RESUMO DA CONTA:') || b.startsWith('ℹ️') || b.startsWith('⚠️');
+    const abreGrupo = b.includes('RESUMO DA CONTA:') || b.includes('RELATÓRIO META ADS') || b.startsWith('ℹ️') || b.startsWith('⚠️');
     if (!grupos.length || abreGrupo) grupos.push([b]); else grupos[grupos.length - 1].push(b);
   }
   const mensagens = [];
