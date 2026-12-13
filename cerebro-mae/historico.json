@@ -1728,5 +1728,13 @@
     "tipo": "funcao",
     "titulo": "Sonar Digital Lumia fase 1: app no ar (monitoramento somente leitura)",
     "conteudo": "App novo e separado (pasta sonar-digital-lumia, container sonar-digital na VPS com limite de 256 MB, volume sonar-dados). Telas: Início (KPIs, o que precisa de atenção com consequência e sugestão), Contas (23 contas reais, status e saldo), Campanhas, Alertas (config do aviso no WhatsApp: instância e número escolhidos, horário 24h ou janela), Configurações (conexões Meta e Google Ads preparado, troca de senha, histórico) e Clientes do app (estrutura multi-espaço pronta para vender). Regras de atenção reais já pegam saldo quase acabando e pagamento pendente. Decisão do dono: a IA nunca altera nada sem aprovação (tabela aprovacoes). Dados do Meta/WhatsApp vêm da Lumia pela porta /api/sonar-digital. PENDENTE: o dono criar o registro DNS sonardigital -> 69.62.96.13 (Hostinger) e então rodar ativar.sh; fase 2 (motor de alertas automáticos e envio no WhatsApp), fase 3 (criar campanha com aprovação), fase 4 (lançamentos e Conversions API), fase 5 (Gestor IA e relatórios)."
+  },
+  {
+    "chave": "sonar-digital:fase-2-alertas",
+    "modulo": "sonar-digital",
+    "data": "2026-12-13",
+    "tipo": "funcao",
+    "titulo": "Sonar Digital Lumia fase 2: motor de alertas e aviso grave no WhatsApp",
+    "conteudo": "Motor que a cada 10 min lê as contas pela Lumia, guarda cada alerta uma vez (chave por conta+tipo), marca como resolvido o que voltou ao normal e reabre se voltar. Se o dono ligar os avisos (padrão DESLIGADO), manda só os GRAVES no WhatsApp pela instância e número que ele escolheu, no horário 24h ou na janela escolhida (fora dela o aviso espera, não se perde); vários graves vão numa mensagem só, mínimo 10 min entre mensagens, máx. 12 por dia, 5 tentativas em falha. Leitura incompleta do Meta nunca resolve alerta. Tela Alertas ganhou verificar agora e histórico; menu mostra bolinha de graves abertos. 25 testes automáticos (motor com Lumia e relógio falsos). Acesso do dono trocado para Admin (senha definida por ele; senha inicial apagada). PENDENTE: o dono criar o DNS sonardigital -> 69.62.96.13 e rodar ativar.sh; só então ele consegue ligar os avisos pela tela. Fase 3: criar campanha com aprovação."
   }
 ]
