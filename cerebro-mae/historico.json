@@ -1688,5 +1688,21 @@
     "tipo": "melhoria",
     "titulo": "Relatórios Meta Ads viram resumo por BM, às 07h (dia anterior) e às 18h (dia até agora)",
     "conteudo": "Pedido do dono: sumir 'Meta Ads - Financeiro' e 'Dia Anterior (completo)'; 'Todas as Métricas das Campanhas' passa a ser curto e bonito, só das contas de anúncios ativas em Integrações, agrupado por BM/portfólio, no nível da conta (igual ao Gerenciador). Métricas: gasto no mês até agora e média por dia (sempre acumulado do mês), leads (conversas iniciadas), custo por lead, alcance, impressões, frequência, cliques (todos) e reproduções de vídeo 50/75/100%; mais 2-3 linhas de leitura estratégica por regra fixa (sem IA). Dois tipos: ads_metricas (07h, ontem) e ads_metricas_tarde (18h, hoje até o envio). Migração única (relatorio_migracoes): quem tinha 'Dia Anterior' ligado passa a receber o das 07h; o das 18h nasce DESLIGADO em todo cliente (dono liga na aba Relatórios). Alcance de BM com várias contas = soma das contas (a Meta não deduplica entre contas). PENDENTE: conferir o texto com dados reais no WhatsApp."
+  },
+  {
+    "chave": "mod:sonar-digital",
+    "hub": true,
+    "modulo": "sonar-digital",
+    "tipo": "contexto",
+    "titulo": "Módulo: Sonar Digital Lumia (gestor de tráfego com IA)",
+    "conteudo": "App EXTERNO e separado da Lumia (pasta sonar-digital-lumia do dono, sonardigital.lumia-marketing.com): monitora todas as contas Meta (e depois Google Ads), alertas em tempo real com aviso no WhatsApp, e futuramente cria campanhas e lançamentos digitais. Regra fixa do dono: a IA nunca altera nada sem pedir aprovação; só sugere, aconselha e alerta. Estrutura multi-espaço (pronta para vender a outros gestores). Usa a Lumia só pela porta /api/sonar-digital/*."
+  },
+  {
+    "chave": "sonar-digital:porta-leitura",
+    "modulo": "sonar-digital",
+    "data": "2026-12-13",
+    "tipo": "funcao",
+    "titulo": "Porta /api/sonar-digital/* para o app Sonar Digital Lumia (gestor de tráfego)",
+    "conteudo": "Pedido do dono: app separado Sonar Digital Lumia (sonardigital.lumia-marketing.com) para monitorar todas as contas de anúncio, alertar em tempo real e avisar no WhatsApp. A Lumia ganhou uma porta com chave própria (SONAR_DIGITAL_API_KEY, tenant SONAR_DIGITAL_TENANT_ID): GET contas (status e saldo), POST resumo (métricas por conta/período), GET campanhas, GET instancias (WhatsApp do dono) e POST whatsapp (aviso de texto por instância do dono, limite 20/min e 300/dia). Só leitura no Meta; o token nunca sai da Lumia; conta/instância alheia é recusada. Sem a chave responde 503. Testes: node --test scripts/teste-sonar-digital.mjs (9). Os testes pegaram data inexistente (31/02) aceita; corrigido. PENDENTE: criação/ativação de campanha entra só em fase futura, sempre com aprovação do dono."
   }
 ]

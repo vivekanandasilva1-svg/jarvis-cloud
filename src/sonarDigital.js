@@ -1,0 +1,268 @@
+// Porta de LEITURA (e envio de aviso por WhatsApp) do app "Sonar Digital Lumia" (app separado de gestao de trafego).
+// So o SERVIDOR do Sonar Digital chama aqui, com chave propria (SONAR_DIGITAL_API_KEY) - nunca o navegador de alguem.
+//   GET  /api/sonar-digital/contas      - todas as contas de anuncio do dono (Meta), com status e saldo
+//   POST /api/sonar-digital/resumo      - metricas por conta num periodo (hoje, ontem, 7 dias...)
+//   GET  /api/sonar-digital/campanhas   - campanhas de UMA conta, com status, orcamento e metricas do periodo
+//   GET  /api/sonar-digital/instancias  - numeros de WhatsApp (instancias) do dono, para escolher de qual sai o aviso
+//   POST /api/sonar-digital/whatsapp    - envia UM aviso de texto (so por instancia do proprio dono, so para numero de pessoa)
+// Regras de seguranca (aplicadas AQUI, para nao depender do outro app):
+//   - o token do Meta nunca sai da Lumia; so saem numeros ja filtrados
+//   - so contas do tenant dono (SONAR_DIGITAL_TENANT_ID); um id de conta alheio e recusado
+//   - SO LEITURA no Meta: nada aqui cria, altera, pausa ou ativa campanha/anuncio (isso so entra numa fase futura, com aprovacao)
+//   - WhatsApp: so texto, so instancia que pertence ao tenant, numero 55+DDD, limite por minuto e por dia
+// Nenhum import pesado no topo: Meta e Evolution so carregam na 1a chamada, e os testes injetam os deles.
+import express from 'express';
+import crypto from 'node:crypto';
+
+const FUSO = 'America/Sao_Paulo';
+const CACHE_MS = 3 * 60 * 1000;
+const MAX_CONTAS = 60;
+const MAX_DIAS_PERIODO = 93;
+
+export const hojeSP = (d = new Date()) => d.toLocaleDateString('en-CA', { timeZone: FUSO });
+export const somarDias = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const diasEntre = (de, ate) => Math.round((Date.parse(`${ate}T12:00:00Z`) - Date.parse(`${de}T12:00:00Z`)) / 86400000) + 1;
+const arred = (v, c = 2) => (v === null || v === undefined || !Number.isFinite(v) ? null : Math.round(v * 10 ** c) / 10 ** c);
+
+// status da conta de anuncio no Meta -> texto e gravidade
+export const STATUS_CONTA = {
+  1: { texto: 'Ativa', ok: true }, 2: { texto: 'Desativada', ok: false }, 3: { texto: 'Pagamento pendente', ok: false },
+  7: { texto: 'Em análise de risco', ok: false }, 8: { texto: 'Aguardando liquidação', ok: false }, 9: { texto: 'Período de carência', ok: false },
+  100: { texto: 'Em encerramento', ok: false }, 101: { texto: 'Encerrada', ok: false }, 201: { texto: 'Ativa', ok: true }, 202: { texto: 'Encerrada', ok: false },
+};
+
+// periodo pedido: { de, ate } em AAAA-MM-DD (valida formato, ordem, futuro e tamanho)
+export function validarPeriodo(de, ate, hoje = hojeSP()) {
+  const re = /^\d{4}-\d{2}-\d{2}$/;
+  if (!re.test(String(de)) || !re.test(String(ate))) return null;
+  const existe = (d) => { const t = Date.parse(`${d}T12:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d; }; // 31/02 nao existe
+  if (!existe(de) || !existe(ate)) return null;
+  if (de > ate || ate > hoje) return null;
+  const dias = diasEntre(de, ate);
+  if (dias > MAX_DIAS_PERIODO) return null;
+  return { de, ate, dias };
+}
+
+// a conta do Meta (listAdAccountsDetalhado) -> so o que o app precisa
+export function resumirConta(c) {
+  const codigo = Number(c.account_status);
+  const st = STATUS_CONTA[codigo] || { texto: `Status ${codigo}`, ok: false };
+  return {
+    id: String(c.id), nome: c.name || String(c.id), empresa: c.empresa || c.business_name || '',
+    statusCodigo: codigo, status: st.texto, ativa: st.ok, moeda: c.currency || 'BRL',
+    tipoConta: c.tipoConta || 'desconhecido',
+    saldoDisponivel: c.saldoDisponivel ?? null, valorEmAberto: c.valorEmAberto ?? null,
+    saldoTexto: c.saldoTexto || null, gastoTotal: arred(c.amountSpentReais),
+  };
+}
+
+// uma linha de insights -> metricas do padrao + resultado principal (lead, compra, conversa...)
+export function metricasDaLinha(deps, linha) {
+  const m = deps.normalizar(linha);
+  const r = linha ? deps.meta.extractResultsAndCPA(linha) : { tipo: null, resultados: 0, custoPorResultado: null };
+  return {
+    gasto: arred(m.gasto), impressoes: m.impressoes, alcance: m.alcance, frequencia: arred(m.frequencia),
+    cliques: m.cliques, cliquesLink: m.cliquesLink, ctr: arred(m.ctr), cpc: arred(m.cpc), cpm: arred(m.cpm),
+    conversas: m.conversas, custoPorConversa: arred(m.custoPorConversa),
+    resultados: r.resultados, tipoResultado: r.tipo, custoPorResultado: arred(r.custoPorResultado),
+  };
+}
+
+// roda tarefas com no maximo N ao mesmo tempo
+async function emLotes(itens, n, fn) {
+  const saida = new Array(itens.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, itens.length) }, async () => {
+    while (i < itens.length) { const k = i++; saida[k] = await fn(itens[k], k); }
+  }));
+  return saida;
+}
+
+export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, tenantId = Number(process.env.SONAR_DIGITAL_TENANT_ID || 1), agora = () => new Date() } = {}) {
+  const r = express.Router();
+  const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
+  const hashChave = chave ? hash(chave) : null;
+  const janela = [];
+  r.use('/api/sonar-digital', (req, res, next) => {
+    if (!hashChave) return res.status(503).json({ erro: 'Integração com o Sonar Digital Lumia desativada (sem SONAR_DIGITAL_API_KEY).' });
+    const recebida = String(req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    if (!recebida || !crypto.timingSafeEqual(hash(recebida), hashChave)) return res.status(401).json({ erro: 'Chave inválida.' });
+    const t = Date.now();
+    while (janela.length && t - janela[0] > 60000) janela.shift();
+    if (janela.length >= 90) return res.status(429).json({ erro: 'Muitas consultas. Tente em instantes.' });
+    janela.push(t);
+    next();
+  });
+  r.use('/api/sonar-digital', express.json({ limit: '20kb' }));
+
+  let cacheContas = { em: 0, dados: null };
+  async function contasDoTenant(forcar = false) {
+    if (!forcar && cacheContas.dados && Date.now() - cacheContas.em < 5 * 60 * 1000) return cacheContas.dados;
+    const { contas, falhas } = await deps.meta.listAdAccountsDetalhado(tenantId);
+    cacheContas = { em: Date.now(), dados: { mapa: new Map(contas.map((c) => [String(c.id), c])), falhas: (falhas || []).map((f) => ({ conexao: f.label, erro: String(f.erro || '').slice(0, 160) })) } };
+    return cacheContas.dados;
+  }
+
+  r.get('/api/sonar-digital/contas', async (req, res) => {
+    try {
+      const { mapa, falhas } = await contasDoTenant(req.query.atualizar === '1');
+      res.json({ contas: [...mapa.values()].map(resumirConta), falhas });
+    } catch (err) {
+      console.error(`[sonar-digital] listar contas: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui listar as contas de anúncio agora.' });
+    }
+  });
+
+  const cache = new Map();
+  const comCache = async (chaveCache, fn) => {
+    const antigo = cache.get(chaveCache);
+    if (antigo && Date.now() - antigo.em < CACHE_MS) return antigo.promessa;
+    const promessa = fn(); cache.set(chaveCache, { em: Date.now(), promessa });
+    promessa.catch(() => cache.delete(chaveCache));
+    if (cache.size > 200) for (const k of [...cache.keys()].slice(0, 100)) cache.delete(k);
+    return promessa;
+  };
+
+  r.post('/api/sonar-digital/resumo', async (req, res) => {
+    const per = validarPeriodo(req.body?.de, req.body?.ate, hojeSP(agora()));
+    if (!per) return res.status(400).json({ erro: 'Período inválido.' });
+    const pedidas = req.body?.contas;
+    if (pedidas !== undefined && (!Array.isArray(pedidas) || pedidas.length > MAX_CONTAS || pedidas.some((c) => !/^act_\d{3,20}$/.test(String(c))))) return res.status(400).json({ erro: 'Contas inválidas.' });
+    try {
+      const { mapa } = await contasDoTenant();
+      let ids = pedidas ? [...new Set(pedidas.map(String))] : [...mapa.values()].filter((c) => Number(c.account_status) === 1).map((c) => String(c.id)).slice(0, MAX_CONTAS);
+      if (ids.some((id) => !mapa.has(id))) return res.status(403).json({ erro: 'Uma das contas não pertence a este dono.' });
+      const dados = await comCache(`resumo|${ids.slice().sort().join(',')}|${per.de}|${per.ate}`, async () => {
+        const avisos = [];
+        const linhas = await emLotes(ids, 4, async (id) => {
+          try {
+            const l = await deps.meta.getInsights(tenantId, { objectId: id, objectType: 'account', level: 'account', since: per.de, until: per.ate });
+            return { id, nome: mapa.get(id).name || id, ...metricasDaLinha(deps, l[0]) };
+          } catch (err) {
+            console.error(`[sonar-digital] conta ${id}: ${String(err.message).slice(0, 140)}`);
+            avisos.push(`Não consegui ler a conta ${mapa.get(id).name || id} agora.`);
+            return null;
+          }
+        });
+        const lidas = linhas.filter(Boolean);
+        const soma = (k) => lidas.reduce((s, c) => s + (c[k] || 0), 0);
+        // alcance e frequencia de contas diferentes podem repetir a mesma pessoa: ficam so por conta
+        const total = { gasto: arred(soma('gasto')), impressoes: soma('impressoes'), cliques: soma('cliques'), conversas: soma('conversas'), resultados: soma('resultados') };
+        total.custoPorConversa = total.conversas > 0 ? arred(total.gasto / total.conversas) : null;
+        return { periodo: per, total, porConta: lidas, avisos };
+      });
+      res.json(dados);
+    } catch (err) {
+      console.error(`[sonar-digital] resumo: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui consultar o Meta agora. Tente de novo mais tarde.' });
+    }
+  });
+
+  r.get('/api/sonar-digital/campanhas', async (req, res) => {
+    const conta = String(req.query.conta || '');
+    if (!/^act_\d{3,20}$/.test(conta)) return res.status(400).json({ erro: 'Conta inválida.' });
+    const hoje = hojeSP(agora());
+    const per = validarPeriodo(req.query.de || hoje, req.query.ate || hoje, hoje);
+    if (!per) return res.status(400).json({ erro: 'Período inválido.' });
+    try {
+      const { mapa } = await contasDoTenant();
+      if (!mapa.has(conta)) return res.status(403).json({ erro: 'Essa conta não pertence a este dono.' });
+      const dados = await comCache(`camp|${conta}|${per.de}|${per.ate}`, async () => {
+        const [lista, linhas] = await Promise.all([
+          deps.meta.listCampaigns(tenantId, { accountId: conta }),
+          deps.meta.getInsights(tenantId, { objectId: conta, objectType: 'account', level: 'campaign', since: per.de, until: per.ate }).catch(() => []),
+        ]);
+        const porId = new Map(linhas.map((l) => [String(l.campaign_id), l]));
+        const campanhas = lista.map((c) => ({
+          id: String(c.id), nome: c.name, objetivo: c.objective || null, status: c.status, statusEfetivo: c.effective_status || c.status,
+          orcamentoDiario: c.daily_budget != null ? arred(Number(c.daily_budget) / 100) : null,
+          orcamentoTotal: c.lifetime_budget != null ? arred(Number(c.lifetime_budget) / 100) : null,
+          ...metricasDaLinha(deps, porId.get(String(c.id))),
+        })).sort((a, b) => (b.gasto || 0) - (a.gasto || 0));
+        return { conta: { id: conta, nome: mapa.get(conta).name }, periodo: per, campanhas };
+      });
+      res.json(dados);
+    } catch (err) {
+      console.error(`[sonar-digital] campanhas ${conta}: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui ler as campanhas agora.' });
+    }
+  });
+
+  // ---- WhatsApp: instancias do dono e envio de aviso ----
+  async function instanciasDoTenant() {
+    const todas = await deps.listarInstancias();
+    const minhas = [];
+    for (const i of todas) { if (await deps.instanciaPertence(tenantId, i.nome)) minhas.push(i); }
+    return minhas;
+  }
+  r.get('/api/sonar-digital/instancias', async (_req, res) => {
+    try {
+      const [minhas, padrao] = await Promise.all([instanciasDoTenant(), deps.configPadrao ? deps.configPadrao(tenantId) : {}]);
+      res.json({
+        instancias: minhas.map((i) => ({ nome: i.nome, numero: i.numero || null, conectada: i.status === 'open' })),
+        padrao: { instancia: padrao?.instanciaAtiva || null, numero: padrao?.numeroAdmin || null },
+      });
+    } catch (err) {
+      console.error(`[sonar-digital] instancias: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui listar os números de WhatsApp agora.' });
+    }
+  });
+
+  const LIMITE_MIN = 20; const LIMITE_DIA = 300;
+  const recentes = []; const dia = { d: '', n: 0 };
+  r.post('/api/sonar-digital/whatsapp', async (req, res) => {
+    const instancia = String(req.body?.instancia || '').trim();
+    const numero = String(req.body?.numero || '').replace(/\D/g, '');
+    const mensagem = String(req.body?.mensagem || '').trim();
+    if (!/^[\w.-]{1,60}$/.test(instancia)) return res.status(400).json({ erro: 'Instância inválida.' });
+    if (!/^55\d{10,11}$/.test(numero)) return res.status(400).json({ erro: 'Número inválido (use 55 + DDD + número).' });
+    if (!mensagem || mensagem.length > 1500) return res.status(400).json({ erro: 'Mensagem vazia ou longa demais.' });
+    if (!deps.enviarWhatsapp) return res.status(501).json({ erro: 'Envio de WhatsApp indisponível.' });
+    try {
+      if (!(await instanciasDoTenant()).some((i) => i.nome === instancia)) return res.status(403).json({ erro: 'Essa instância não pertence a este dono.' });
+    } catch { return res.status(502).json({ erro: 'Não consegui conferir a instância agora.' }); }
+    const t = Date.now();
+    while (recentes.length && t - recentes[0] > 60000) recentes.shift();
+    const hoje = hojeSP(agora());
+    if (dia.d !== hoje) { dia.d = hoje; dia.n = 0; }
+    if (recentes.length >= LIMITE_MIN || dia.n >= LIMITE_DIA) return res.status(429).json({ erro: 'Limite de envios atingido. Tente mais tarde.' });
+    recentes.push(t); dia.n++;
+    try {
+      await deps.enviarWhatsapp(instancia, numero, mensagem);
+      console.log(`[sonar-digital] WhatsApp enviado para ...${numero.slice(-4)} (${mensagem.length} caracteres)`);
+      res.json({ ok: true });
+    } catch (err) {
+      console.error(`[sonar-digital] WhatsApp para ...${numero.slice(-4)} falhou: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui enviar agora.' });
+    }
+  });
+  return r;
+}
+
+// roteador "de verdade" (usado pelo server.js): carrega Meta e Evolution so na primeira chamada
+let depsReais = null;
+async function carregarDeps() {
+  if (!depsReais) {
+    const [meta, metricas, evo, tenants, wa] = await Promise.all([import('./metaads.js'), import('./metaMetricas.js'), import('./evolutionApi.js'), import('./tenants.js'), import('./whatsappInstances.js')]);
+    depsReais = {
+      meta, normalizar: metricas.normalizarLinha,
+      listarInstancias: () => evo.listarInstancias(),
+      instanciaPertence: async (tenantId, nome) => (await tenants.resolverTenantPorInstancia(nome).catch(() => null)) === tenantId,
+      configPadrao: (tenantId) => wa.obterConfig(tenantId),
+      enviarWhatsapp: (instancia, numero, texto) => evo.enviarMensagemTextoPor(instancia, numero, texto),
+    };
+  }
+  return depsReais;
+}
+const interno = express.Router();
+let roteadorReal = null;
+interno.use(async (req, res, next) => {
+  if (!req.path.startsWith('/api/sonar-digital')) return next();
+  try {
+    if (!roteadorReal) roteadorReal = criarRouter(await carregarDeps());
+    roteadorReal(req, res, next);
+  } catch (err) {
+    console.error(`[sonar-digital] falha ao iniciar: ${err.message}`);
+    res.status(500).json({ erro: 'Integração indisponível.' });
+  }
+});
+export const router = interno;

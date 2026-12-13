@@ -60,6 +60,7 @@ import * as saldoIA from './saldoIA.js';
 import * as cerebro from './cerebro.js';
 import { router as cerebroMcpRouter } from './cerebroMcp.js';
 import { router as ocaRouter } from './oca.js';
+import { router as sonarDigitalRouter } from './sonarDigital.js';
 
 const execAsync = promisify(exec);
 
@@ -129,6 +130,8 @@ app.use(cerebroMcpRouter);
 // porta de LEITURA do app Oca Digital Lumia (app separado das clinicas): so le metricas do Meta ja filtradas. Tambem registrada
 // ANTES do auth geral porque tem chave propria (OCA_API_KEY, ver oca.js) - sem a chave configurada responde 503.
 app.use(ocaRouter);
+// porta do app Sonar Digital Lumia (gestor de trafego): chave propria SONAR_DIGITAL_API_KEY, so leitura no Meta (ver sonarDigital.js)
+app.use(sonarDigitalRouter);
 
 app.use(async (req, res, next) => {
   if (!process.env.SESSION_SECRET) return next(); // sem auth configurada, roda aberto (dev local sem Postgres)
