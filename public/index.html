@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="icon" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=20261210f" />
+  <link rel="stylesheet" href="style.css?v=20261213a" />
 </head>
 <body>
   <div id="loginScreen" class="login-screen">
@@ -270,6 +270,10 @@
           </button>
           <div class="sino-painel" id="sinoPainel" hidden>
             <div class="sino-painel-topo"><strong>Notificações</strong><span id="sinoTotal"></span></div>
+            <div class="sino-barra" id="sinoBarra" hidden>
+              <button type="button" id="sinoTodasVistas">✓ Marcar todas como vistas</button>
+              <button type="button" id="sinoApagarVistas">🗑 Apagar as vistas</button>
+            </div>
             <div id="sinoLista"><p class="agenda-vazia">Carregando...</p></div>
           </div>
         </div>
@@ -2469,8 +2473,22 @@
     </div>
   </div>
 
+  <div class="alerta-modal" id="alertaModal" role="alertdialog" aria-modal="true" aria-labelledby="alertaTitulo" hidden>
+    <div class="alerta-caixa">
+      <div class="alerta-nivel" id="alertaNivel">⚠️ AVISO IMPORTANTE</div>
+      <h2 id="alertaTitulo"></h2>
+      <p id="alertaMensagem"></p>
+      <div class="alerta-chegada" id="alertaChegada"></div>
+      <a class="alerta-recarregar" id="alertaRecarregar" href="#" target="_blank" rel="noopener noreferrer" hidden>Recarregar créditos ↗</a>
+      <div class="alerta-botoes">
+        <button type="button" class="alerta-principal" id="alertaEntendi">Entendi (marcar como vista)</button>
+        <button type="button" id="alertaDepois">Ver depois</button>
+        <button type="button" class="alerta-apagar" id="alertaApagar">🗑 Apagar</button>
+      </div>
+    </div>
+  </div>
   <script src="fundo-lumia.js?v=20261210f"></script>
-  <script src="app.js?v=20261210f"></script>
+  <script src="app.js?v=20261213a"></script>
   <script src="copiar-nome.js?v=20261123a"></script>
   <script src="rolagem.js?v=20261123b"></script>
   <script src="mobile.js?v=20261210f"></script>

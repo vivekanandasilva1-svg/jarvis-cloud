@@ -47,6 +47,7 @@ import * as resgate from './resgate.js';
 import * as orcAbertos from './orcAbertos.js';
 import * as retorno from './retorno.js';
 import * as metaSaude from './metaSaude.js';
+import * as notificacoesApp from './notificacoesApp.js';
 import * as indicacoesIA from './indicacoesIA.js';
 import * as aniversariantes from './aniversariantes.js';
 import * as gestao from './gestao.js';
@@ -3889,28 +3890,76 @@ async function faltasRecentes(tenantId) {
   return lista;
 }
 
+function dataHoraBR(valor) {
+  const d = new Date(valor);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('pt-BR', { timeZone: 'America/Maceio', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+}
+
 app.get('/api/notificacoes', async (req, res) => {
   try {
     const [resumo, faltas] = await Promise.all([crm.resumoNotificacoes(req.tenantId), faltasRecentes(req.tenantId)]);
     const tenant = await tenants.obterPorId(req.tenantId);
     const alertas = [];
+    const hojeISO = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Maceio' });
     if (tenant?.super_admin) {
       const saldo = await saldoIA.obterSituacao().catch(() => null);
       if (creditoEsgotado() || saldo?.nivel === 'zerado') {
-        alertas.push({ tipo: 'creditos', recarregar: true, titulo: 'IA sem créditos na Anthropic', detalhe: 'O Auto Atendimento e a Lumia pararam de responder. Recarregue os créditos - as mensagens dos leads ficam guardadas e são respondidas sozinhas depois.' });
+        alertas.push({ chave: `creditos:${hojeISO}`, tipo: 'creditos', gravidade: 'grave', recarregar: true, titulo: 'IA sem créditos na Anthropic', detalhe: 'O Auto Atendimento e a Lumia pararam de responder. Recarregue os créditos - as mensagens dos leads ficam guardadas e são respondidas sozinhas depois.' });
       } else if (saldo?.nivel === 'baixo') {
-        alertas.push({ tipo: 'saldo-baixo', recarregar: true, titulo: `Saldo da IA baixo (~US$ ${saldo.saldoUsd.toFixed(2)})`, detalhe: 'Recarregue antes que acabe e a IA pare de responder.' });
+        alertas.push({ chave: `saldo-baixo:${hojeISO}`, tipo: 'saldo-baixo', gravidade: 'importante', recarregar: true, titulo: `Saldo da IA baixo (~US$ ${saldo.saldoUsd.toFixed(2)})`, detalhe: 'Recarregue antes que acabe e a IA pare de responder.' });
       }
     }
     // saude das contas de anuncios do Meta (so o dono da conta ve; vem do monitor em metaSaude.js)
     if (!(req.operadorId > 0)) {
-      for (const a of await metaSaude.listarAbertos(req.tenantId).catch(() => [])) alertas.push({ tipo: 'meta-ads', titulo: `Meta Ads · ${a.cliente || a.conta_nome}: ${a.titulo}`, detalhe: a.detalhe });
+      for (const a of await metaSaude.listarAbertos(req.tenantId).catch(() => [])) {
+        alertas.push({ chave: `meta:${a.conta_id}:${a.tipo}:${a.nivel}`, tipo: 'meta-ads', gravidade: a.nivel === 'critico' ? 'grave' : 'importante', titulo: `Meta Ads · ${a.cliente || a.conta_nome}: ${a.titulo}`, detalhe: a.detalhe, quando: a.criado_em });
+      }
     }
-    const total = alertas.length + resumo.naoLidas.length + resumo.retornos.length + resumo.preAgendamentos.length + faltas.length;
-    res.json({ total, ...resumo, faltas, alertas });
+
+    // tudo que o sino mostra vira um item com chave estavel, data de chegada e estado (visto/apagado) - ver notificacoesApp.js
+    const itens = [];
+    for (const a of alertas) itens.push({ chave: a.chave, tipo: a.tipo, gravidade: a.gravidade, titulo: `⚠️ ${a.titulo}`, detalhe: a.detalhe, acao: a.recarregar ? { tipo: 'recarregar' } : null, quando: a.quando });
+    for (const r of resumo.retornos) {
+      const nota = r.retorno_nota ? ` - ${r.retorno_nota}` : '';
+      itens.push({ chave: `retorno:${r.id}:${new Date(r.retorno_em).toISOString()}`, tipo: 'retorno', gravidade: 'normal', titulo: `⏰ Retorno: ${r.nome || r.numero}`, detalhe: `${dataHoraBR(r.retorno_em)}${nota}${r.retorno_disparado_em ? ' · IA já retomou' : ''}`, acao: { tipo: 'contato', id: r.id }, quando: r.retorno_em });
+    }
+    for (const m of resumo.naoLidas) {
+      itens.push({ chave: `msg:${m.id}:${new Date(m.ultima_entrada_em).toISOString()}`, tipo: 'mensagem', gravidade: 'normal', titulo: `💬 ${m.nome || m.numero}`, detalhe: m.ultima_mensagem, acao: { tipo: 'contato', id: m.id }, quando: m.ultima_entrada_em });
+    }
+    for (const p of resumo.preAgendamentos) {
+      const pa = p.pre_agendamento || {};
+      const [, mes, dia] = (pa.data || '').split('-');
+      itens.push({ chave: `preag:${p.id}:${pa.data || ''}:${pa.de || ''}`, tipo: 'pre-agendamento', gravidade: 'normal', titulo: `📅 Pré-agendamento: ${p.nome || p.numero}`, detalhe: pa.data ? `${dia}/${mes} ${pa.de || ''}${pa.medico ? ` - ${pa.medico}` : ''} · aguardando confirmação` : 'sem horário anotado · aguardando confirmação', acao: { tipo: 'contato', id: p.id } });
+    }
+    for (const f of faltas) {
+      const [, mes, dia] = (f.data || '').split('-');
+      itens.push({ chave: `falta:${f.paciente}:${f.data}:${f.hora}`, tipo: 'falta', gravidade: 'normal', titulo: `❌ Falta: ${f.paciente || 'Paciente'}`, detalhe: `faltou em ${dia}/${mes} ${f.hora || ''} - vale tentar reagendar` });
+    }
+    const lista = await notificacoesApp.sincronizar(req.tenantId, req.operadorId > 0 ? req.operadorId : 0, itens);
+    const naoVistas = lista.filter((i) => !i.lida).length;
+    res.json({ total: naoVistas, itens: lista, ...resumo, faltas, alertas });
   } catch (err) {
     res.status(500).json({ erro: err.message });
   }
+});
+
+// vista / nao vista, apagar, marcar todas - sempre do usuario logado (dono ou colaborador)
+const usuarioDasNotificacoes = (req) => (req.operadorId > 0 ? req.operadorId : 0);
+app.post('/api/notificacoes/vistas', async (req, res) => {
+  try { await notificacoesApp.marcarTodasVistas(req.tenantId, usuarioDasNotificacoes(req)); res.json({ ok: true }); } catch (err) { res.status(500).json({ erro: err.message }); }
+});
+app.post('/api/notificacoes/apagar-vistas', async (req, res) => {
+  try { res.json({ ok: true, apagadas: await notificacoesApp.apagarVistas(req.tenantId, usuarioDasNotificacoes(req)) }); } catch (err) { res.status(500).json({ erro: err.message }); }
+});
+app.post('/api/notificacoes/:id/vista', async (req, res) => {
+  try { await notificacoesApp.marcarVista(req.tenantId, usuarioDasNotificacoes(req), Number(req.params.id), req.body?.vista !== false); res.json({ ok: true }); } catch (err) { res.status(500).json({ erro: err.message }); }
+});
+app.post('/api/notificacoes/:id/avisada', async (req, res) => {
+  try { await notificacoesApp.marcarAvisada(req.tenantId, usuarioDasNotificacoes(req), Number(req.params.id)); res.json({ ok: true }); } catch (err) { res.status(500).json({ erro: err.message }); }
+});
+app.delete('/api/notificacoes/:id', async (req, res) => {
+  try { await notificacoesApp.apagar(req.tenantId, usuarioDasNotificacoes(req), Number(req.params.id)); res.json({ ok: true }); } catch (err) { res.status(500).json({ erro: err.message }); }
 });
 
 app.post('/api/crm/contatos/:id/auto', async (req, res) => {

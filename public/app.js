@@ -6516,33 +6516,133 @@ const sinoTotal = document.getElementById('sinoTotal');
 let sinoIniciado = false;
 const URL_RECARGA_ANTHROPIC = 'https://platform.claude.com/settings/billing'; // Console da Anthropic: Plans & Billing
 
-function sinoSecao(titulo) {
-  const h = document.createElement('div');
-  h.className = 'sino-secao';
-  h.textContent = titulo;
-  sinoLista.appendChild(h);
+// "Hoje 14:32", "Ontem 09:10" ou "12/12 18:40" - a data em que o aviso chegou (fuso de Maceio)
+function sinoFormatarChegada(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const dia = (x) => x.toLocaleDateString('en-CA', { timeZone: 'America/Maceio' });
+  const hora = d.toLocaleTimeString('pt-BR', { timeZone: 'America/Maceio', hour: '2-digit', minute: '2-digit', hour12: false });
+  const hoje = new Date();
+  if (dia(d) === dia(hoje)) return `Hoje ${hora}`;
+  if (dia(d) === dia(new Date(hoje.getTime() - 24 * 60 * 60 * 1000))) return `Ontem ${hora}`;
+  return `${d.toLocaleDateString('pt-BR', { timeZone: 'America/Maceio', day: '2-digit', month: '2-digit' })} ${hora}`;
 }
 
-function sinoItem(titulo, detalhe, classe, aoClicar, recarregar) {
+async function sinoChamar(metodo, caminho, corpo) {
+  try {
+    await fetch(caminho, { method: metodo, headers: { 'Content-Type': 'application/json', 'x-app-password': appPassword }, body: corpo ? JSON.stringify(corpo) : undefined });
+  } catch { /* sem rede: o proximo ciclo mostra o estado real */ }
+}
+
+function sinoExecutarAcao(item) {
+  if (item.acao?.tipo === 'contato') sinoAbrirContato(item.acao.id);
+}
+
+function sinoCriarBotao(rotulo, titulo, aoClicar) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'sino-acao';
+  b.textContent = rotulo;
+  b.title = titulo;
+  b.setAttribute('aria-label', titulo);
+  b.addEventListener('click', (ev) => { ev.stopPropagation(); aoClicar(); });
+  return b;
+}
+
+function sinoCriarItem(item) {
   const el = document.createElement('div');
-  el.className = `sino-item ${classe || ''}`;
-  el.textContent = titulo;
-  if (detalhe) {
+  el.className = `sino-item ${item.gravidade === 'grave' ? 'vermelho' : item.gravidade === 'importante' ? 'laranja' : ''} ${item.lida ? 'lida' : 'nao-lida'}`;
+  const corpo = document.createElement('div');
+  corpo.className = 'sino-item-corpo';
+  const titulo = document.createElement('strong');
+  titulo.textContent = item.titulo;
+  corpo.appendChild(titulo);
+  if (item.detalhe) {
     const small = document.createElement('small');
-    small.textContent = detalhe;
-    el.appendChild(small);
+    small.textContent = item.detalhe;
+    corpo.appendChild(small);
   }
-  if (recarregar) {
+  const data = document.createElement('span');
+  data.className = 'sino-data';
+  data.textContent = `🕒 Chegou: ${sinoFormatarChegada(item.criado_em)}`;
+  corpo.appendChild(data);
+  if (item.acao?.tipo === 'recarregar') {
     const a = document.createElement('a');
     a.className = 'sino-recarregar';
     a.href = URL_RECARGA_ANTHROPIC;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     a.textContent = 'Recarregar créditos ↗';
-    el.appendChild(a);
+    a.addEventListener('click', (ev) => ev.stopPropagation());
+    corpo.appendChild(a);
   }
-  if (aoClicar) el.addEventListener('click', aoClicar);
-  sinoLista.appendChild(el);
+  el.appendChild(corpo);
+  const acoes = document.createElement('div');
+  acoes.className = 'sino-item-acoes';
+  acoes.appendChild(sinoCriarBotao(item.lida ? '↺' : '✓', item.lida ? 'Marcar como não vista' : 'Marcar como vista', async () => {
+    await sinoChamar('POST', `/api/notificacoes/${item.id}/vista`, { vista: !item.lida });
+    atualizarSino();
+  }));
+  acoes.appendChild(sinoCriarBotao('🗑', 'Apagar notificação', async () => {
+    await sinoChamar('DELETE', `/api/notificacoes/${item.id}`);
+    atualizarSino();
+  }));
+  el.appendChild(acoes);
+  // clicar no aviso: marca como visto e abre o que ele pede (conversa, etc.)
+  el.addEventListener('click', async () => {
+    if (!item.lida) await sinoChamar('POST', `/api/notificacoes/${item.id}/vista`, { vista: true });
+    sinoExecutarAcao(item);
+    atualizarSino();
+  });
+  return el;
+}
+
+// ---------- Telinha de alerta (avisos GRAVES e IMPORTANTES ainda nao vistos) ----------
+const alertaModal = document.getElementById('alertaModal');
+const alertaFila = [];
+let alertaAtual = null;
+
+function alertaMostrarProximo() {
+  if (alertaAtual || !alertaFila.length || !alertaModal) return;
+  alertaAtual = alertaFila.shift();
+  const grave = alertaAtual.gravidade === 'grave';
+  alertaModal.classList.toggle('grave', grave);
+  document.getElementById('alertaNivel').textContent = grave ? '🚨 ALERTA GRAVE' : '⚠️ AVISO IMPORTANTE';
+  document.getElementById('alertaTitulo').textContent = alertaAtual.titulo.replace(/^⚠️\s*/, '');
+  document.getElementById('alertaMensagem').textContent = alertaAtual.detalhe || '';
+  document.getElementById('alertaChegada').textContent = `🕒 Chegou: ${sinoFormatarChegada(alertaAtual.criado_em)}`;
+  const recarregar = document.getElementById('alertaRecarregar');
+  recarregar.hidden = alertaAtual.acao?.tipo !== 'recarregar';
+  recarregar.href = URL_RECARGA_ANTHROPIC;
+  alertaModal.hidden = false;
+  document.getElementById('alertaEntendi').focus();
+}
+
+async function alertaFechar(acao) {
+  const item = alertaAtual;
+  if (!item) return;
+  alertaModal.hidden = true;
+  alertaAtual = null;
+  if (acao === 'entendi') await sinoChamar('POST', `/api/notificacoes/${item.id}/vista`, { vista: true });
+  else if (acao === 'apagar') await sinoChamar('DELETE', `/api/notificacoes/${item.id}`);
+  else await sinoChamar('POST', `/api/notificacoes/${item.id}/avisada`); // "depois": nao abre de novo sozinho, segue no sino
+  atualizarSino();
+  alertaMostrarProximo();
+}
+if (alertaModal) {
+  document.getElementById('alertaEntendi').addEventListener('click', () => alertaFechar('entendi'));
+  document.getElementById('alertaApagar').addEventListener('click', () => alertaFechar('apagar'));
+  document.getElementById('alertaDepois').addEventListener('click', () => alertaFechar('depois'));
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && alertaAtual) alertaFechar('depois'); });
+}
+
+function sinoEnfileirarAlertas(itens) {
+  for (const i of itens) {
+    if (i.gravidade === 'normal' || i.lida || i.avisada) continue;
+    if (alertaAtual?.id === i.id || alertaFila.some((x) => x.id === i.id)) continue;
+    alertaFila.push(i);
+  }
+  alertaMostrarProximo();
 }
 
 async function sinoAbrirContato(id) {
@@ -6563,48 +6663,29 @@ async function atualizarSino() {
     const res = await fetch('/api/notificacoes', { headers: { 'x-app-password': appPassword } });
     if (!res.ok) return;
     const d = await res.json();
-    sinoBadge.hidden = !d.total;
+    const itens = d.itens || [];
+    const naoVistas = itens.filter((i) => !i.lida).length;
+    sinoBadge.hidden = !naoVistas;
+    sinoBadge.textContent = naoVistas > 9 ? '9+' : String(naoVistas);
     if (tabConversas.hidden) atualizarBadgeConversas(d.naoLidas?.length || 0);
-    sinoTotal.textContent = d.total ? `${d.total} pendente(s)` : '';
+    sinoTotal.textContent = itens.length ? `${naoVistas} não vista(s)` : '';
+    const barra = document.getElementById('sinoBarra');
+    if (barra) barra.hidden = !itens.length;
     sinoLista.textContent = '';
-    if (!d.total) {
+    if (!itens.length) {
       const vazio = document.createElement('p');
       vazio.className = 'agenda-vazia';
-      vazio.textContent = 'Tudo em dia - nenhuma pendência.';
+      vazio.textContent = 'Tudo em dia - nenhuma notificação.';
       sinoLista.appendChild(vazio);
       return;
     }
-    if (d.alertas?.length) {
-      sinoSecao('Atenção');
-      for (const a of d.alertas) sinoItem(`⚠️ ${a.titulo}`, a.detalhe, 'vermelho', null, a.recarregar);
-    }
-    if (d.retornos.length) {
-      sinoSecao('Alertas de retorno de hoje');
-      for (const r of d.retornos) {
-        sinoItem(`⏰ ${r.nome || r.numero}`, `${crmFormatarRetorno(r.retorno_em)}${r.retorno_nota ? ` - ${r.retorno_nota}` : ''}${r.retorno_disparado_em ? ' · IA já retomou' : ''}`, 'laranja', () => sinoAbrirContato(r.id));
-      }
-    }
-    if (d.naoLidas.length) {
-      sinoSecao('Mensagens novas');
-      for (const m of d.naoLidas) sinoItem(m.nome || m.numero, m.ultima_mensagem, '', () => sinoAbrirContato(m.id));
-    }
-    if (d.preAgendamentos.length) {
-      sinoSecao('Pré-agendamentos aguardando confirmação');
-      for (const p of d.preAgendamentos) {
-        const pa = p.pre_agendamento || {};
-        const [, mes, dia] = (pa.data || '').split('-');
-        sinoItem(p.nome || p.numero, pa.data ? `${dia}/${mes} ${pa.de || ''}${pa.medico ? ` - ${pa.medico}` : ''}` : 'sem horário anotado', '', () => sinoAbrirContato(p.id));
-      }
-    }
-    if (d.faltas.length) {
-      sinoSecao('Faltas recentes (Clinicorp)');
-      for (const f of d.faltas) {
-        const [, mes, dia] = (f.data || '').split('-');
-        sinoItem(f.paciente || 'Paciente', `faltou em ${dia}/${mes} ${f.hora || ''} - vale tentar reagendar`, 'vermelho');
-      }
-    }
+    for (const item of itens) sinoLista.appendChild(sinoCriarItem(item));
+    sinoEnfileirarAlertas(itens);
   } catch { /* sem rede / sessao expirada - tenta de novo no proximo ciclo */ }
 }
+
+document.getElementById('sinoTodasVistas')?.addEventListener('click', async () => { await sinoChamar('POST', '/api/notificacoes/vistas'); atualizarSino(); });
+document.getElementById('sinoApagarVistas')?.addEventListener('click', async () => { await sinoChamar('POST', '/api/notificacoes/apagar-vistas'); atualizarSino(); });
 
 sinoBtn.addEventListener('click', (ev) => {
   ev.stopPropagation();

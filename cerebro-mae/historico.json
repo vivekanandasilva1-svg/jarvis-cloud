@@ -1712,5 +1712,13 @@
     "tipo": "melhoria",
     "titulo": "Tela de login fica dourada; só os detalhes viram prata líquido grafite",
     "conteudo": "Pedido do dono: o login passou a seguir o app por dentro - dourado fixo e só detalhes no ciclo ouro -> prata líquido grafite. Antes o ciclo rodava na tela inteira (.login-screen) e tudo mudava junto. Agora o ciclo roda só na logo com anel de LED, no título 'Lumia' (metal líquido), no filete e na luz que gira na borda do cartão; cartão, campos, botão Entrar, linhas de circuito e gotas de fundo ficam dourados fixos. Cuidado técnico: regra 'animation' sobrescreve a outra, então cada peça lista o seu movimento próprio junto com cicloOuroPrata. A logo PNG passou de 10 s para 12 s para ficar no mesmo ritmo do resto."
+  },
+  {
+    "chave": "app:central-notificacoes-data-vista-apagar-alerta",
+    "modulo": "app",
+    "data": "2026-12-13",
+    "tipo": "melhoria",
+    "titulo": "Sino de notificações: data de chegada, marcar como vista, apagar e telinha de alerta para avisos graves",
+    "conteudo": "Pedido do dono. Antes o sino só listava pendências calculadas na hora (sem data, sem estado). Agora cada aviso ganha chave estável e estado por cliente e por usuário (tabela app_notificacoes, src/notificacoesApp.js): data em que chegou ('Hoje 14:32'), botão ✓ marcar como vista (e ↺ desfazer), 🗑 apagar, 'Marcar todas como vistas' e 'Apagar as vistas'; clicar no aviso marca como visto e abre a conversa. O selo do sino passou a contar só as NÃO vistas. Avisos GRAVES (IA sem créditos, conta Meta crítica) e IMPORTANTES (saldo da IA baixo, Meta em atenção) ainda não vistos abrem uma telinha de alerta pulsando, com a mensagem, a data e os botões Entendi / Ver depois / Apagar; a telinha não repete (avisada_em). A chave leva o que identifica o aviso (mensagem + horário dela), então mensagem nova do mesmo contato é aviso novo mesmo que o anterior tenha sido apagado; avisos de créditos/saldo renovam por dia. PENDENTE: conferir com aviso real de crédito/Meta em produção."
   }
 ]
