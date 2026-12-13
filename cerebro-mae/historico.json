@@ -1720,5 +1720,13 @@
     "tipo": "melhoria",
     "titulo": "Sino de notificações: data de chegada, marcar como vista, apagar e telinha de alerta para avisos graves",
     "conteudo": "Pedido do dono. Antes o sino só listava pendências calculadas na hora (sem data, sem estado). Agora cada aviso ganha chave estável e estado por cliente e por usuário (tabela app_notificacoes, src/notificacoesApp.js): data em que chegou ('Hoje 14:32'), botão ✓ marcar como vista (e ↺ desfazer), 🗑 apagar, 'Marcar todas como vistas' e 'Apagar as vistas'; clicar no aviso marca como visto e abre a conversa. O selo do sino passou a contar só as NÃO vistas. Avisos GRAVES (IA sem créditos, conta Meta crítica) e IMPORTANTES (saldo da IA baixo, Meta em atenção) ainda não vistos abrem uma telinha de alerta pulsando, com a mensagem, a data e os botões Entendi / Ver depois / Apagar; a telinha não repete (avisada_em). A chave leva o que identifica o aviso (mensagem + horário dela), então mensagem nova do mesmo contato é aviso novo mesmo que o anterior tenha sido apagado; avisos de créditos/saldo renovam por dia. PENDENTE: conferir com aviso real de crédito/Meta em produção."
+  },
+  {
+    "chave": "sonar-digital:fase-1-monitoramento",
+    "modulo": "sonar-digital",
+    "data": "2026-12-13",
+    "tipo": "funcao",
+    "titulo": "Sonar Digital Lumia fase 1: app no ar (monitoramento somente leitura)",
+    "conteudo": "App novo e separado (pasta sonar-digital-lumia, container sonar-digital na VPS com limite de 256 MB, volume sonar-dados). Telas: Início (KPIs, o que precisa de atenção com consequência e sugestão), Contas (23 contas reais, status e saldo), Campanhas, Alertas (config do aviso no WhatsApp: instância e número escolhidos, horário 24h ou janela), Configurações (conexões Meta e Google Ads preparado, troca de senha, histórico) e Clientes do app (estrutura multi-espaço pronta para vender). Regras de atenção reais já pegam saldo quase acabando e pagamento pendente. Decisão do dono: a IA nunca altera nada sem aprovação (tabela aprovacoes). Dados do Meta/WhatsApp vêm da Lumia pela porta /api/sonar-digital. PENDENTE: o dono criar o registro DNS sonardigital -> 69.62.96.13 (Hostinger) e então rodar ativar.sh; fase 2 (motor de alertas automáticos e envio no WhatsApp), fase 3 (criar campanha com aprovação), fase 4 (lançamentos e Conversions API), fase 5 (Gestor IA e relatórios)."
   }
 ]
