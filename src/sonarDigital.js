@@ -5,6 +5,9 @@
 //   GET  /api/sonar-digital/campanhas   - campanhas de UMA conta, com status, orcamento e metricas do periodo
 //   GET  /api/sonar-digital/instancias  - numeros de WhatsApp (instancias) do dono, para escolher de qual sai o aviso
 //   POST /api/sonar-digital/whatsapp    - envia UM aviso de texto (so por instancia do proprio dono, so para numero de pessoa)
+//   GET  /api/sonar-digital/paginas     - paginas do Facebook que a conta pode promover (id e nome)
+//   GET  /api/sonar-digital/localizacoes?q= - busca cidades/bairros do Brasil (para segmentar por localizacao)
+//   POST /api/sonar-digital/ia          - conversa com a IA (planejador de campanhas); modelo fixo aqui, so texto, com limite
 // Regras de seguranca (aplicadas AQUI, para nao depender do outro app):
 //   - o token do Meta nunca sai da Lumia; so saem numeros ja filtrados
 //   - so contas do tenant dono (SONAR_DIGITAL_TENANT_ID); um id de conta alheio e recusado
@@ -16,6 +19,7 @@ import crypto from 'node:crypto';
 
 const FUSO = 'America/Sao_Paulo';
 const CACHE_MS = 3 * 60 * 1000;
+const MODELO_IA = 'claude-sonnet-5-5';
 const MAX_CONTAS = 60;
 const MAX_DIAS_PERIODO = 93;
 
@@ -235,6 +239,54 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
       res.status(502).json({ erro: 'Não consegui enviar agora.' });
     }
   });
+
+  // ---- apoio ao planejador de campanhas (SO LEITURA) ----
+  r.get('/api/sonar-digital/paginas', async (req, res) => {
+    const conta = String(req.query.conta || '');
+    if (!/^act_\d{3,20}$/.test(conta)) return res.status(400).json({ erro: 'Conta inválida.' });
+    try {
+      const { mapa } = await contasDoTenant();
+      if (!mapa.has(conta)) return res.status(403).json({ erro: 'Essa conta não pertence a este dono.' });
+      res.json({ paginas: (await comCache(`pag|${conta}`, () => deps.meta.paginasDetalhadoDaConta(tenantId, conta))).slice(0, 25) });
+    } catch (err) {
+      console.error(`[sonar-digital] paginas ${conta}: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui listar as páginas dessa conta agora.' });
+    }
+  });
+  r.get('/api/sonar-digital/localizacoes', async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2 || q.length > 60) return res.status(400).json({ erro: 'Digite pelo menos 2 letras.' });
+    try { res.json({ locais: await comCache(`loc|${q.toLowerCase()}`, () => deps.meta.buscarLocalizacoes(tenantId, q)) }); }
+    catch (err) {
+      console.error(`[sonar-digital] localizacoes: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui buscar locais agora.' });
+    }
+  });
+
+  // IA do planejador: o modelo e fixo AQUI (o outro app nao escolhe), so texto (sem ferramentas), com limite por minuto e por dia
+  const LIMITE_IA_MIN = 6; const LIMITE_IA_DIA = 120;
+  const chamadasIa = []; const diaIa = { d: '', n: 0 };
+  r.post('/api/sonar-digital/ia', async (req, res) => {
+    const sistema = String(req.body?.sistema || '').slice(0, 20000);
+    const mensagens = req.body?.mensagens;
+    if (!sistema || !Array.isArray(mensagens) || !mensagens.length || mensagens.length > 12 || mensagens.some((m) => !['user', 'assistant'].includes(m?.role) || typeof m?.content !== 'string' || m.content.length > 12000)) return res.status(400).json({ erro: 'Pedido inválido.' });
+    if (!deps.ia) return res.status(501).json({ erro: 'IA indisponível.' });
+    const t = Date.now();
+    while (chamadasIa.length && t - chamadasIa[0] > 60000) chamadasIa.shift();
+    const hoje = hojeSP(agora());
+    if (diaIa.d !== hoje) { diaIa.d = hoje; diaIa.n = 0; }
+    if (chamadasIa.length >= LIMITE_IA_MIN || diaIa.n >= LIMITE_IA_DIA) return res.status(429).json({ erro: 'Limite de planos atingido. Tente mais tarde.' });
+    chamadasIa.push(t); diaIa.n++;
+    try {
+      const resp = await deps.ia.messages.create({ model: MODELO_IA, max_tokens: 3000, system: sistema, messages: mensagens.map((m) => ({ role: m.role, content: m.content })), _uso: { tenantId, modulo: 'sonar-digital' } });
+      const texto = (resp?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+      res.json({ texto, parou: resp?.stop_reason || null });
+    } catch (err) {
+      console.error(`[sonar-digital] IA falhou: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui falar com a IA agora.' });
+    }
+  });
+
   return r;
 }
 
@@ -242,9 +294,9 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
 let depsReais = null;
 async function carregarDeps() {
   if (!depsReais) {
-    const [meta, metricas, evo, tenants, wa] = await Promise.all([import('./metaads.js'), import('./metaMetricas.js'), import('./evolutionApi.js'), import('./tenants.js'), import('./whatsappInstances.js')]);
+    const [meta, metricas, evo, tenants, wa, cliente] = await Promise.all([import('./metaads.js'), import('./metaMetricas.js'), import('./evolutionApi.js'), import('./tenants.js'), import('./whatsappInstances.js'), import('./anthropicClient.js')]);
     depsReais = {
-      meta, normalizar: metricas.normalizarLinha,
+      meta, normalizar: metricas.normalizarLinha, ia: cliente.anthropic,
       listarInstancias: () => evo.listarInstancias(),
       instanciaPertence: async (tenantId, nome) => (await tenants.resolverTenantPorInstancia(nome).catch(() => null)) === tenantId,
       configPadrao: (tenantId) => wa.obterConfig(tenantId),

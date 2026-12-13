@@ -214,6 +214,27 @@ export async function paginasDaConta(tenantId, accountId) {
   return (data.data || []).map((p) => p.name).filter(Boolean);
 }
 
+// paginas (id e nome) que a conta pode promover - o Sonar Digital usa para o plano de campanha (SO LEITURA)
+export async function paginasDetalhadoDaConta(tenantId, accountId) {
+  const acc = normalizeAccountId(accountId);
+  const data = await requestForId(tenantId, accountTokenCache, acc, 'GET', `/${acc}/promote_pages`, { query: { fields: 'id,name', limit: 25 } });
+  return (data.data || []).map((p) => ({ id: String(p.id), nome: p.name }));
+}
+
+// busca de cidades/bairros/regioes do Brasil para segmentar por localizacao (SO LEITURA; qualquer token do tenant serve)
+export async function buscarLocalizacoes(tenantId, termo) {
+  const sets = await tokenSets(tenantId);
+  if (!sets.length) throw new Error('Esse cliente nao tem nenhuma conta de anuncio (Meta Ads) conectada.');
+  let ultimo;
+  for (const set of sets) {
+    try {
+      const d = await callWithToken(set.token, 'GET', '/search', { query: { type: 'adgeolocation', q: termo, location_types: JSON.stringify(['city', 'subcity', 'neighborhood', 'region']), country_code: 'BR', limit: 8 } });
+      return (d.data || []).map((l) => ({ chave: String(l.key), nome: l.name, tipo: l.type, regiao: l.region || '', pais: l.country_code || 'BR' }));
+    } catch (err) { ultimo = err; }
+  }
+  throw ultimo;
+}
+
 export async function listCampaigns(tenantId, { accountId, status } = {}) {
   const acc = normalizeAccountId(accountId);
   const data = await requestForId(tenantId, accountTokenCache, acc, 'GET', `/${acc}/campaigns`, {

@@ -8,7 +8,7 @@ import { normalizarLinha, ACAO_CONVERSA } from '../src/metaMetricas.js';
 
 const CHAVE = 'chave-de-teste-bem-longa-0123456789';
 const HOJE = '2026-12-13';
-let servidor; let base; let envios; let chamadasMeta; let semMeta;
+let servidor; let base; let envios; let chamadasMeta; let semMeta; let chamadasIa = []; let iaFalha = false;
 const linha = (o) => ({ spend: String(o.gasto), impressions: String(o.imp), reach: String(o.alc), frequency: '1.5', clicks: String(o.cl), actions: o.conv ? [{ action_type: ACAO_CONVERSA, value: String(o.conv) }] : [], ...(o.camp ? { campaign_id: o.camp } : {}) });
 const CONTAS = [
   { id: 'act_111', name: 'Conta A', empresa: 'BM A', account_status: 1, currency: 'BRL', amountSpentReais: 1000, tipoConta: 'prepago', saldoDisponivel: 50 },
@@ -24,8 +24,11 @@ const deps = {
       return objectId === 'act_111' ? [linha({ gasto: 100, imp: 10000, alc: 5000, cl: 200, conv: 10 })] : [linha({ gasto: 50, imp: 4000, alc: 2000, cl: 80, conv: 0 })];
     },
     listCampaigns: async () => [{ id: 'c1', name: 'Camp 1', objective: 'OUTCOME_ENGAGEMENT', status: 'ACTIVE', effective_status: 'ACTIVE', daily_budget: '5000' }, { id: 'c2', name: 'Camp 2', status: 'PAUSED', effective_status: 'PAUSED' }],
+    paginasDetalhadoDaConta: async () => [{ id: '555', nome: 'Pagina Teste' }],
+    buscarLocalizacoes: async (_t, q) => [{ chave: '1', nome: q, tipo: 'city', regiao: 'RJ', pais: 'BR' }],
     extractResultsAndCPA: (l) => ({ tipo: 'lead', resultados: Number(l.actions?.[0]?.value || 0), custoPorResultado: 10 }),
   },
+  ia: { messages: { create: async (p) => { chamadasIa.push(p); if (iaFalha) throw new Error('credito'); return { content: [{ type: 'text', text: '{"ok":true}' }], stop_reason: 'end_turn' }; } } },
   normalizar: normalizarLinha,
   listarInstancias: async () => [{ nome: 'minha', numero: '5582999990000', status: 'open' }, { nome: 'alheia', numero: '5511900000000', status: 'open' }],
   instanciaPertence: async (_t, nome) => nome === 'minha',
@@ -128,4 +131,26 @@ test('whatsapp: so numero de pessoa, so instancia do dono, com validacoes e limi
   let limitou = false;
   for (let i = 0; i < 25; i++) { const r = await chamar('/api/sonar-digital/whatsapp', { metodo: 'POST', corpo: ok }); if (r.status === 429) limitou = true; }
   assert.ok(limitou, 'passou de 20 por minuto: tem que limitar');
+});
+
+test('paginas e localizacoes: so leitura, com validacao e conta alheia recusada', async () => {
+  const p = await (await chamar('/api/sonar-digital/paginas?conta=act_111')).json(); assert.deepEqual(p.paginas, [{ id: '555', nome: 'Pagina Teste' }]);
+  assert.equal((await chamar('/api/sonar-digital/paginas?conta=act_999')).status, 403);
+  assert.equal((await chamar('/api/sonar-digital/paginas?conta=x')).status, 400);
+  const l = await (await chamar('/api/sonar-digital/localizacoes?q=Meier')).json(); assert.equal(l.locais[0].nome, 'Meier');
+  assert.equal((await chamar('/api/sonar-digital/localizacoes?q=a')).status, 400);
+});
+
+test('ia: modelo fixo na Lumia, so texto, valida o pedido e limita por minuto', async () => {
+  chamadasIa = []; iaFalha = false;
+  const ok = { sistema: 'Voce e um planejador.', mensagens: [{ role: 'user', content: 'Planeje.' }], model: 'claude-opus-hacker', tools: [{ name: 'x' }] };
+  const r = await chamar('/api/sonar-digital/ia', { metodo: 'POST', corpo: ok }); assert.equal(r.status, 200);
+  assert.equal((await r.json()).texto, '{"ok":true}');
+  assert.equal(chamadasIa[0].model, 'claude-sonnet-5-5', 'o modelo vem da Lumia, nao do pedido'); assert.equal(chamadasIa[0].tools, undefined, 'sem ferramentas');
+  assert.equal(chamadasIa[0]._uso.modulo, 'sonar-digital');
+  for (const ruim of [{}, { sistema: 'x', mensagens: [] }, { sistema: 'x', mensagens: [{ role: 'system', content: 'a' }] }, { sistema: 'x', mensagens: [{ role: 'user', content: 5 }] }, { sistema: '', mensagens: [{ role: 'user', content: 'a' }] }]) {
+    assert.equal((await chamar('/api/sonar-digital/ia', { metodo: 'POST', corpo: ruim })).status, 400);
+  }
+  let limitou = false; for (let i = 0; i < 8; i++) { if ((await chamar('/api/sonar-digital/ia', { metodo: 'POST', corpo: ok })).status === 429) limitou = true; }
+  assert.ok(limitou, 'mais de 6 por minuto e barrado');
 });
