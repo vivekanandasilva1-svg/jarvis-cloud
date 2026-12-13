@@ -4329,7 +4329,7 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 @keyframes anelGira { to { transform: rotate(360deg); } }
 @keyframes ledCorre { 0% { opacity: 1; } 35% { opacity: .2; } 100% { opacity: .2; } }
 .logo-simbolo-g .login-logo-wrap { width: 62%; height: 62%; margin: 0; animation: none; }
-.login-logo { animation: logoPrata 10s ease-in-out infinite, logoRespira 4.5s ease-in-out infinite; }
+.login-logo { animation: logoPrata 12s ease-in-out infinite, logoRespira 4.5s ease-in-out infinite; } /* 12 s: o mesmo ciclo do anel, do título e do filete */
 .sidebar-logo { width: 62%; height: 62%; object-fit: contain; animation: logoPrata 10s ease-in-out infinite, logoRespira 4.5s ease-in-out infinite; filter: none; }
 /* o PNG da logo e dourado: no meio do ciclo ele perde a cor (prata) e volta */
 @keyframes logoPrata {
@@ -4347,17 +4347,22 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
 .sidebar-brand { border-bottom-color: rgb(var(--tr) var(--tg) var(--tb) / .28); }
 
 @media (prefers-reduced-motion: reduce) {
-  .login-screen, .sidebar-brand, .window-titlebar::after, .app-sidebar::after, .lumien-btn, .sidebar-toggle, .anel-giro, .led, .login-logo, .sidebar-logo, .logo-filete { animation: none !important; }
+  .login-screen, .logo-simbolo-g, .login-card h1, .login-card::before, .sidebar-brand, .window-titlebar::after, .app-sidebar::after, .lumien-btn, .sidebar-toggle, .anel-giro, .led, .login-logo, .sidebar-logo, .logo-filete { animation: none !important; }
 }
 
 
 /* ---------- So os detalhes mudam de ouro para prata (o resto do app fica dourado fixo) ----------
    O ciclo roda apenas nestes elementos; as variaveis --tr/--tg/--tb valem ouro no resto do app. */
-.login-screen, .sidebar-brand, .window-titlebar::after, .app-sidebar::after, .lumien-btn, .sidebar-toggle {
+/* login: igual ao app por dentro - a tela fica dourada fixa; so a logo com o anel de LED, o titulo, o filete e a luz que gira na borda do cartao viram prata liquido grafite */
+.logo-simbolo-g, .login-card h1, .login-card .logo-filete, .login-card::before, .sidebar-brand, .window-titlebar::after, .app-sidebar::after, .lumien-btn, .sidebar-toggle {
   animation: cicloOuroPrata 12s ease-in-out infinite;
   --tom: rgb(var(--tr) var(--tg) var(--tb)); --tom-claro: rgb(var(--br) var(--bg) var(--bb)); --tom-escuro: rgb(var(--dr) var(--dg) var(--db));
   --liquido: linear-gradient(100deg, var(--tom-escuro) 0%, var(--tom) 18%, var(--tom-claro) 36%, #fffaf0 50%, var(--tom-claro) 64%, var(--tom) 82%, var(--tom-escuro) 100%);
 }
+/* login: cada peça mantém o seu movimento próprio e soma o ciclo ouro -> prata (uma regra `animation` sobrescreve a outra, então as duas vão juntas) */
+.login-card::before { animation: girarBorda 5s linear infinite, cicloOuroPrata 12s ease-in-out infinite; }
+.login-card .logo-filete { animation: fileteCorre 3.2s linear infinite, cicloOuroPrata 12s ease-in-out infinite; }
+
 /* ---------- Metal liquido ----------
    Faixa de reflexo (escuro -> tom -> claro -> brilho -> claro -> tom -> escuro) que escorre devagar
    pela superficie: ouro liquido que vai virando prata liquido junto com o ciclo de cor. */
@@ -4369,6 +4374,7 @@ body .app-window button.salvo:not(.nav-btn):not(:disabled):active {
   animation: liquidoFlui 6s ease-in-out infinite alternate;
 }
 .login-card h1, .sidebar-brand-text { filter: drop-shadow(0 0 8px rgb(var(--tr) var(--tg) var(--tb) / .45)); }
+.login-card h1 { animation: liquidoFlui 6s ease-in-out infinite alternate, cicloOuroPrata 12s ease-in-out infinite; }
 .nav-btn.active { background: linear-gradient(100deg, rgb(var(--tr) var(--tg) var(--tb) / .26), rgb(var(--br) var(--bg) var(--bb) / .05) 45%, rgb(var(--tr) var(--tg) var(--tb) / .26)); background-size: 250% 100%; animation: liquidoFlui 5s ease-in-out infinite alternate; }
 #loginForm button { background: linear-gradient(100deg, rgb(var(--tr) var(--tg) var(--tb) / .2), rgb(var(--br) var(--bg) var(--bb) / .06) 50%, rgb(var(--tr) var(--tg) var(--tb) / .2)); background-size: 250% 100%; animation: liquidoFlui 5s ease-in-out infinite alternate; }
 /* fios de metal liquido nas divisorias principais */

@@ -1704,5 +1704,13 @@
     "tipo": "funcao",
     "titulo": "Porta /api/sonar-digital/* para o app Sonar Digital Lumia (gestor de tráfego)",
     "conteudo": "Pedido do dono: app separado Sonar Digital Lumia (sonardigital.lumia-marketing.com) para monitorar todas as contas de anúncio, alertar em tempo real e avisar no WhatsApp. A Lumia ganhou uma porta com chave própria (SONAR_DIGITAL_API_KEY, tenant SONAR_DIGITAL_TENANT_ID): GET contas (status e saldo), POST resumo (métricas por conta/período), GET campanhas, GET instancias (WhatsApp do dono) e POST whatsapp (aviso de texto por instância do dono, limite 20/min e 300/dia). Só leitura no Meta; o token nunca sai da Lumia; conta/instância alheia é recusada. Sem a chave responde 503. Testes: node --test scripts/teste-sonar-digital.mjs (9). Os testes pegaram data inexistente (31/02) aceita; corrigido. PENDENTE: criação/ativação de campanha entra só em fase futura, sempre com aprovação do dono."
+  },
+  {
+    "chave": "app:login-dourado-detalhes-prata",
+    "modulo": "app",
+    "data": "2026-12-13",
+    "tipo": "melhoria",
+    "titulo": "Tela de login fica dourada; só os detalhes viram prata líquido grafite",
+    "conteudo": "Pedido do dono: o login passou a seguir o app por dentro - dourado fixo e só detalhes no ciclo ouro -> prata líquido grafite. Antes o ciclo rodava na tela inteira (.login-screen) e tudo mudava junto. Agora o ciclo roda só na logo com anel de LED, no título 'Lumia' (metal líquido), no filete e na luz que gira na borda do cartão; cartão, campos, botão Entrar, linhas de circuito e gotas de fundo ficam dourados fixos. Cuidado técnico: regra 'animation' sobrescreve a outra, então cada peça lista o seu movimento próprio junto com cicloOuroPrata. A logo PNG passou de 10 s para 12 s para ficar no mesmo ritmo do resto."
   }
 ]
