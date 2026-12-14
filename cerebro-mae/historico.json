@@ -1864,5 +1864,13 @@
     "tipo": "funcao",
     "titulo": "Oca: pop-up com o video de vendas da Lumia, tutoriais refeitos, aviso de Upgrade e nome do solicitante",
     "conteudo": "Pedido do dono: um video de vendas do app Lumia (app real, dados ficticios, ~2:32: gancho forte + dores de resposta lenta, faltas/confirmacao, pos-venda, lead que esfria, orcamentos em aberto, retornos e pacientes antigos + CTA) que aparece num pop-up ao entrar no Oca, com mensagem-gancho e botao 'Quero marcar uma apresentacao' (avisa o dono no WhatsApp, 1 por clinica a cada 24 h; 'Agora nao' adia 3 dias; 'Nao mostrar mais'). O admin escolhe o video e liga/desliga por clinica (clientes.apresentacao_ativa; quem ja usa a Lumia fica desligado). Duas versoes: 'atual' (com o Follow Up Inteligente, no ar) e 'tribo de agentes' (CRC, Pos-Agendamento, Pos-Venda, Nao Fechou; so ligar quando a Tribo estiver liberada para os clientes). Publicado junto: 4 tutoriais refeitos (aviso de Upgrade, nome do solicitante, Top 10 do IA Ads), aviso 'Fazer Upgrade' e campo do solicitante. Pendente: decidir quando trocar para a versao da tribo; Lumia nao foi alterada."
+  },
+  {
+    "chave": "sonar-digital:fase-4a-ativar-pausar-orcamento",
+    "modulo": "sonar-digital",
+    "data": "2026-12-14",
+    "tipo": "funcao",
+    "titulo": "Sonar Digital 4a: ativar, pausar e mudar orçamento de campanha (com aprovação)",
+    "conteudo": "Na aba Campanhas, contas liberadas ganham botões Ativar / Pausar / Orçamento. Cada um vira um pedido (tabela aprovacoes, tipo alteracao), o dono aprova e confirma (2 checkboxes para ativar) e só então a Lumia aplica (POST /api/sonar-digital/alterar-campanha). PORQUE: fechar o ciclo sem precisar do Gerenciador, mantendo a regra de que a IA nunca muda nada sozinha. Travas na Lumia: só conta liberada e campanha da conta; ATIVAR só campanha 'Sonar | ...' pausada e completa (ativa anúncios, conjunto e campanha; se falha, volta tudo para pausado); PAUSAR qualquer campanha da conta liberada; ORÇAMENTO só com um conjunto, mínimo R$10, teto da Lumia e no máximo o dobro por vez; idempotência e 20 alterações/hora. PENDENTE: teste real de ativação na MVD Online RM (aguarda 'pode' do dono, por gastar dinheiro); sugestões automáticas do Gestor IA (fase 5) vão usar esses mesmos pedidos."
   }
 ]
