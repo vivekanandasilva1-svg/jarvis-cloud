@@ -8,6 +8,8 @@
 //   GET  /api/sonar-digital/paginas     - paginas do Facebook que a conta pode promover (id e nome)
 //   GET  /api/sonar-digital/localizacoes?q= - busca cidades/bairros do Brasil (para segmentar por localizacao)
 //   POST /api/sonar-digital/ia          - conversa com a IA (planejador de campanhas); modelo fixo aqui, so texto, com limite
+//   GET  /api/sonar-digital/anuncios-video?conta= - videos ja usados na conta (para reaproveitar num anuncio novo) - SO LEITURA
+//   POST /api/sonar-digital/criar-campanha - cria UMA campanha PAUSADA (unica escrita no Meta), so em conta liberada (SONAR_DIGITAL_ESCRITA_CONTAS)
 // Regras de seguranca (aplicadas AQUI, para nao depender do outro app):
 //   - o token do Meta nunca sai da Lumia; so saem numeros ja filtrados
 //   - so contas do tenant dono (SONAR_DIGITAL_TENANT_ID); um id de conta alheio e recusado
@@ -16,6 +18,7 @@
 // Nenhum import pesado no topo: Meta e Evolution so carregam na 1a chamada, e os testes injetam os deles.
 import express from 'express';
 import crypto from 'node:crypto';
+import { MAX_DIARIO_PADRAO, criarCampanhaPausada, validarCriacao } from './sonarDigitalCriar.js';
 
 const FUSO = 'America/Sao_Paulo';
 const CACHE_MS = 3 * 60 * 1000;
@@ -81,7 +84,8 @@ async function emLotes(itens, n, fn) {
   return saida;
 }
 
-export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, tenantId = Number(process.env.SONAR_DIGITAL_TENANT_ID || 1), agora = () => new Date() } = {}) {
+export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, tenantId = Number(process.env.SONAR_DIGITAL_TENANT_ID || 1), agora = () => new Date(), escritaContas = process.env.SONAR_DIGITAL_ESCRITA_CONTAS || '', maxDiario = Number(process.env.SONAR_DIGITAL_ESCRITA_MAX || MAX_DIARIO_PADRAO) } = {}) {
+  const ESCRITA = new Set(String(escritaContas).split(',').map((x) => x.trim()).filter((x) => /^act_\d{3,20}$/.test(x)));
   const r = express.Router();
   const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
   const hashChave = chave ? hash(chave) : null;
@@ -109,7 +113,7 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
   r.get('/api/sonar-digital/contas', async (req, res) => {
     try {
       const { mapa, falhas } = await contasDoTenant(req.query.atualizar === '1');
-      res.json({ contas: [...mapa.values()].map(resumirConta), falhas });
+      res.json({ contas: [...mapa.values()].map((c) => ({ ...resumirConta(c), escrita: ESCRITA.has(String(c.id)) })), falhas });
     } catch (err) {
       console.error(`[sonar-digital] listar contas: ${String(err.message).slice(0, 160)}`);
       res.status(502).json({ erro: 'Não consegui listar as contas de anúncio agora.' });
@@ -284,6 +288,63 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
     } catch (err) {
       console.error(`[sonar-digital] IA falhou: ${String(err.message).slice(0, 160)}`);
       res.status(502).json({ erro: 'Não consegui falar com a IA agora.' });
+    }
+  });
+
+
+  // ---- videos ja usados na conta (SO LEITURA) ----
+  r.get('/api/sonar-digital/anuncios-video', async (req, res) => {
+    const conta = String(req.query.conta || '');
+    if (!/^act_\d{3,20}$/.test(conta)) return res.status(400).json({ erro: 'Conta inválida.' });
+    try {
+      const { mapa } = await contasDoTenant();
+      if (!mapa.has(conta)) return res.status(403).json({ erro: 'Essa conta não pertence a este dono.' });
+      const videos = await comCache(`vid|${conta}`, async () => {
+        const d = await deps.meta.lerDaConta(tenantId, conta, `/${conta}/ads`, { fields: 'id,name,effective_status,creative{id,video_id,thumbnail_url,object_story_spec,call_to_action_type}', limit: 100 });
+        const vistos = new Map();
+        for (const a of d.data || []) {
+          const c = a.creative || {}; const o = c.object_story_spec || {}; const vd = o.video_data || {};
+          const videoId = String(c.video_id || vd.video_id || ''); if (!videoId || vistos.has(videoId)) continue;
+          vistos.set(videoId, { videoId, nome: String(a.name || '').slice(0, 80), miniatura: String(c.thumbnail_url || ''), paginaId: String(o.page_id || ''), cta: vd.call_to_action?.type || c.call_to_action_type || null, mensagem: String(vd.message || '').slice(0, 80), status: a.effective_status });
+        }
+        return [...vistos.values()].slice(0, 30);
+      });
+      res.json({ videos, escrita: ESCRITA.has(conta) });
+    } catch (err) {
+      console.error(`[sonar-digital] videos ${conta}: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui listar os vídeos dessa conta agora.' });
+    }
+  });
+
+  // ---- criar campanha PAUSADA (a unica escrita no Meta) ----
+  const criacoes = new Map(); const criadasRecentes = [];
+  r.post('/api/sonar-digital/criar-campanha', async (req, res) => {
+    if (!ESCRITA.size) return res.status(403).json({ erro: 'A criação de campanhas está desligada na Lumia.' });
+    let v;
+    try { v = validarCriacao(req.body, { maxDiario }); } catch (e) { return res.status(e.status || 400).json({ erro: e.message }); }
+    if (!ESCRITA.has(v.conta)) return res.status(403).json({ erro: 'Esta conta não está liberada para criação de campanhas pelo Sonar Digital.' });
+    const idem = String(req.get('x-idempotencia') || '');
+    if (!/^[\w:.-]{8,80}$/.test(idem)) return res.status(400).json({ erro: 'Falta a chave de segurança do pedido.' });
+    try {
+      const { mapa } = await contasDoTenant();
+      if (!mapa.has(v.conta)) return res.status(403).json({ erro: 'Essa conta não pertence a este dono.' });
+    } catch { return res.status(502).json({ erro: 'Não consegui conferir a conta agora.' }); }
+    const antiga = criacoes.get(idem);
+    if (antiga && Date.now() - antiga.em < 24 * 3600 * 1000) { try { return res.json({ ok: true, repetido: true, ...(await antiga.promessa) }); } catch { /* falhou e foi desfeito: pode tentar de novo */ } }
+    const t = Date.now();
+    while (criadasRecentes.length && t - criadasRecentes[0] > 3600000) criadasRecentes.shift();
+    if (criadasRecentes.length >= 6) return res.status(429).json({ erro: 'Limite de criações por hora atingido. Tente mais tarde.' });
+    criadasRecentes.push(t);
+    const ops = { ler: (c, p, q) => deps.meta.lerDaConta(tenantId, c, p, q), escrever: (c, p, b) => deps.meta.escreverNaConta(tenantId, c, p, b), apagar: (c, id) => deps.meta.apagarDaConta(tenantId, c, id) };
+    const promessa = criarCampanhaPausada(ops, v);
+    criacoes.set(idem, { em: t, promessa }); promessa.catch(() => criacoes.delete(idem));
+    try {
+      const r1 = await promessa;
+      console.log(`[sonar-digital] campanha criada PAUSADA na conta ${v.conta}: ${r1.campanhaId} (${r1.anuncios.length} anuncio(s))`);
+      res.json({ ok: true, ...r1 });
+    } catch (err) {
+      console.error(`[sonar-digital] criacao falhou na conta ${v.conta}: ${String(err.message).slice(0, 200)}${err.desfeito ? ' (o que foi criado foi apagado)' : ''}`);
+      res.status(err.status && err.status < 500 ? err.status : 502).json({ erro: err.message, desfeito: !!err.desfeito });
     }
   });
 

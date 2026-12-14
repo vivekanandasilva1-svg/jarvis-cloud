@@ -4,7 +4,8 @@
 // pessoais do dono da Lumia acessiveis por qualquer cliente logado no app compartilhado.
 import * as tenantConfig from './tenantConfig.js';
 
-const API_VERSION = 'v20.0';
+// versao da API do Meta: v26.0 (atual). Para voltar atras sem mexer no codigo: variavel META_API_VERSION=v20.0
+const API_VERSION = process.env.META_API_VERSION || 'v26.0';
 const BASE_URL = `https://graph.facebook.com/${API_VERSION}`;
 
 // confere um token no Meta ANTES de guardar: devolve as contas de anuncio que ele enxerga (ou lanca o erro do Meta)
@@ -233,6 +234,26 @@ export async function buscarLocalizacoes(tenantId, termo) {
     } catch (err) { ultimo = err; }
   }
   throw ultimo;
+}
+
+// ---- usados SO pelo app Sonar Digital Lumia (sonarDigitalCriar.js). Escrever/apagar usa UM token so (o que enxerga a conta): nunca "tenta todos". ----
+async function tokenDaConta(tenantId, acc) {
+  await requestForId(tenantId, accountTokenCache, acc, 'GET', `/${acc}`, { query: { fields: 'id' } }); // leitura: descobre (e guarda) o token certo
+  const token = accountTokenCache.get(chaveCache(tenantId, acc));
+  if (!token) throw new Error('Nenhuma conexao enxerga essa conta de anuncio.');
+  return token;
+}
+export async function lerDaConta(tenantId, accountId, path, query) {
+  const acc = normalizeAccountId(accountId);
+  return callWithToken(await tokenDaConta(tenantId, acc), 'GET', path, { query });
+}
+export async function escreverNaConta(tenantId, accountId, path, body) {
+  const acc = normalizeAccountId(accountId);
+  return callWithToken(await tokenDaConta(tenantId, acc), 'POST', path, { body });
+}
+export async function apagarDaConta(tenantId, accountId, objectId) {
+  const acc = normalizeAccountId(accountId);
+  return callWithToken(await tokenDaConta(tenantId, acc), 'DELETE', `/${objectId}`, {});
 }
 
 export async function listCampaigns(tenantId, { accountId, status } = {}) {

@@ -154,3 +154,96 @@ test('ia: modelo fixo na Lumia, so texto, valida o pedido e limita por minuto', 
   let limitou = false; for (let i = 0; i < 8; i++) { if ((await chamar('/api/sonar-digital/ia', { metodo: 'POST', corpo: ok })).status === 429) limitou = true; }
   assert.ok(limitou, 'mais de 6 por minuto e barrado');
 });
+
+// ======================= criacao de campanha PAUSADA (fase 3b) =======================
+import { validarCriacao, geoLocations, criarCampanhaPausada } from '../src/sonarDigitalCriar.js';
+let baseC; let servC; let escritas; let falharEm; let apagados;
+const PED = { objetivo: 'mensagens', conta: 'act_111', nome: 'Sonar | Teste de campanha', orcamentoDiario: 40, local: { chave: '259929', tipo: 'city', raioKm: 10 }, publico: { idadeMin: 25, idadeMax: 55, genero: 'mulheres' }, paginaId: '555', videoId: '777', whatsapp: '5582999990000',
+  anuncios: [{ titulo: 'A', textoPrincipal: 'Texto A', descricao: 'Desc A' }, { titulo: 'B', textoPrincipal: 'Texto B', descricao: '' }] };
+const depsC = {
+  ...deps,
+  meta: {
+    ...deps.meta,
+    lerDaConta: async (_t, _c, path, q) => { if (/\/ads$/.test(path)) return { data: [{ id: 'ad1', name: 'Video 1', effective_status: 'PAUSED', creative: { id: 'c1', video_id: '777', thumbnail_url: 'https://x/t.jpg', object_story_spec: { page_id: '555', video_data: { video_id: '777', message: 'Mensagem original', call_to_action: { type: 'WHATSAPP_MESSAGE' } } } } }, { id: 'ad2', name: 'Video 1 copia', effective_status: 'ACTIVE', creative: { id: 'c2', video_id: '777' } }, { id: 'ad3', name: 'Imagem', creative: { id: 'c3' } }] }; return { picture: q.fields === 'picture' ? 'https://x/capa.jpg' : null }; },
+    escreverNaConta: async (_t, _c, path, body) => {
+      escritas.push({ path, body });
+      if (falharEm && path.endsWith(falharEm)) { const e = new Error(falharEm === '/adsets' && falharEm.includes('numero') ? 'x' : (falharEm === 'numero' ? 'Invalid WhatsApp phone number' : 'Param inválido')); throw e; }
+      return { id: `id${escritas.length}` };
+    },
+    apagarDaConta: async (_t, _c, id) => { apagados.push(id); return { success: true }; },
+  },
+};
+const chamarC = (caminho, { chave = CHAVE, metodo = 'GET', corpo, idem } = {}) => fetch(`${baseC}${caminho}`, { method: metodo, headers: { Authorization: `Bearer ${chave}`, 'Content-Type': 'application/json', ...(idem ? { 'X-Idempotencia': idem } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined });
+const iniciarC = async (opts) => { const app = express(); app.use(criarRouter(depsC, { chave: CHAVE, tenantId: 1, agora: () => new Date(`${HOJE}T15:00:00Z`), ...opts })); return new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok([s, `http://127.0.0.1:${s.address().port}`])); }); };
+const zerarC = () => { escritas = []; apagados = []; falharEm = null; };
+before(async () => { [servC, baseC] = await iniciarC({ escritaContas: 'act_111', maxDiario: 300 }); });
+after(() => servC.close());
+
+test('criar: valida tudo de novo na Lumia (objetivo, nome, orcamento, local, idade, pagina, video, textos)', () => {
+  const ok = validarCriacao(PED); assert.equal(ok.orcamento, 40); assert.equal(ok.whatsapp, '5582999990000');
+  const quebra = (mudanca, re) => assert.throws(() => validarCriacao({ ...PED, ...mudanca }), (e) => e.status === 400 && re.test(e.message));
+  quebra({ objetivo: 'leads' }, /mensagens/); quebra({ nome: 'Minha campanha' }, /Nome/); quebra({ orcamentoDiario: 5 }, /mínimo/); quebra({ orcamentoDiario: 301 }, /limite/);
+  quebra({ local: { chave: '', tipo: 'city', raioKm: 5 } }, /Local/); quebra({ local: { chave: '1', tipo: 'city', raioKm: 99 } }, /Raio/); quebra({ publico: { idadeMin: 17, idadeMax: 40, genero: 'todos' } }, /Idade/);
+  quebra({ paginaId: '' }, /Página/); quebra({ videoId: '' }, /vídeo/); quebra({ whatsapp: '123' }, /WhatsApp/); quebra({ anuncios: [] }, /textos/); quebra({ conta: 'x' }, /Conta/);
+  assert.equal(validarCriacao({ ...PED, local: { chave: '1', tipo: 'neighborhood', raioKm: 99 } }).local.raioKm, null);
+  assert.deepEqual(geoLocations({ chave: '9', tipo: 'city', raioKm: 7 }).cities, [{ key: '9', radius: 7, distance_unit: 'kilometer' }]);
+  assert.deepEqual(geoLocations({ chave: '9', tipo: 'region' }).regions, [{ key: '9' }]); assert.ok(geoLocations({ chave: '9', tipo: 'neighborhood' }).neighborhoods);
+});
+
+test('criar: TUDO e enviado PAUSED, na estrutura certa, e nunca ha ACTIVE', async () => {
+  zerarC(); const r = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0001' }); assert.equal(r.status, 200);
+  const d = await r.json(); assert.equal(d.status, 'PAUSED'); assert.ok(d.campanhaId); assert.equal(d.anuncios.length, 2);
+  const caminhos = escritas.map((e) => e.path); assert.deepEqual(caminhos, ['/act_111/campaigns', '/act_111/adsets', '/act_111/adcreatives', '/act_111/ads', '/act_111/adcreatives', '/act_111/ads']);
+  for (const e of escritas) { assert.notEqual(e.body.status, 'ACTIVE', 'nunca ativa'); if (/campaigns|adsets|\/ads$/.test(e.path)) assert.equal(e.body.status, 'PAUSED'); }
+  const camp = escritas[0].body; assert.equal(camp.objective, 'OUTCOME_ENGAGEMENT'); assert.deepEqual(camp.special_ad_categories, []);
+  const conj = escritas[1].body; assert.equal(conj.daily_budget, '4000'); assert.equal(conj.optimization_goal, 'CONVERSATIONS'); assert.equal(conj.destination_type, 'WHATSAPP');
+  assert.equal(conj.promoted_object.page_id, '555'); assert.equal(conj.promoted_object.whatsapp_phone_number, '+5582999990000');
+  assert.deepEqual(conj.targeting.genders, [2]); assert.equal(conj.targeting.age_min, 25); assert.equal(conj.targeting.targeting_automation.advantage_audience, 1); assert.equal(conj.targeting.geo_locations.cities[0].radius, 10);
+  const cr = escritas[2].body.object_story_spec; assert.equal(cr.video_data.video_id, '777'); assert.equal(cr.video_data.image_url, 'https://x/capa.jpg'); assert.equal(cr.video_data.call_to_action.type, 'WHATSAPP_MESSAGE'); assert.equal(cr.video_data.message, 'Texto A');
+  assert.equal(escritas[3].body.creative.creative_id, 'id3');
+});
+
+test('criar: so em conta LIBERADA; sem nenhuma liberada a criacao fica desligada; chave errada e recusada', async () => {
+  zerarC();
+  assert.equal((await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: { ...PED, conta: 'act_222' }, idem: 'chave-teste-0002' })).status, 403, 'conta nao liberada');
+  assert.equal((await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: { ...PED, conta: 'act_999' }, idem: 'chave-teste-0003' })).status, 403, 'conta alheia');
+  assert.equal((await chamarC('/api/sonar-digital/criar-campanha', { chave: 'errada', metodo: 'POST', corpo: PED, idem: 'chave-teste-0004' })).status, 401);
+  assert.equal((await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED })).status, 400, 'sem chave de idempotencia');
+  assert.equal(escritas.length, 0, 'nada foi escrito em nenhuma recusa');
+  const [s0, b0] = await iniciarC({ escritaContas: '' });
+  const r0 = await fetch(`${b0}/api/sonar-digital/criar-campanha`, { method: 'POST', headers: { Authorization: `Bearer ${CHAVE}`, 'Content-Type': 'application/json', 'X-Idempotencia': 'chave-teste-0005' }, body: JSON.stringify(PED) });
+  assert.equal(r0.status, 403); s0.close(); assert.equal(escritas.length, 0);
+});
+
+test('criar: orcamento acima do teto da Lumia e recusado mesmo que o app aceite', async () => {
+  zerarC(); const [s2, b2] = await iniciarC({ escritaContas: 'act_111', maxDiario: 60 });
+  const r = await fetch(`${b2}/api/sonar-digital/criar-campanha`, { method: 'POST', headers: { Authorization: `Bearer ${CHAVE}`, 'Content-Type': 'application/json', 'X-Idempotencia': 'chave-teste-0006' }, body: JSON.stringify({ ...PED, orcamentoDiario: 100 }) });
+  assert.equal(r.status, 400); s2.close(); assert.equal(escritas.length, 0);
+});
+
+test('criar: se uma etapa falha, a campanha criada ate ali e APAGADA e nada fica pela metade', async () => {
+  zerarC(); falharEm = '/ads';
+  const r = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0007' }); assert.equal(r.status, 422);
+  const d = await r.json(); assert.equal(d.desfeito, true); assert.match(d.erro, /Meta recusou/);
+  assert.deepEqual(apagados, ['id1'], 'apagou a campanha criada (id1)');
+  zerarC(); falharEm = '/campaigns'; const r2 = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0008' });
+  assert.equal(r2.status, 422); assert.equal((await r2.json()).desfeito, false); assert.deepEqual(apagados, [], 'nada para apagar se a campanha nem nasceu');
+});
+
+test('criar: numero de WhatsApp recusado pelo Meta cai para o WhatsApp da pagina, com aviso', async () => {
+  zerarC(); let n = 0; const base2 = depsC.meta.escreverNaConta;
+  depsC.meta.escreverNaConta = async (t, c, p, b) => { if (p.endsWith('/adsets') && b.promoted_object.whatsapp_phone_number) { escritas.push({ path: p, body: b }); n++; throw new Error('Invalid WhatsApp phone number'); } return base2(t, c, p, b); };
+  const r = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0009' }); const d = await r.json();
+  depsC.meta.escreverNaConta = base2; assert.equal(r.status, 200); assert.equal(n, 1); assert.match(d.avisos[0], /ligado à página/);
+  const final = escritas.filter((e) => e.path.endsWith('/adsets')).at(-1); assert.equal(final.body.promoted_object.whatsapp_phone_number, undefined);
+});
+
+test('criar: mesma chave nao cria duas vezes (clique duplo) e anuncios-video lista so videos, sem repetir', async () => {
+  zerarC(); const a = await (await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0010' })).json(); const total = escritas.length;
+  const b = await (await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0010' })).json();
+  assert.equal(b.repetido, true); assert.equal(b.campanhaId, a.campanhaId); assert.equal(escritas.length, total, 'nao escreveu de novo');
+  const v = await (await chamarC('/api/sonar-digital/anuncios-video?conta=act_111')).json(); assert.equal(v.videos.length, 1, 'dois anuncios com o mesmo video = 1 opcao, imagem fica de fora');
+  assert.equal(v.videos[0].videoId, '777'); assert.equal(v.videos[0].paginaId, '555'); assert.equal(v.escrita, true);
+  assert.equal((await chamarC('/api/sonar-digital/anuncios-video?conta=act_999')).status, 403);
+  const c = await (await chamarC('/api/sonar-digital/contas')).json(); assert.equal(c.contas.find((x) => x.id === 'act_111').escrita, true); assert.equal(c.contas.find((x) => x.id === 'act_222').escrita, false);
+});
