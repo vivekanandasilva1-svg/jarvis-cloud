@@ -159,7 +159,7 @@ test('ia: modelo fixo na Lumia, so texto, valida o pedido e limita por minuto', 
 // ======================= criacao de campanha PAUSADA (fase 3b) =======================
 import { validarCriacao, geoLocations, criarCampanhaPausada } from '../src/sonarDigitalCriar.js';
 let baseC; let servC; let escritas; let falharEm; let apagados;
-const PED = { objetivo: 'mensagens', conta: 'act_111', nome: 'Sonar | Teste de campanha', orcamentoDiario: 40, local: { chave: '259929', tipo: 'city', raioKm: 10 }, publico: { idadeMin: 25, idadeMax: 55, genero: 'mulheres' }, paginaId: '555', videoId: '777', whatsapp: '5582999990000',
+const PED = { objetivo: 'mensagens', conta: 'act_111', nome: 'Sonar | Teste de campanha', orcamentoDiario: 40, local: { chave: '259929', tipo: 'city', raioKm: 20 }, publico: { idadeMin: 25, idadeMax: 55, genero: 'mulheres' }, paginaId: '555', videoId: '777', whatsapp: '5582999990000',
   anuncios: [{ titulo: 'A', textoPrincipal: 'Texto A', descricao: 'Desc A' }, { titulo: 'B', textoPrincipal: 'Texto B', descricao: '' }] };
 const depsC = {
   ...deps,
@@ -184,7 +184,7 @@ test('criar: valida tudo de novo na Lumia (objetivo, nome, orcamento, local, ida
   const ok = validarCriacao(PED); assert.equal(ok.orcamento, 40); assert.equal(ok.whatsapp, '5582999990000');
   const quebra = (mudanca, re) => assert.throws(() => validarCriacao({ ...PED, ...mudanca }), (e) => e.status === 400 && re.test(e.message));
   quebra({ objetivo: 'leads' }, /mensagens/); quebra({ nome: 'Minha campanha' }, /Nome/); quebra({ orcamentoDiario: 5 }, /mínimo/); quebra({ orcamentoDiario: 301 }, /limite/);
-  quebra({ local: { chave: '', tipo: 'city', raioKm: 5 } }, /Local/); quebra({ local: { chave: '1', tipo: 'city', raioKm: 99 } }, /Raio/); quebra({ publico: { idadeMin: 17, idadeMax: 40, genero: 'todos' } }, /Idade/);
+  quebra({ local: { chave: '', tipo: 'city', raioKm: 5 } }, /Local/); quebra({ local: { chave: '1', tipo: 'city', raioKm: 81 } }, /Raio/); quebra({ local: { chave: '1', tipo: 'city', raioKm: 15 } }, /17 a 80/); quebra({ publico: { idadeMin: 17, idadeMax: 40, genero: 'todos' } }, /Idade/);
   quebra({ paginaId: '' }, /Página/); quebra({ videoId: '' }, /vídeo/); quebra({ whatsapp: '123' }, /WhatsApp/); quebra({ anuncios: [] }, /textos/); quebra({ conta: 'x' }, /Conta/);
   assert.equal(validarCriacao({ ...PED, local: { chave: '1', tipo: 'neighborhood', raioKm: 99 } }).local.raioKm, null);
   assert.deepEqual(geoLocations({ chave: '9', tipo: 'city', raioKm: 7 }).cities, [{ key: '9', radius: 7, distance_unit: 'kilometer' }]);
@@ -199,7 +199,7 @@ test('criar: TUDO e enviado PAUSED, na estrutura certa, e nunca ha ACTIVE', asyn
   const camp = escritas[0].body; assert.equal(camp.objective, 'OUTCOME_ENGAGEMENT'); assert.deepEqual(camp.special_ad_categories, []);
   const conj = escritas[1].body; assert.equal(conj.daily_budget, '4000'); assert.equal(conj.optimization_goal, 'CONVERSATIONS'); assert.equal(conj.destination_type, 'WHATSAPP');
   assert.equal(conj.promoted_object.page_id, '555'); assert.equal(conj.promoted_object.whatsapp_phone_number, '+5582999990000');
-  assert.deepEqual(conj.targeting.genders, [2]); assert.equal(conj.targeting.age_min, 25); assert.equal(conj.targeting.targeting_automation.advantage_audience, 1); assert.equal(conj.targeting.geo_locations.cities[0].radius, 10);
+  assert.deepEqual(conj.targeting.genders, [2]); assert.equal(conj.targeting.age_min, 25); assert.equal(conj.targeting.targeting_automation.advantage_audience, 1); assert.equal(conj.targeting.geo_locations.cities[0].radius, 20);
   const cr = escritas[2].body.object_story_spec; assert.equal(cr.video_data.video_id, '777'); assert.equal(cr.video_data.image_url, 'https://x/capa.jpg'); assert.equal(cr.video_data.call_to_action.type, 'WHATSAPP_MESSAGE'); assert.equal(cr.video_data.message, 'Texto A');
   assert.equal(escritas[3].body.creative.creative_id, 'id3');
 });

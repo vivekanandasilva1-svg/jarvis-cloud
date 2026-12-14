@@ -22,7 +22,7 @@ export function validarCriacao(b = {}, { maxDiario = MAX_DIARIO_PADRAO } = {}) {
   const l = b.local || {}; const chave = String(l.chave || '').replace(/\D/g, '');
   if (!chave || !TIPOS_LOCAL.includes(l.tipo)) throw erro('Local inválido.');
   let raioKm = null;
-  if (l.tipo === 'city') { raioKm = Math.round(Number(l.raioKm)); if (!(raioKm >= 1 && raioKm <= 40)) throw erro('Raio inválido (1 a 40 km).'); }
+  if (l.tipo === 'city') { raioKm = Math.round(Number(l.raioKm)); if (!(raioKm >= 17 && raioKm <= 80)) throw erro('Raio inválido: para cidade o Meta aceita de 17 a 80 km.'); }
   const p = b.publico || {}; const idadeMin = Math.round(Number(p.idadeMin)); const idadeMax = Math.round(Number(p.idadeMax));
   if (!(idadeMin >= 18 && idadeMax <= 65 && idadeMin < idadeMax)) throw erro('Idade inválida.');
   if (!(p.genero in GENEROS)) throw erro('Gênero inválido.');
