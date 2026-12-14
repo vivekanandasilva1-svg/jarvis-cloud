@@ -124,9 +124,22 @@ const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 // true quando nao ha limite configurado (24h) ou o horario ATUAL (fuso Maceio, igual ao Follow
 // Up) esta dentro de [horaInicio, horaFim)
 export function dentroDoHorario(config) {
+  // diasSemana (0 = domingo ... 6 = sabado) so vem preenchido pelo horario proprio de um agente da Tribo
+  if (Array.isArray(config.diasSemana) && config.diasSemana.length) {
+    const dia = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Maceio' })).getDay();
+    if (!config.diasSemana.includes(dia)) return false;
+  }
   if (!config.horaInicio || !config.horaFim) return true;
   const agora = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Maceio', hour: '2-digit', minute: '2-digit', hour12: false });
   return agora >= config.horaInicio && agora < config.horaFim;
+}
+
+// config que vale na HORA DE ATENDER: igual a da aba Auto Atendimento, mas com o horario proprio do CRC (Tribo de Agentes)
+// quando ele esta ligado e definiu um. A tela do Auto Atendimento continua lendo/salvando obterConfig (sem essa mistura).
+export async function obterConfigEfetiva(tenantId) {
+  const config = await obterConfig(tenantId);
+  const horario = await tribo.horarioDoCRC(tenantId).catch(() => null);
+  return horario ? { ...config, ...horario } : config;
 }
 
 export async function obterConfig(tenantId) {
@@ -869,7 +882,7 @@ export async function runTool(name, input, contexto) {
     }
 
     if (name === 'enviar_arquivo_referencia') {
-      const arq = await arquivos.obterArquivo(tenantId, input.id);
+      const arq = Number(input.id) < 0 ? await tribo.obterArquivo(tenantId, -Number(input.id)) : await arquivos.obterArquivo(tenantId, input.id);
       if (!arq) return { erro: `arquivo com id ${input.id} nao encontrado` };
       await enviarArquivoParaContato(contexto.instancia, contexto.numero, arq);
       return { ok: true, mensagem: `Arquivo "${arq.nome_arquivo}" enviado.` };
@@ -886,7 +899,8 @@ async function enviarArquivoParaContato(instancia, numero, arquivo) {
     await evolutionApi.enviarAudio(instancia, numero, base64);
     return;
   }
-  const mediatype = arquivo.media_type.startsWith('image/') ? 'image' : arquivo.media_type.startsWith('video/') ? 'video' : 'document';
+  const LIMITE_VIDEO_WHATSAPP = 16 * 1024 * 1024; // acima disso o WhatsApp recusa como video: vai como documento (o contato baixa e assiste)
+  const mediatype = arquivo.media_type.startsWith('image/') ? 'image' : (arquivo.media_type.startsWith('video/') && arquivo.conteudo.length <= LIMITE_VIDEO_WHATSAPP) ? 'video' : 'document';
   await evolutionApi.enviarMidia(instancia, numero, {
     mediatype,
     mimetype: arquivo.media_type,
@@ -1384,6 +1398,7 @@ export async function processarMensagem(tenantId, numero, instancia, { texto, ti
   const vaiSerAudio = semAudio ? false : decidirSeAudio(config, novaContagem, tipo);
 
   const listaArquivos = await arquivos.listarArquivos(tenantId);
+  if (papelCRC) listaArquivos.push(...await tribo.arquivosDoCRCParaIA(tenantId).catch(() => [])); // biblioteca do agente CRC (ids negativos)
   // lead em "Nao compareceu": reaquece e fecha PRE-agendamento (a atendente confirma) - mesmo com o agendamento direto do Clinicorp ligado
   const faltoso = await contatoEhFaltoso(tenantId, numero, instancia).catch(() => false);
   const configTurno = faltoso ? { ...config, faltoso: true, ...(config.agendarClinicorp ? { agendamentoDiretoClinicorp: false } : {}) } : config;

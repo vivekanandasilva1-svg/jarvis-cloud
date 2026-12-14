@@ -4590,3 +4590,35 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 .tribo-linha-cab small { color: var(--text-dim); }
 .tribo-linha p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); word-break: break-word; }
 .tab-tribo > * { flex-shrink: 0; } /* dentro da coluna com rolagem nada encolhe (a sub-aba chegava a sumir) */
+.tribo-secao { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: var(--panel-flat); border: 1px solid var(--border-soft); }
+.tribo-secao-cab h4 { margin: 0 0 3px; font-size: 14px; color: var(--gold-bright); }
+.tribo-secao-cab p { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+.tribo-secao .tribo-form { border: 0; padding: 0; background: transparent; }
+.tribo-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; }
+.tribo-passo-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.tribo-passo-grade.apagado, .tribo-dias.apagado { opacity: .45; }
+.tribo-dias { display: flex; gap: 6px; flex-wrap: wrap; }
+.tribo-dia { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--border-soft); font-size: 12px; cursor: pointer; }
+.tribo-passos { display: flex; flex-direction: column; gap: 12px; }
+.tribo-passo { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: rgba(0,0,0,.18); border: 1px solid var(--border); }
+.tribo-passo.inativo { opacity: .5; }
+.tribo-passo-cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tribo-passo-cab strong { color: var(--gold-bright); }
+.tribo-passo-resumo { flex: 1; min-width: 160px; font-size: 12px; color: var(--text-dim); }
+.tribo-passo-acoes { display: flex; align-items: center; gap: 8px; }
+.tribo-mini { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border-soft); background: rgba(255,255,255,.04); cursor: pointer; color: inherit; }
+.tribo-mini:hover { border-color: var(--gold); }
+.tribo-anexar { padding: 8px 13px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 12.5px; color: var(--gold-bright); background: rgba(255,255,255,.04); border: 1px dashed rgb(var(--tr) var(--tg) var(--tb) / .55); }
+.tribo-anexar:hover:not(:disabled) { background: rgb(var(--tr) var(--tg) var(--tb) / .14); }
+.tribo-anexar:disabled { opacity: .6; cursor: wait; }
+.tribo-arquivos { display: flex; flex-direction: column; gap: 8px; }
+.tribo-arq-lista { display: flex; flex-direction: column; gap: 6px; }
+.tribo-arq { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.2); border: 1px solid var(--border-soft); }
+.tribo-arq-icone { font-size: 20px; flex: none; }
+.tribo-arq-meio { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tribo-arq-meio strong { font-size: 12.5px; word-break: break-all; }
+.tribo-arq-meio small { color: var(--text-dim); font-size: 11px; }
+.tribo-arq-meio input { width: 100%; box-sizing: border-box; padding: 6px 9px; border-radius: 8px; border: 1px solid var(--border-soft); background: rgba(0,0,0,.25); color: inherit; font: inherit; font-size: 12px; }
+.tribo-arq-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tribo-arq-barra input[type="text"] { flex: 1 1 260px; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: rgba(0,0,0,.25); color: inherit; font: inherit; font-size: 12.5px; }
+.tribo-dica { color: var(--text-dim); font-size: 11.5px; line-height: 1.4; }

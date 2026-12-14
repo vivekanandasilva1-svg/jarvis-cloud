@@ -1598,7 +1598,7 @@ async function processarMensagemEvolution(instanciaDoWebhook, data) {
         // Auto Atendimento. Passa ESTA MESMA mensagem pra ele (senao o lead que ja escolheu dia e hora ficava sem o pre-agendamento
         // ate escrever de novo) e nao manda a resposta do Follow Up, que nao tem ferramenta de agenda.
         if (resultado.interesse) {
-          const auto = await autoAtendimento.obterConfig(tenantId).catch(() => null);
+          const auto = await autoAtendimento.obterConfigEfetiva(tenantId).catch(() => null);
           const pausadoAgora = await crm.estaPausado(tenantId, numero, instanciaDoWebhook).catch(() => false);
           if (auto?.ativo && auto.instancia === instanciaDoWebhook && !pausadoAgora && autoAtendimento.dentroDoHorario(auto)) {
             await atenderContato(tenantId, numero, instanciaDoWebhook, auto, { texto, tipo, data });
@@ -1621,7 +1621,7 @@ async function processarMensagemEvolution(instanciaDoWebhook, data) {
   // qualquer outro contato (nao o dono) - so responde se o auto-atendimento estiver ativo
   // NESSA instancia especifica; usa um motor totalmente separado (prompt/historico/ferramentas
   // proprios), nunca a conversa pessoal da Lumia
-  const configAuto = await autoAtendimento.obterConfig(tenantId);
+  const configAuto = await autoAtendimento.obterConfigEfetiva(tenantId);
   if (!configAuto.ativo || configAuto.instancia !== instanciaDoWebhook) return;
   // pausa pontual por conversa (aba CRM) - tem prioridade sobre a config global estar ativa;
   // a mensagem do contato ja foi registrada no CRM acima, so nao gera resposta automatica
@@ -3982,6 +3982,44 @@ app.put('/api/tribo/:agente', async (req, res) => {
     res.json({ ok: true });
   } catch (err) { res.status(400).json({ erro: err.message }); }
 });
+app.get('/api/tribo/modelos', async (req, res) => {
+  try {
+    if (!(await exigirDonoDaTribo(req, res))) return;
+    res.json({ modelos: tribo.MODELOS_CADENCIA, rotulos: tribo.ROTULOS });
+  } catch (err) { res.status(500).json({ erro: err.message }); }
+});
+app.put('/api/tribo/:agente/passos', async (req, res) => {
+  try {
+    if (!(await exigirDonoDaTribo(req, res))) return;
+    await tribo.salvarPassos(req.tenantId, req.params.agente, req.body?.passos);
+    res.json({ ok: true });
+  } catch (err) { res.status(400).json({ erro: err.message }); }
+});
+// upload em binario (nao em base64/JSON): video de ate 50 MB nao cabe no limite de 20 MB do JSON. Nome, tipo, passo e descricao vao na URL.
+app.post('/api/tribo/:agente/arquivos', express.raw({ type: () => true, limit: '52mb' }), async (req, res) => {
+  try {
+    if (!(await exigirDonoDaTribo(req, res))) return;
+    const q = req.query || {};
+    const arquivo = await tribo.salvarArquivo(req.tenantId, req.params.agente, {
+      nome: String(q.nome || 'arquivo'), tipo: String(q.tipo || req.headers['content-type'] || ''), descricao: String(q.descricao || ''), passoId: q.passo ? Number(q.passo) : null, buffer: Buffer.isBuffer(req.body) ? req.body : null,
+    });
+    res.json({ ok: true, arquivo });
+  } catch (err) { res.status(400).json({ erro: err.message }); }
+});
+app.put('/api/tribo/arquivos/:id', async (req, res) => {
+  try {
+    if (!(await exigirDonoDaTribo(req, res))) return;
+    await tribo.atualizarDescricaoArquivo(req.tenantId, req.params.id, req.body?.descricao);
+    res.json({ ok: true });
+  } catch (err) { res.status(400).json({ erro: err.message }); }
+});
+app.delete('/api/tribo/arquivos/:id', async (req, res) => {
+  try {
+    if (!(await exigirDonoDaTribo(req, res))) return;
+    await tribo.apagarArquivo(req.tenantId, req.params.id);
+    res.json({ ok: true });
+  } catch (err) { res.status(400).json({ erro: err.message }); }
+});
 app.get('/api/tribo/:agente/atividade', async (req, res) => {
   try {
     if (!(await exigirDonoDaTribo(req, res))) return;
@@ -4355,7 +4393,7 @@ async function checarPendentesForaDoHorario() {
   verificandoPendentes = true;
   try {
     for (const tenantId of await autoAtendimento.listarTenantsComPendentes()) {
-      const config = await autoAtendimento.obterConfig(tenantId);
+      const config = await autoAtendimento.obterConfigEfetiva(tenantId);
       if (!config.ativo || !config.instancia || !autoAtendimento.dentroDoHorario(config)) continue;
       let semCredito = false;
       for (const { numero, pendente_desde: desde } of await autoAtendimento.listarPendentes(tenantId)) {
@@ -4401,7 +4439,7 @@ async function checarRetornosVencidos() {
   try {
     for (const c of await crm.listarRetornosVencidos()) {
       try {
-        const config = await autoAtendimento.obterConfig(c.tenant_id);
+        const config = await autoAtendimento.obterConfigEfetiva(c.tenant_id);
         const pausado = await crm.estaPausado(c.tenant_id, c.numero, c.instancia).catch(() => false);
         const iaPodeRetomar = config.ativo && config.instancia === c.instancia && !pausado;
         if (iaPodeRetomar && !autoAtendimento.dentroDoHorario(config)) continue;
