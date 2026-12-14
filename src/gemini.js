@@ -193,7 +193,7 @@ export async function gerarImagemAlta({ prompt, proporcao = '1:1', tamanho = '4K
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
       body: JSON.stringify({ contents: [{ parts: partes }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: alta ? { aspectRatio: proporcao, imageSize: tamanho } : { aspectRatio: proporcao } } }),
     }), { tentativas: 1, timeoutMs: 100000 });
-    if (!res.ok) { ultimoErro = await erroGemini(res, 'Gemini imagem (Yumi)'); if (res.status === 400 || res.status === 404) continue; throw ultimoErro; } // modelo indisponivel: tenta o proximo
+    if (!res.ok) { ultimoErro = await erroGemini(res, 'Gemini imagem (Yumi)'); if (alta && [400, 404, 429].includes(res.status)) continue; throw ultimoErro; } // modelo 4K indisponivel (ou sem cota/faturamento nesta chave): tenta o proximo; so o comum e definitivo
     const data = await res.json();
     const img = (data.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data);
     if (!img) { ultimoErro = new Error('Gemini nao devolveu nenhuma imagem'); continue; }
