@@ -1888,5 +1888,21 @@
     "tipo": "funcao",
     "titulo": "Oca: Yumi, a roteirista do dono (sala 3D, pesquisa, roteiro em PDF A4, criativos 4K e envio com aviso)",
     "conteudo": "Pedido do dono: dentro da aba Roteiros do Oca (so administrador), uma sala-biblioteca com a avatar Yumi (rasta, nerd, iPad, fenix de estimacao, cadeira gamer, puf) que cria roteiros de alta conversao para as clinicas. Cada demanda vira um PROJETO (pedido da clinica ou avulso); o botao 'Atender com a Yumi' nos Pedidos abre o projeto ja com o pedido (clinica, solicitante, servico/evento, observacoes) e o painel avisa quando chega pedido novo. Fluxo: conversa -> pesquisa de referencias (Instagram/TikTok/YouTube, bibliotecas de anuncios da Meta e do Google, web) -> roteiro estruturado (gancho, cenas com tempo, guia de gravacao, legenda, CTA) -> PDF A4 em 6 temas de cor (dourado, preto e ouro, branco-vermelho-amarelo, azul, vermelho e preto, verde) x 3 modelos (classico, storyboard, modo gravacao) -> criativos de imagem em 4K -> 'Finalizei' (a Yumi reage e oferece o envio) -> 'Enviar ao cliente' publica o PDF na area da clinica, marca o pedido como atendido e enfileira o aviso 'roteiro pronto' no WhatsApp (respeita Avisos ligados e janela de horario). O dono tambem manda exemplos (imagens, PDFs e quadros de video) para ela modelar. PORQUE: a IA roda na Lumia (novas portas /api/oca/yumi, /pesquisar e /imagem, mesma chave, modelo e ferramentas de busca fixos no servidor, limites por minuto/dia); as ferramentas da Yumi rodam no Oca e so leem/gravam rascunho: ela nunca envia nada sozinha. Imagem: Gemini 3 pro image entrega 4K de verdade; se o modelo entregar menos, o Oca amplia (sharp) e marca como ampliada. Dados de uma clinica nunca entram no projeto de outra. PENDENTE: confirmar em producao uma imagem 4K real (custo por imagem) e a pesquisa real (as bibliotecas de anuncios nao tem API publica para anuncios comerciais: a pesquisa usa a busca na web nas paginas publicas); o aviso vai para o WhatsApp/grupo da clinica (o solicitante e so um nome, nao ha numero proprio dele)."
+  },
+  {
+    "chave": "sonar-digital:fase-4b-leads-teste-real",
+    "modulo": "sonar-digital",
+    "data": "2026-12-14",
+    "tipo": "correcao",
+    "titulo": "Sonar Digital 4b: teste real de leads deu certo depois dos Termos de Cadastros",
+    "conteudo": "Campanha de leads PAUSADA criada de verdade na MVD Online RM com formulário existente da página. A primeira tentativa falhou (subcódigo 1815089): o administrador da página precisa aceitar os Termos de Cadastros do Facebook uma vez (link leadgen/tos?page_id=...); o app agora mostra esse link sozinho e desfaz tudo que criou. Depois do aceite, criou normalmente."
+  },
+  {
+    "chave": "sonar-digital:fase-4-lancamentos",
+    "modulo": "sonar-digital",
+    "data": "2026-12-14",
+    "tipo": "funcao",
+    "titulo": "Sonar Digital fase 4: lançamentos digitais",
+    "conteudo": "Aba Lançamentos: o dono cria um lançamento com 3 datas (início da captação, abre e fecha o carrinho) e metas (leads, custo por lead, vendas, ROAS); o Sonar gera as fases (captação, aquecimento, carrinho, últimos dias, remarketing), liga campanhas reais (números via Lumia, só leitura) e soma vendas, manuais ou por webhook da Hotmart/Kiwify (endereço secreto por lançamento, idempotente, estorno desconta). Avisos: custo por lead 30% acima da meta, ritmo de leads baixo, gasto sem lead, ROAS baixo com carrinho aberto. PORQUE: acompanhar lançamento sem planilha e sem mexer no Meta. PENDENTE: Conversions API (enviar só o lead qualificado ao Meta) e conexão direta por API com as plataformas de venda, que dependem de credenciais do dono."
   }
 ]
