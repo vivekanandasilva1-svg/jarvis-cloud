@@ -4622,3 +4622,16 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 .tribo-arq-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tribo-arq-barra input[type="text"] { flex: 1 1 260px; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: rgba(0,0,0,.25); color: inherit; font: inherit; font-size: 12.5px; }
 .tribo-dica { color: var(--text-dim); font-size: 11.5px; line-height: 1.4; }
+
+
+/* ---------- Palco da Lumia: estudio futurista (o movimento vem de fundo-avatar.js) ---------- */
+.avatar-stage {
+  background:
+    radial-gradient(ellipse 55% 42% at 50% 12%, rgba(255, 226, 150, 0.17), transparent 72%),
+    radial-gradient(ellipse 90% 55% at 50% 108%, rgba(76, 195, 217, 0.12), transparent 66%),
+    radial-gradient(ellipse 40% 50% at 8% 60%, rgba(228, 190, 92, 0.06), transparent 70%),
+    linear-gradient(180deg, #15161b 0%, #0d0e12 55%, #07070a 100%);
+  box-shadow: inset 0 0 110px rgba(0, 0, 0, 0.6);
+}
+.fundo-avatar { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 0; }
+.avatar-stage .bot { z-index: 1; }

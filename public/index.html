@@ -8,7 +8,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="icon" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=20261213d" />
+  <link rel="stylesheet" href="style.css?v=20261214a" />
 </head>
 <body>
   <div id="loginScreen" class="login-screen">
@@ -456,6 +456,7 @@
       </aside>
 
       <div class="avatar-stage">
+        <canvas class="fundo-avatar" id="fundoAvatar" aria-hidden="true"></canvas>
         <canvas class="bot" id="bot"></canvas>
         <video id="botSrcIdle1a" class="bot-source bot-idle" muted playsinline loop autoplay preload="auto" src="lumia-idle.mp4"></video>
         <video id="botSrcIdle1b" class="bot-source bot-idle" muted playsinline loop autoplay preload="auto" src="lumia-idle.mp4"></video>
@@ -2542,6 +2543,7 @@
     </div>
   </div>
   <script src="fundo-lumia.js?v=20261210f"></script>
+  <script src="fundo-avatar.js?v=20261214b"></script>
   <script src="app.js?v=20261213d"></script>
   <script src="tribo.js?v=20261214b"></script>
   <script src="copiar-nome.js?v=20261123a"></script>
