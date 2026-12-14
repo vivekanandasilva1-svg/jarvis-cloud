@@ -357,3 +357,69 @@ test('rota: link de video fora do Sonar e recusado antes de qualquer escrita; li
   assert.equal((await chamarC('/api/sonar-digital/instagram?conta=act_111&pagina=556')).status, 403, 'pagina sem a tarefa de anunciar');
   assert.equal((await chamarC('/api/sonar-digital/instagram?conta=act_999&pagina=555')).status, 403); assert.equal((await chamarC('/api/sonar-digital/instagram?conta=x')).status, 400);
 });
+
+// ======================= ativar / pausar / orcamento (fase 4a) =======================
+import { executarAlteracao, validarAlteracao } from '../src/sonarDigitalAlterar.js';
+function mundoMeta(extra = {}) {
+  const m = { camp: { id: '900', name: 'Sonar | Teste', status: 'PAUSED', effective_status: 'PAUSED', account_id: '111' }, adsets: [{ id: 's1', status: 'PAUSED', daily_budget: '4000' }], ads: [{ id: 'a1', status: 'PAUSED' }, { id: 'a2', status: 'PAUSED' }], escritas: [], falharEm: null, ...extra };
+  m.ops = {
+    ler: async (c, path) => { if (path === '/900') return { ...m.camp }; if (path === '/900/adsets') return { data: m.adsets.map((x) => ({ ...x })) }; if (path === '/900/ads') return { data: m.ads.map((x) => ({ ...x })) }; return {}; },
+    escrever: async (c, path, body) => {
+      if (m.falharEm === path) throw new Error('Meta recusou');
+      m.escritas.push({ path, body }); const id = path.slice(1);
+      for (const o of [m.camp, ...m.adsets, ...m.ads]) if (o.id === id) { if (body.status) { o.status = body.status; o.effective_status = body.status; } if (body.daily_budget) o.daily_budget = body.daily_budget; }
+      return { success: true };
+    },
+  };
+  return m;
+}
+const val = (o) => validarAlteracao({ conta: 'act_111', campanhaId: '900', ...o });
+
+test('alterar: validacao do pedido (acao, limites do orcamento)', () => {
+  assert.equal(val({ acao: 'ativar' }).acao, 'ativar');
+  assert.throws(() => val({ acao: 'apagar' }), /Ação inválida/); assert.throws(() => validarAlteracao({ conta: 'x', campanhaId: '9', acao: 'ativar' }), /Conta inválida/);
+  assert.throws(() => val({ acao: 'orcamento', orcamentoDiario: 5 }), /mínimo/); assert.throws(() => val({ acao: 'orcamento', orcamentoDiario: 999 }), /limite de segurança/);
+  assert.equal(val({ acao: 'orcamento', orcamentoDiario: 55.5 }).orcamento, 55.5);
+});
+
+test('ativar: so campanha "Sonar | ...", pausada e completa; ativa anuncios, conjunto e campanha; confere depois', async () => {
+  const m = mundoMeta(); const r = await executarAlteracao(m.ops, val({ acao: 'ativar' }));
+  assert.equal(r.antes.status, 'PAUSED'); assert.equal(r.depois.status, 'ACTIVE'); assert.equal(m.escritas.length, 4); assert.equal(m.escritas.at(-1).path, '/900', 'campanha por ultimo');
+  assert.equal((await executarAlteracao(m.ops, val({ acao: 'ativar' }))).aviso, 'A campanha já estava ativa.');
+  const alheia = mundoMeta({ camp: { id: '900', name: 'Campanha do cliente', status: 'PAUSED', account_id: '111' } });
+  await assert.rejects(executarAlteracao(alheia.ops, val({ acao: 'ativar' })), (e) => e.status === 403 && /só ativa campanhas criadas/.test(e.message)); assert.equal(alheia.escritas.length, 0);
+  await assert.rejects(executarAlteracao(mundoMeta({ ads: [] }).ops, val({ acao: 'ativar' })), /incompleta/);
+  await assert.rejects(executarAlteracao(mundoMeta({ camp: { id: '900', name: 'Sonar | X', status: 'PAUSED', account_id: '999' } }).ops, val({ acao: 'ativar' })), (e) => e.status === 403, 'campanha de outra conta');
+});
+
+test('ativar: se uma etapa falha, tudo volta para PAUSADO', async () => {
+  const m = mundoMeta({ falharEm: '/900' });
+  await assert.rejects(executarAlteracao(m.ops, val({ acao: 'ativar' })), (e) => e.desfeito === true);
+  m.falharEm = null; assert.ok([m.camp, ...m.adsets, ...m.ads].every((o) => o.status === 'PAUSED'), 'nada ficou ativo');
+});
+
+test('pausar: vale para qualquer campanha da conta liberada e e idempotente', async () => {
+  const m = mundoMeta({ camp: { id: '900', name: 'Campanha do cliente', status: 'ACTIVE', effective_status: 'ACTIVE', account_id: '111' } });
+  const r = await executarAlteracao(m.ops, val({ acao: 'pausar' })); assert.equal(r.depois.status, 'PAUSED'); assert.equal(m.escritas.length, 1);
+  assert.equal((await executarAlteracao(m.ops, val({ acao: 'pausar' }))).aviso, 'A campanha já estava pausada.');
+});
+
+test('orcamento: um conjunto, no maximo o dobro por vez, respeita teto; varios conjuntos e recusado', async () => {
+  const m = mundoMeta(); const r = await executarAlteracao(m.ops, val({ acao: 'orcamento', orcamentoDiario: 60 }));
+  assert.equal(r.antes.orcamentoDiario, 40); assert.equal(r.depois.orcamentoDiario, 60); assert.equal(m.escritas[0].body.daily_budget, '6000');
+  await assert.rejects(executarAlteracao(m.ops, val({ acao: 'orcamento', orcamentoDiario: 130 })), /dobro/);
+  await assert.rejects(executarAlteracao(mundoMeta({ adsets: [{ id: 's1', status: 'PAUSED', daily_budget: '4000' }, { id: 's2', status: 'PAUSED', daily_budget: '4000' }] }).ops, val({ acao: 'orcamento', orcamentoDiario: 50 })), /mais de um conjunto/);
+  assert.equal((await executarAlteracao(m.ops, val({ acao: 'orcamento', orcamentoDiario: 20 }))).depois.orcamentoDiario, 20, 'reduzir sempre pode');
+});
+
+test('rota alterar-campanha: so conta liberada, exige chave de idempotencia, repete sem refazer', async () => {
+  const m = mundoMeta(); const velhoL = depsC.meta.lerDaConta; const velhoE = depsC.meta.escreverNaConta;
+  depsC.meta.lerDaConta = async (t, c, p, q) => (/^\/900/.test(p) ? m.ops.ler(c, p) : velhoL(t, c, p, q)); depsC.meta.escreverNaConta = async (t, c, p, b) => (/^\/(900|s1|a1|a2)$/.test(p) ? m.ops.escrever(c, p, b) : velhoE(t, c, p, b));
+  const corpo = { conta: 'act_111', campanhaId: '900', acao: 'ativar' };
+  assert.equal((await chamarC('/api/sonar-digital/alterar-campanha', { metodo: 'POST', corpo })).status, 400, 'sem chave');
+  assert.equal((await chamarC('/api/sonar-digital/alterar-campanha', { metodo: 'POST', corpo: { ...corpo, conta: 'act_222' }, idem: 'alt-teste-0002' })).status, 403, 'conta nao liberada');
+  assert.equal((await chamarC('/api/sonar-digital/alterar-campanha', { chave: 'errada', metodo: 'POST', corpo, idem: 'alt-teste-0003' })).status, 401);
+  const a = await chamarC('/api/sonar-digital/alterar-campanha', { metodo: 'POST', corpo, idem: 'alt-teste-0004' }); assert.equal(a.status, 200); assert.equal((await a.json()).depois.status, 'ACTIVE');
+  const n = m.escritas.length; const b = await (await chamarC('/api/sonar-digital/alterar-campanha', { metodo: 'POST', corpo, idem: 'alt-teste-0004' })).json(); assert.equal(b.repetido, true); assert.equal(m.escritas.length, n);
+  depsC.meta.lerDaConta = velhoL; depsC.meta.escreverNaConta = velhoE;
+});

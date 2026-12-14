@@ -19,6 +19,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { MAX_DIARIO_PADRAO, criarCampanhaPausada, validarCriacao } from './sonarDigitalCriar.js';
+import { executarAlteracao, validarAlteracao } from './sonarDigitalAlterar.js';
 
 const FUSO = 'America/Sao_Paulo';
 const CACHE_MS = 3 * 60 * 1000;
@@ -382,6 +383,34 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
     } catch (err) {
       console.error(`[sonar-digital] criacao falhou na conta ${v.conta}: ${String(err.message).slice(0, 200)}${err.desfeito ? ' (o que foi criado foi apagado)' : ''}`);
       res.status(err.status && err.status < 500 ? err.status : 502).json({ erro: err.message, desfeito: !!err.desfeito });
+    }
+  });
+
+  // ---- ativar / pausar / mudar orcamento de campanha existente (so conta liberada, so depois da aprovacao no Sonar) ----
+  const alteracoes = new Map(); const alteradasRecentes = [];
+  r.post('/api/sonar-digital/alterar-campanha', async (req, res) => {
+    if (!ESCRITA.size) return res.status(403).json({ erro: 'As alterações de campanha estão desligadas na Lumia.' });
+    let v; try { v = validarAlteracao(req.body, { maxDiario }); } catch (e) { return res.status(e.status || 400).json({ erro: e.message }); }
+    if (!ESCRITA.has(v.conta)) return res.status(403).json({ erro: 'Esta conta não está liberada para alterações pelo Sonar Digital.' });
+    const idem = String(req.get('x-idempotencia') || '');
+    if (!/^[\w:.-]{8,80}$/.test(idem)) return res.status(400).json({ erro: 'Falta a chave de segurança do pedido.' });
+    try { const { mapa } = await contasDoTenant(); if (!mapa.has(v.conta)) return res.status(403).json({ erro: 'Essa conta não pertence a este dono.' }); }
+    catch { return res.status(502).json({ erro: 'Não consegui conferir a conta agora.' }); }
+    const antiga = alteracoes.get(idem);
+    if (antiga && Date.now() - antiga.em < 24 * 3600 * 1000) { try { return res.json({ ok: true, repetido: true, ...(await antiga.promessa) }); } catch { /* falhou: pode tentar de novo */ } }
+    const t = Date.now(); while (alteradasRecentes.length && t - alteradasRecentes[0] > 3600000) alteradasRecentes.shift();
+    if (alteradasRecentes.length >= 20) return res.status(429).json({ erro: 'Limite de alterações por hora atingido. Tente mais tarde.' });
+    alteradasRecentes.push(t);
+    const ops = { ler: (c, p, q) => deps.meta.lerDaConta(tenantId, c, p, q), escrever: (c, p, b) => deps.meta.escreverNaConta(tenantId, c, p, b) };
+    const promessa = executarAlteracao(ops, v, { maxDiario }); alteracoes.set(idem, { em: t, promessa }); promessa.catch(() => alteracoes.delete(idem));
+    try {
+      const r1 = await promessa;
+      console.log(`[sonar-digital] ${v.acao} na campanha ${v.campanhaId} (${v.conta}): ${r1.antes.status} -> ${r1.depois.status}`);
+      res.json({ ok: true, ...r1 });
+    } catch (err) {
+      const detalhe = err.meta ? [err.meta.tituloUsuario, err.meta.mensagemUsuario].filter(Boolean).join(' — ') : '';
+      console.error(`[sonar-digital] alteracao ${v.acao} falhou (${v.conta}): ${String(err.message).slice(0, 200)}`);
+      res.status(err.status && err.status < 500 ? err.status : 502).json({ erro: `${err.status && err.status < 500 ? err.message : `O Meta recusou a alteração: ${String(err.message).slice(0, 250)}${detalhe ? ` | ${detalhe.slice(0, 300)}` : ''}`}`, desfeito: !!err.desfeito });
     }
   });
 
