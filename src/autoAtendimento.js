@@ -893,7 +893,7 @@ export async function runTool(name, input, contexto) {
   }
 }
 
-async function enviarArquivoParaContato(instancia, numero, arquivo) {
+export async function enviarArquivoParaContato(instancia, numero, arquivo) {
   const base64 = arquivo.conteudo.toString('base64');
   if (arquivo.media_type.startsWith('audio/')) {
     await evolutionApi.enviarAudio(instancia, numero, base64);
@@ -1107,7 +1107,7 @@ function classificarStatusAgendamento(statusDesc, cancelado) {
 // criar_agendamento grava um marcador "[contato:NUMERO]" na descricao (ver runTool) - eventos
 // criados antes desse marcador existir, ou criados manualmente sem o marcador, nao aparecem
 // aqui (a agenda interna tambem nunca tem status de comparecimento, so o Clinicorp tem isso).
-async function buscarUltimoAgendamentoPassado(tenantId, numero, config) {
+export async function buscarUltimoAgendamentoPassado(tenantId, numero, config) {
   const agora = new Date();
   const from = new Date(agora.getTime() - 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const to = agora.toISOString().slice(0, 10);

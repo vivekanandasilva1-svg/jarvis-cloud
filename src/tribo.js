@@ -22,7 +22,7 @@ export const AGENTES = [
     id: 'pos_agendamento', ordem: 2, nomePadrao: 'Follow Up Pós-Agendamento', emoji: '📅', setor: 'Follow Up Pós-Agendamento',
     funcao: 'Mantém o lead agendado aquecido até o dia, com uma abordagem diferente a cada contato, e confirma no dia. Também cuida de quem faltou.',
     etapas: ['agendado', 'nao_compareceu'],
-    proxima: 'Compareceu / Não compareceu', fase: 2, disponivel: false,
+    proxima: 'Compareceu / Não compareceu', fase: 2, disponivel: true,
   },
   {
     id: 'pos_venda', ordem: 3, nomePadrao: 'Pós-Venda', emoji: '🎁', setor: 'Pós-Venda',
@@ -72,6 +72,8 @@ async function garantirTabelas() {
   await pool.query(`ALTER TABLE tribo_agentes ADD COLUMN IF NOT EXISTS hora_fim TEXT NOT NULL DEFAULT '20:00'`);
   await pool.query(`ALTER TABLE tribo_agentes ADD COLUMN IF NOT EXISTS dias_semana INT[] NOT NULL DEFAULT '{1,2,3,4,5,6}'`);
   await pool.query(`ALTER TABLE tribo_agentes ADD COLUMN IF NOT EXISTS parar_se_responder BOOLEAN NOT NULL DEFAULT true`);
+  // interruptor "mover o card sozinho pelo Clinicorp" (compareceu / nao compareceu) - so o Pos-Agendamento usa; ligado por padrao, o dono pode desligar e arrastar na mao
+  await pool.query(`ALTER TABLE tribo_agentes ADD COLUMN IF NOT EXISTS clinicorp_auto BOOLEAN NOT NULL DEFAULT true`);
   // cadencia dos follow-ups: um PASSO por contato programado (qual dia, que hora, o que fazer/dizer)
   await pool.query(`
     CREATE TABLE IF NOT EXISTS tribo_passos (
@@ -119,7 +121,7 @@ async function configsDoTenant(tenantId) {
   const mapa = new Map();
   if (!pool) return mapa;
   await tabelasProntas;
-  const { rows } = await pool.query('SELECT agente, ativo, nome, objetivo, tom, instrucoes, atualizado_em, horario_ativo, hora_inicio, hora_fim, dias_semana, parar_se_responder FROM tribo_agentes WHERE tenant_id = $1', [tenantId]);
+  const { rows } = await pool.query('SELECT agente, ativo, nome, objetivo, tom, instrucoes, atualizado_em, horario_ativo, hora_inicio, hora_fim, dias_semana, parar_se_responder, clinicorp_auto FROM tribo_agentes WHERE tenant_id = $1', [tenantId]);
   for (const r of rows) mapa.set(r.agente, r);
   return mapa;
 }
@@ -136,7 +138,9 @@ function configCompleta(def, r) {
     horaInicio: r?.hora_inicio || '08:00',
     horaFim: r?.hora_fim || '20:00',
     diasSemana: Array.isArray(r?.dias_semana) ? r.dias_semana : [1, 2, 3, 4, 5, 6],
-    pararSeResponder: r?.parar_se_responder !== false,
+    // sem configuracao salva: o Pos-Agendamento NAO para quando o lead responde (ele quer manter o lead aquecido ate o grande dia); o Nao Fechou para
+    pararSeResponder: r ? r.parar_se_responder !== false : def.id !== 'pos_agendamento',
+    clinicorpAuto: r ? r.clinicorp_auto !== false : true,
   };
 }
 
@@ -149,7 +153,7 @@ async function metricas(tenantId) {
     pool.query(
       `SELECT COALESCE(c.etapa, 'novo_lead') AS etapa, count(*)::int AS n, max(m.criado_em) AS ultima
          FROM crm_mensagens m LEFT JOIN crm_contatos c ON c.tenant_id = m.tenant_id AND c.numero = m.numero AND c.instancia = m.instancia
-        WHERE m.tenant_id = $1 AND m.direcao = 'saida' AND m.autor = 'ia' AND m.criado_em >= ${HOJE_INI} GROUP BY 1`, [tenantId]),
+        WHERE m.tenant_id = $1 AND m.direcao = 'saida' AND m.autor IN ('ia', 'followup') AND m.criado_em >= ${HOJE_INI} GROUP BY 1`, [tenantId]),
     pool.query(`SELECT etapa, count(DISTINCT contato_id)::int AS n FROM crm_etapa_eventos WHERE tenant_id = $1 AND em >= ${HOJE_INI} GROUP BY etapa`, [tenantId]),
   ]);
   for (const a of AGENTES) {
@@ -230,7 +234,7 @@ export async function listar(tenantId) {
   }));
 }
 
-export async function salvar(tenantId, agenteId, { ativo, nome, objetivo, tom, instrucoes, horarioAtivo, horaInicio, horaFim, diasSemana, pararSeResponder } = {}) {
+export async function salvar(tenantId, agenteId, { ativo, nome, objetivo, tom, instrucoes, horarioAtivo, horaInicio, horaFim, diasSemana, pararSeResponder, clinicorpAuto } = {}) {
   const def = POR_ID.get(agenteId);
   if (!def) throw new Error('Agente invalido.');
   if (!pool) throw new Error('Precisa do Postgres configurado.');
@@ -251,6 +255,7 @@ export async function salvar(tenantId, agenteId, { ativo, nome, objetivo, tom, i
     horaFim: horaFim === undefined ? atual.horaFim : String(horaFim),
     diasSemana: dias,
     pararSeResponder: pararSeResponder === undefined ? atual.pararSeResponder : !!pararSeResponder,
+    clinicorpAuto: clinicorpAuto === undefined ? atual.clinicorpAuto : !!clinicorpAuto,
   };
   if (!OBJETIVOS.some((o) => o.id === novo.objetivo)) throw new Error('Objetivo invalido.');
   if (!TONS.some((x) => x.id === novo.tom)) throw new Error('Tom invalido.');
@@ -262,11 +267,28 @@ export async function salvar(tenantId, agenteId, { ativo, nome, objetivo, tom, i
   // agentes que ainda nao existem (fases seguintes) guardam a configuracao, mas nao ligam
   if (!def.disponivel && novo.ativo) throw new Error(`${def.nomePadrao} entra na fase ${def.fase} - por enquanto so da pra deixar configurado.`);
   await pool.query(
-    `INSERT INTO tribo_agentes (tenant_id, agente, ativo, nome, objetivo, tom, instrucoes, horario_ativo, hora_inicio, hora_fim, dias_semana, parar_se_responder, atualizado_em)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now())
-     ON CONFLICT (tenant_id, agente) DO UPDATE SET ativo = $3, nome = $4, objetivo = $5, tom = $6, instrucoes = $7, horario_ativo = $8, hora_inicio = $9, hora_fim = $10, dias_semana = $11, parar_se_responder = $12, atualizado_em = now()`,
-    [tenantId, agenteId, novo.ativo, novo.nome, novo.objetivo, novo.tom, novo.instrucoes, novo.horarioAtivo, novo.horaInicio, novo.horaFim, novo.diasSemana, novo.pararSeResponder],
+    `INSERT INTO tribo_agentes (tenant_id, agente, ativo, nome, objetivo, tom, instrucoes, horario_ativo, hora_inicio, hora_fim, dias_semana, parar_se_responder, clinicorp_auto, atualizado_em)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now())
+     ON CONFLICT (tenant_id, agente) DO UPDATE SET ativo = $3, nome = $4, objetivo = $5, tom = $6, instrucoes = $7, horario_ativo = $8, hora_inicio = $9, hora_fim = $10, dias_semana = $11, parar_se_responder = $12, clinicorp_auto = $13, atualizado_em = now()`,
+    [tenantId, agenteId, novo.ativo, novo.nome, novo.objetivo, novo.tom, novo.instrucoes, novo.horarioAtivo, novo.horaInicio, novo.horaFim, novo.diasSemana, novo.pararSeResponder, novo.clinicorpAuto],
   );
+  // ao LIGAR um agente: avisa o que ja manda mensagem nas mesmas etapas (o lead nao pode receber em dobro)
+  return { avisos: novo.ativo && !atual.ativo ? await conflitosAoLigar(tenantId, agenteId).catch(() => []) : [] };
+}
+
+// o que ja envia mensagem proativa nas etapas desse agente (Follow Up Inteligente e, no Pos-Agendamento, os Lembretes da consulta)
+export async function conflitosAoLigar(tenantId, agenteId) {
+  const def = POR_ID.get(agenteId);
+  if (!def || !pool) return [];
+  const avisos = [];
+  const { rows: cards } = await pool.query('SELECT count(*)::int AS n FROM fui_cards WHERE tenant_id = $1 AND ativo = true AND etapas && $2::text[]', [tenantId, def.etapas]).catch(() => ({ rows: [{ n: 0 }] }));
+  const { rows: [fui] } = await pool.query('SELECT ativo FROM fui_config WHERE tenant_id = $1', [tenantId]).catch(() => ({ rows: [] }));
+  if (cards[0].n > 0 && fui?.ativo) avisos.push(`O Follow Up Inteligente tem ${cards[0].n} cartão(ões) ativo(s) nas mesmas etapas deste agente. Desligue-os para o lead não receber mensagem em dobro.`);
+  if (agenteId === 'pos_agendamento') {
+    const { rows: [lc] } = await pool.query('SELECT ativo FROM lc_config WHERE tenant_id = $1', [tenantId]).catch(() => ({ rows: [] }));
+    if (lc?.ativo) avisos.push('Os Lembretes da consulta (aba Follow Up Inteligente) estão ligados e também mandam confirmação e lembretes. Desligue-os ou deixe só este agente cuidando do agendado.');
+  }
+  return avisos;
 }
 
 // substitui a cadencia inteira do agente (ids existentes sao mantidos pra nao perder os anexos de cada passo)
@@ -379,7 +401,7 @@ export async function atividade(tenantId, agenteId, limite = 15) {
   const { rows } = await pool.query(
     `SELECT c.id AS contato_id, COALESCE(NULLIF(c.nome, ''), c.numero) AS nome, c.etapa, m.texto, m.criado_em
        FROM crm_mensagens m JOIN crm_contatos c ON c.tenant_id = m.tenant_id AND c.numero = m.numero AND c.instancia = m.instancia
-      WHERE m.tenant_id = $1 AND m.direcao = 'saida' AND m.autor = 'ia' AND c.etapa = ANY($2::text[]) AND c.oculto = false
+      WHERE m.tenant_id = $1 AND m.direcao = 'saida' AND m.autor IN ('ia', 'followup') AND c.etapa = ANY($2::text[]) AND c.oculto = false
       ORDER BY m.criado_em DESC LIMIT $3`,
     [tenantId, def.etapas, limite],
   );
@@ -412,4 +434,41 @@ export async function blocoDoCRC(tenantId, numero, instancia) {
   ];
   if (cfg.instrucoes.trim()) linhas.push('', 'INSTRUÇÕES DO DONO PARA ESTE AGENTE (siga à risca; em conflito com o texto acima, valem estas):', cfg.instrucoes.trim());
   return linhas.join('\n');
+}
+
+// ---------- apoio aos motores dos agentes (fases 2+) ----------
+export async function configDoAgente(tenantId, agenteId) {
+  const def = POR_ID.get(agenteId);
+  if (!def) throw new Error('Agente invalido.');
+  return { ...configCompleta(def, (await configsDoTenant(tenantId)).get(agenteId)), etapas: def.etapas };
+}
+
+export async function posAgendamentoLigado(tenantId) {
+  if (!pool) return false;
+  await tabelasProntas;
+  const { rows } = await pool.query(`SELECT 1 FROM tribo_agentes WHERE tenant_id = $1 AND agente = 'pos_agendamento' AND ativo = true`, [tenantId]);
+  return rows.length > 0;
+}
+
+export async function tenantsComAgenteLigado(agenteId) {
+  if (!pool) return [];
+  await tabelasProntas;
+  const { rows } = await pool.query(
+    `SELECT a.tenant_id FROM tribo_agentes a JOIN tenants t ON t.id = a.tenant_id WHERE a.agente = $1 AND a.ativo = true AND (t.ativo OR t.super_admin)`, [agenteId]);
+  return rows.map((r) => r.tenant_id);
+}
+
+export async function passosAtivos(tenantId, agenteId) {
+  if (!pool) return [];
+  await tabelasProntas;
+  const { rows } = await pool.query(
+    `SELECT id, ref, dia, hora, rotulo, modo, instrucao, texto_fixo FROM tribo_passos WHERE tenant_id = $1 AND agente = $2 AND ativo = true ORDER BY id`, [tenantId, agenteId]);
+  return rows.map((p) => ({ id: p.id, ref: p.ref, dia: p.dia, hora: p.hora || '', rotulo: p.rotulo, modo: p.modo, instrucao: p.instrucao, textoFixo: p.texto_fixo }));
+}
+
+export async function arquivosDoPasso(tenantId, passoId) {
+  if (!pool) return [];
+  await tabelasProntas;
+  const { rows } = await pool.query('SELECT nome_arquivo, media_type, conteudo FROM tribo_arquivos WHERE tenant_id = $1 AND passo_id = $2 ORDER BY id', [tenantId, Number(passoId)]);
+  return rows;
 }

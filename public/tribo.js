@@ -415,6 +415,14 @@
       pLbl.appendChild(parar); pLbl.appendChild(document.createTextNode(' Parar a cadência quando o lead responder (quem responde é o atendimento normal)'));
       hGrade.appendChild(pLbl);
     }
+    let clinicorpAuto = null;
+    if (a.id === 'pos_agendamento') {
+      const cLbl = el('label', 'tribo-check');
+      clinicorpAuto = document.createElement('input'); clinicorpAuto.type = 'checkbox'; clinicorpAuto.checked = a.clinicorpAuto;
+      cLbl.appendChild(clinicorpAuto); cLbl.appendChild(document.createTextNode(' Mover o card sozinho pelo Clinicorp quando a consulta passar (Compareceu / Não compareceu)'));
+      hGrade.appendChild(cLbl);
+      hGrade.appendChild(el('small', 'tribo-dica', 'Desligado: você arrasta o card na mão. Só age com o Clinicorp conectado e o agente ligado; consulta cancelada ou sem status claro não mexe no card. "Comprou" e "Não comprou" entram com o agente Não Fechou.'));
+    }
     horario.appendChild(hGrade);
     painel.appendChild(horario);
 
@@ -439,12 +447,13 @@
     async function salvar(extra = {}) {
       status.textContent = 'Salvando…';
       try {
-        await api('PUT', `/api/tribo/${a.id}`, {
+        const resp = await api('PUT', `/api/tribo/${a.id}`, {
           nome: nome.value, tom: tom.value, instrucoes: instr.value,
           horarioAtivo: hChk.checked, horaInicio: hi.value, horaFim: hf.value, diasSemana: diasChk.map((c, i) => (c.checked ? i : -1)).filter((i) => i >= 0),
-          ...(objetivo ? { objetivo: objetivo.value } : {}), ...(parar ? { pararSeResponder: parar.checked } : {}), ...extra,
+          ...(objetivo ? { objetivo: objetivo.value } : {}), ...(parar ? { pararSeResponder: parar.checked } : {}), ...(clinicorpAuto ? { clinicorpAuto: clinicorpAuto.checked } : {}), ...extra,
         });
         status.textContent = '✓ Salvo';
+        if (resp.avisos?.length) { status.textContent = ''; alert(`Agente ligado. Atenção:\n\n• ${resp.avisos.join('\n\n• ')}`); }
         await carregar(false);
       } catch (err) {
         status.textContent = `Erro: ${err.message}`;

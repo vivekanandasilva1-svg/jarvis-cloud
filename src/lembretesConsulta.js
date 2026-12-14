@@ -21,6 +21,7 @@ import * as evolutionApi from './evolutionApi.js';
 import * as crm from './crm.js';
 import * as clinicorp from './clinicorp.js';
 import { tabelasProntas as tenantsProntos } from './tenants.js';
+import * as tribo from './tribo.js';
 
 const MODEL = 'claude-sonnet-5';
 const FUSO = 'America/Maceio'; // UTC-3 fixo (sem horario de verao)
@@ -430,7 +431,8 @@ export async function registrarConsulta(tenantId, { numero, instancia, nome, ini
   if (!pool) return;
   await tabelasProntas;
   const config = await obterConfig(tenantId);
-  if (!config.ativo) return;
+  // com os lembretes desligados mas o agente Pos-Agendamento (Tribo de Agentes) ligado, a consulta e guardada so pra ele saber a data
+  if (!config.ativo && !(await tribo.posAgendamentoLigado(tenantId).catch(() => false))) return;
   const ini = paraData(inicio);
   if (!ini || ini.getTime() <= Date.now()) return;
   await criarConsulta(tenantId, config, { numero, instancia, nome, inicio: ini, fim: paraData(fim), medico, origem }, { enviarConfirmacao: true });
@@ -446,7 +448,7 @@ async function criarConsulta(tenantId, config, { numero, instancia, nome, inicio
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) RETURNING *`,
     [tenantId, numero, instancia, String(nome || '').slice(0, 120), String(medico || '').trim().slice(0, 120) || null, inicio, fim || null, origem || null, clinicorpId, JSON.stringify(enviarConfirmacao ? {} : { conf: new Date().toISOString() })],
   );
-  if (!enviarConfirmacao) return c;
+  if (!enviarConfirmacao || !config.ativo) return c; // lembretes desligados: so guarda a consulta (quem manda e o agente da Tribo)
   const marcar = (marco) => pool.query(`UPDATE lc_consultas SET enviados = enviados || $2::jsonb, ultima_em = now() WHERE id = $1`, [c.id, JSON.stringify({ [marco]: new Date().toISOString() })]);
   // confirmacao na hora - mas so dentro do horario de envio; de madrugada ela fica guardada e sai quando o horario abrir (o agendador cuida)
   if (!dentroDaJanela(config, new Date())) return c;
@@ -574,7 +576,11 @@ export async function sincronizarAgendados(tenantId, config) {
 export async function rodarSincronizacao() {
   if (!pool) return;
   await tabelasProntas;
-  const { rows } = await pool.query(`SELECT l.tenant_id FROM lc_config l JOIN tenants t ON t.id = l.tenant_id WHERE l.ativo = true AND l.incluir_manuais = true AND (t.ativo OR t.super_admin)`);
+  const { rows } = await pool.query(
+    `SELECT l.tenant_id FROM lc_config l JOIN tenants t ON t.id = l.tenant_id WHERE l.ativo = true AND l.incluir_manuais = true AND (t.ativo OR t.super_admin)
+     UNION
+     SELECT a.tenant_id FROM tribo_agentes a JOIN tenants t ON t.id = a.tenant_id WHERE a.agente = 'pos_agendamento' AND a.ativo = true AND (t.ativo OR t.super_admin)`).catch(async () => (await pool.query(
+    `SELECT l.tenant_id FROM lc_config l JOIN tenants t ON t.id = l.tenant_id WHERE l.ativo = true AND l.incluir_manuais = true AND (t.ativo OR t.super_admin)`)));
   for (const { tenant_id: tenantId } of rows) {
     try {
       const consumo = await clinicorp.consumoClinicorp(tenantId).catch(() => null);

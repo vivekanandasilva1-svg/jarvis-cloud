@@ -49,6 +49,7 @@ import * as retorno from './retorno.js';
 import * as metaSaude from './metaSaude.js';
 import * as notificacoesApp from './notificacoesApp.js';
 import * as tribo from './tribo.js';
+import * as triboPosAgendamento from './triboPosAgendamento.js';
 import * as indicacoesIA from './indicacoesIA.js';
 import * as aniversariantes from './aniversariantes.js';
 import * as gestao from './gestao.js';
@@ -3978,8 +3979,8 @@ app.get('/api/tribo', async (req, res) => {
 app.put('/api/tribo/:agente', async (req, res) => {
   try {
     if (!(await exigirDonoDaTribo(req, res))) return;
-    await tribo.salvar(req.tenantId, req.params.agente, req.body || {});
-    res.json({ ok: true });
+    const { avisos } = await tribo.salvar(req.tenantId, req.params.agente, req.body || {});
+    res.json({ ok: true, avisos });
   } catch (err) { res.status(400).json({ erro: err.message }); }
 });
 app.get('/api/tribo/modelos', async (req, res) => {
@@ -4331,6 +4332,8 @@ followUp.iniciarSchedulerFollowUp();
 // Scheduler do Follow Up Inteligente (cards por etapa do funil) - desativado por tenant por padrao.
 followUpInteligente.iniciarSchedulerFollowUpInteligente();
 lembretesConsulta.iniciarSchedulerLembretesConsulta();
+// Tribo de Agentes: motor do Follow Up Pos-Agendamento (so age em quem LIGOU o agente na aba Tribo de Agentes)
+triboPosAgendamento.iniciarSchedulerTribo();
 errosSistema.iniciarResumoDiario();
 sonar.iniciarSonar();
 errosSistema.iniciarVigiaConexoes();
