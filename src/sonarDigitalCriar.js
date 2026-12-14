@@ -76,7 +76,7 @@ export async function criarCampanhaPausada(deps, v) {
     let conjunto;
     try { conjunto = await deps.escrever(v.conta, `/${v.conta}/adsets`, corpoConjunto(!!v.whatsapp)); }
     catch (e) {
-      if (!v.whatsapp || !NUMERO_RECUSADO.test(e.message)) throw e;
+      if (!v.whatsapp || !(NUMERO_RECUSADO.test(`${e.message} ${e.meta?.mensagemUsuario || ''}`) || e.meta?.subcodigo === 1487246)) throw e; // numero nao ligado a pagina: tenta com o WhatsApp da propria pagina
       avisos.push('O Meta não aceitou esse número de WhatsApp (ele precisa estar ligado à página). Usei o WhatsApp que já está ligado à página.');
       conjunto = await deps.escrever(v.conta, `/${v.conta}/adsets`, corpoConjunto(false));
     }

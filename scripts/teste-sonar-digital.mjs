@@ -260,3 +260,10 @@ test('criar: erro de permissao do Meta vira orientacao clara, com a etapa que fa
   const r2 = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0021' }); const d2 = await r2.json();
   depsC.meta.escreverNaConta = base2; assert.match(String(d2.erro), /etapa: criativo 1/, JSON.stringify([r2.status, d2])); assert.match(d2.erro, /PÁGINA/); assert.equal(d2.desfeito, true, 'a campanha criada antes foi apagada');
 });
+
+test('criar: numero recusado com mensagem generica ("Invalid parameter") mas subcodigo de WhatsApp tambem cai para o WhatsApp da pagina', async () => {
+  zerarC(); const base2 = depsC.meta.escreverNaConta; let n = 0;
+  depsC.meta.escreverNaConta = async (t2, c, p, b) => { if (p.endsWith('/adsets') && b.promoted_object.whatsapp_phone_number) { n++; const e = new Error('Invalid parameter'); e.meta = { subcodigo: 1487246, mensagemUsuario: 'This WhatsApp phone number is not linked to your account' }; throw e; } return base2(t2, c, p, b); };
+  const r = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0030' }); depsC.meta.escreverNaConta = base2;
+  assert.equal(r.status, 200); assert.equal(n, 1); assert.match((await r.json()).avisos[0], /ligado à página/);
+});
