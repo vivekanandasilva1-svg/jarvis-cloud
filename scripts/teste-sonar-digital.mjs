@@ -25,6 +25,7 @@ const deps = {
     },
     listCampaigns: async () => [{ id: 'c1', name: 'Camp 1', objective: 'OUTCOME_ENGAGEMENT', status: 'ACTIVE', effective_status: 'ACTIVE', daily_budget: '5000' }, { id: 'c2', name: 'Camp 2', status: 'PAUSED', effective_status: 'PAUSED' }],
     paginasDetalhadoDaConta: async () => [{ id: '555', nome: 'Pagina Teste' }],
+    lerDaConta: async (_t, _c, path) => (path === '/me/accounts' ? { data: [{ id: '555', name: 'Pagina Teste', tasks: ['ADVERTISE'] }] } : { data: [] }),
     buscarLocalizacoes: async (_t, q) => [{ chave: '1', nome: q, tipo: 'city', regiao: 'RJ', pais: 'BR' }],
     extractResultsAndCPA: (l) => ({ tipo: 'lead', resultados: Number(l.actions?.[0]?.value || 0), custoPorResultado: 10 }),
   },
@@ -134,7 +135,7 @@ test('whatsapp: so numero de pessoa, so instancia do dono, com validacoes e limi
 });
 
 test('paginas e localizacoes: so leitura, com validacao e conta alheia recusada', async () => {
-  const p = await (await chamar('/api/sonar-digital/paginas?conta=act_111')).json(); assert.deepEqual(p.paginas, [{ id: '555', nome: 'Pagina Teste' }]);
+  const p = await (await chamar('/api/sonar-digital/paginas?conta=act_111')).json(); assert.deepEqual(p.paginas, [{ id: '555', nome: 'Pagina Teste' }]); assert.equal(p.aviso, null);
   assert.equal((await chamar('/api/sonar-digital/paginas?conta=act_999')).status, 403);
   assert.equal((await chamar('/api/sonar-digital/paginas?conta=x')).status, 400);
   const l = await (await chamar('/api/sonar-digital/localizacoes?q=Meier')).json(); assert.equal(l.locais[0].nome, 'Meier');
@@ -164,7 +165,7 @@ const depsC = {
   ...deps,
   meta: {
     ...deps.meta,
-    lerDaConta: async (_t, _c, path, q) => { if (/\/ads$/.test(path)) return { data: [{ id: 'ad1', name: 'Video 1', effective_status: 'PAUSED', creative: { id: 'c1', video_id: '777', thumbnail_url: 'https://x/t.jpg', object_story_spec: { page_id: '555', video_data: { video_id: '777', message: 'Mensagem original', call_to_action: { type: 'WHATSAPP_MESSAGE' } } } } }, { id: 'ad2', name: 'Video 1 copia', effective_status: 'ACTIVE', creative: { id: 'c2', video_id: '777' } }, { id: 'ad3', name: 'Imagem', creative: { id: 'c3' } }] }; return { picture: q.fields === 'picture' ? 'https://x/capa.jpg' : null }; },
+    lerDaConta: async (_t, _c, path, q) => { if (path === '/me/accounts') return { data: [{ id: '555', name: 'Pagina Teste', tasks: ['ADVERTISE', 'MANAGE'] }, { id: '556', name: 'So leitura', tasks: ['ANALYZE'] }] }; if (/\/advideos$/.test(path)) return { data: [{ id: '888', title: 'Video da biblioteca', picture: 'https://x/b.jpg', length: 40 }] }; if (/\/ads$/.test(path)) return { data: [{ id: 'ad1', name: 'Video 1', effective_status: 'PAUSED', creative: { id: 'c1', video_id: '777', thumbnail_url: 'https://x/t.jpg', object_story_spec: { page_id: '555', video_data: { video_id: '777', message: 'Mensagem original', call_to_action: { type: 'WHATSAPP_MESSAGE' } } } } }, { id: 'ad2', name: 'Video 1 copia', effective_status: 'ACTIVE', creative: { id: 'c2', video_id: '777' } }, { id: 'ad3', name: 'Imagem', creative: { id: 'c3' } }, { id: 'ad4', name: 'Video de outra pagina', effective_status: 'PAUSED', creative: { id: 'c4', video_id: '999', object_story_spec: { page_id: '777', video_data: { video_id: '999' } } } }] }; return { picture: q.fields === 'picture' ? 'https://x/capa.jpg' : null }; },
     escreverNaConta: async (_t, _c, path, body) => {
       escritas.push({ path, body });
       if (falharEm && path.endsWith(falharEm)) { const e = new Error(falharEm === '/adsets' && falharEm.includes('numero') ? 'x' : (falharEm === 'numero' ? 'Invalid WhatsApp phone number' : 'Param inválido')); throw e; }
@@ -242,8 +243,10 @@ test('criar: mesma chave nao cria duas vezes (clique duplo) e anuncios-video lis
   zerarC(); const a = await (await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0010' })).json(); const total = escritas.length;
   const b = await (await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0010' })).json();
   assert.equal(b.repetido, true); assert.equal(b.campanhaId, a.campanhaId); assert.equal(escritas.length, total, 'nao escreveu de novo');
-  const v = await (await chamarC('/api/sonar-digital/anuncios-video?conta=act_111')).json(); assert.equal(v.videos.length, 1, 'dois anuncios com o mesmo video = 1 opcao, imagem fica de fora');
-  assert.equal(v.videos[0].videoId, '777'); assert.equal(v.videos[0].paginaId, '555'); assert.equal(v.escrita, true);
+  const v = await (await chamarC('/api/sonar-digital/anuncios-video?conta=act_111')).json();
+  const usaveis = v.videos.filter((x) => x.usavel).map((x) => x.videoId).sort(); assert.deepEqual(usaveis, ['777', '888'], 'so videos da biblioteca e de paginas que o acesso alcanca; imagem fora, repetido junto');
+  assert.equal(v.videos.find((x) => x.videoId === '999').usavel, false, 'video de pagina SEM acesso e marcado como nao usavel'); assert.equal(v.ocultos, 1);
+  assert.equal(v.videos.find((x) => x.videoId === '777').paginaId, '555'); assert.equal(v.videos.find((x) => x.videoId === '888').origem, 'biblioteca'); assert.deepEqual(v.paginas, [{ id: '555', nome: 'Pagina Teste' }], 'so paginas com tarefa de anunciar'); assert.equal(v.escrita, true);
   assert.equal((await chamarC('/api/sonar-digital/anuncios-video?conta=act_999')).status, 403);
   const c = await (await chamarC('/api/sonar-digital/contas')).json(); assert.equal(c.contas.find((x) => x.id === 'act_111').escrita, true); assert.equal(c.contas.find((x) => x.id === 'act_222').escrita, false);
 });

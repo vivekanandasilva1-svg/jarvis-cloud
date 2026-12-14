@@ -245,13 +245,19 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
   });
 
   // ---- apoio ao planejador de campanhas (SO LEITURA) ----
+  // paginas que o ACESSO CONECTADO realmente alcanca e pode usar em anuncios (tarefa ADVERTISE). Se a lista vem vazia, criar anuncio nao vai funcionar.
+  const paginasAcessiveis = (conta) => comCache(`pagacc|${conta}`, async () => {
+    const d = await deps.meta.lerDaConta(tenantId, conta, '/me/accounts', { fields: 'id,name,tasks', limit: 50 });
+    return (d.data || []).filter((p) => !p.tasks || p.tasks.includes('ADVERTISE')).map((p) => ({ id: String(p.id), nome: String(p.name || p.id).slice(0, 100) })).slice(0, 25);
+  });
   r.get('/api/sonar-digital/paginas', async (req, res) => {
     const conta = String(req.query.conta || '');
     if (!/^act_\d{3,20}$/.test(conta)) return res.status(400).json({ erro: 'Conta inválida.' });
     try {
       const { mapa } = await contasDoTenant();
       if (!mapa.has(conta)) return res.status(403).json({ erro: 'Essa conta não pertence a este dono.' });
-      res.json({ paginas: (await comCache(`pag|${conta}`, () => deps.meta.paginasDetalhadoDaConta(tenantId, conta))).slice(0, 25) });
+      const paginas = await paginasAcessiveis(conta);
+      res.json({ paginas, aviso: paginas.length ? null : 'O acesso conectado a esta conta não tem nenhuma página liberada para anunciar. No Gerenciador de Negócios, atribua a página ao usuário do sistema com a tarefa "Criar anúncios".' });
     } catch (err) {
       console.error(`[sonar-digital] paginas ${conta}: ${String(err.message).slice(0, 160)}`);
       res.status(502).json({ erro: 'Não consegui listar as páginas dessa conta agora.' });
@@ -292,24 +298,32 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
   });
 
 
-  // ---- videos ja usados na conta (SO LEITURA) ----
+  // ---- videos que o Sonar PODE usar na conta (SO LEITURA): da biblioteca da conta e dos anuncios cuja pagina o acesso alcanca ----
   r.get('/api/sonar-digital/anuncios-video', async (req, res) => {
     const conta = String(req.query.conta || '');
     if (!/^act_\d{3,20}$/.test(conta)) return res.status(400).json({ erro: 'Conta inválida.' });
     try {
       const { mapa } = await contasDoTenant();
       if (!mapa.has(conta)) return res.status(403).json({ erro: 'Essa conta não pertence a este dono.' });
-      const videos = await comCache(`vid|${conta}`, async () => {
-        const d = await deps.meta.lerDaConta(tenantId, conta, `/${conta}/ads`, { fields: 'id,name,effective_status,creative{id,video_id,thumbnail_url,object_story_spec,call_to_action_type}', limit: 100 });
+      const dados = await comCache(`vid2|${conta}`, async () => {
+        const paginas = await paginasAcessiveis(conta).catch(() => []);
+        const liberadas = new Set(paginas.map((p) => p.id));
+        const [anuncios, biblioteca] = await Promise.all([
+          deps.meta.lerDaConta(tenantId, conta, `/${conta}/ads`, { fields: 'id,name,effective_status,creative{id,video_id,thumbnail_url,object_story_spec,call_to_action_type}', limit: 100 }).catch(() => ({ data: [] })),
+          deps.meta.lerDaConta(tenantId, conta, `/${conta}/advideos`, { fields: 'id,title,picture,length', limit: 50 }).catch(() => ({ data: [] })),
+        ]);
         const vistos = new Map();
-        for (const a of d.data || []) {
+        for (const v of biblioteca.data || []) vistos.set(String(v.id), { videoId: String(v.id), nome: String(v.title || 'Vídeo da biblioteca').slice(0, 80), miniatura: String(v.picture || ''), paginaId: '', origem: 'biblioteca', segundos: Math.round(v.length || 0), usavel: paginas.length > 0, cta: null, mensagem: '', status: null });
+        for (const a of anuncios.data || []) {
           const c = a.creative || {}; const o = c.object_story_spec || {}; const vd = o.video_data || {};
           const videoId = String(c.video_id || vd.video_id || ''); if (!videoId || vistos.has(videoId)) continue;
-          vistos.set(videoId, { videoId, nome: String(a.name || '').slice(0, 80), miniatura: String(c.thumbnail_url || ''), paginaId: String(o.page_id || ''), cta: vd.call_to_action?.type || c.call_to_action_type || null, mensagem: String(vd.message || '').slice(0, 80), status: a.effective_status });
+          const paginaId = String(o.page_id || '');
+          vistos.set(videoId, { videoId, nome: String(a.name || '').slice(0, 80), miniatura: String(c.thumbnail_url || ''), paginaId, origem: 'anuncio', usavel: liberadas.has(paginaId), cta: vd.call_to_action?.type || c.call_to_action_type || null, mensagem: String(vd.message || '').slice(0, 80), status: a.effective_status });
         }
-        return [...vistos.values()].slice(0, 30);
+        const lista = [...vistos.values()].sort((x, y) => Number(y.usavel) - Number(x.usavel)).slice(0, 40);
+        return { videos: lista, paginas, ocultos: lista.filter((v) => !v.usavel).length };
       });
-      res.json({ videos, escrita: ESCRITA.has(conta) });
+      res.json({ ...dados, escrita: ESCRITA.has(conta) });
     } catch (err) {
       console.error(`[sonar-digital] videos ${conta}: ${String(err.message).slice(0, 160)}`);
       res.status(502).json({ erro: 'Não consegui listar os vídeos dessa conta agora.' });
