@@ -102,6 +102,10 @@
           <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 15h-2v-2h2zm0-4h-2V7h2z"/></svg>
           <span>Resgate de orçamentos</span>
         </button>
+        <button type="button" class="nav-btn" id="tabBtnEscalaDent" data-tab="escalaDentistas">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14zM7 11h4v4H7z"/></svg>
+          <span>Escala dos Dentistas</span>
+        </button>
         <button type="button" class="nav-btn" id="tabBtnCrm" data-tab="crm">
           <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M3 3h6v18H3V3zm8 0h6v10h-6V3zm8 0h2v18h-2V3zm-8 12h6v6h-6v-6z"/></svg>
           <span>CRM</span>
@@ -2055,6 +2059,45 @@
       </div>
       <div class="auto-coluna-dir" id="dispDetalhe">
         <p class="agenda-vazia">Escolha uma campanha ao lado ou crie uma nova.</p>
+      </div>
+    </div>
+
+    <div class="window-body tab-auto" id="tabEscalaDent" hidden>
+      <div class="auto-coluna-esq" style="max-width:780px">
+        <div class="auto-aviso">
+          Planilha no Google Sheets (na conta Google conectada na aba Agenda) com uma aba por mês, de dezembro/2026
+          a dezembro/2027. Todo mês você preenche, na aba do mês, os horários de atendimento de cada dentista. Às
+          12h e às 18h a Lumia confere a agenda de cada dentista no Clinicorp e escreve na planilha quantas vagas
+          restam por dia e quantos agendamentos existem. Na aba "Dentistas" da planilha você coloca a duração da
+          consulta de cada um, que define o tamanho de cada vaga.
+        </div>
+        <div class="auto-aviso" id="edGoogleAviso" hidden>
+          A conta Google ainda não está conectada nesta clínica. Abra a aba <b>Agenda</b>, conecte o Google com a
+          conta onde a planilha deve ficar e volte aqui.
+        </div>
+        <div id="edSemPlanilha" hidden>
+          <button type="button" id="edCriar">Criar a planilha no Google Drive</button>
+          <label class="auto-label">Ou use uma planilha do Google que já existe (cole o link; ela precisa estar compartilhada com a conta conectada)</label>
+          <input type="text" id="edLink" placeholder="https://docs.google.com/spreadsheets/d/..." />
+          <button type="button" id="edVincular">Usar esta planilha</button>
+        </div>
+        <div id="edComPlanilha" hidden>
+          <label class="auto-label">Planilha</label>
+          <p><a id="edAbrir" href="#" target="_blank" rel="noopener">Abrir a planilha da escala</a></p>
+          <div class="auto-toggle-row">
+            <label class="auto-switch">
+              <input type="checkbox" id="edAtivo" />
+              <span class="auto-switch-track"><span class="auto-switch-thumb"></span></span>
+            </label>
+            <span id="edAtivoLabel">Atualização automática às 12h e 18h</span>
+          </div>
+          <button type="button" id="edAtualizar">Atualizar agora</button>
+          <label class="auto-label">Última atualização</label>
+          <p id="edUltima">-</p>
+          <ul id="edAvisos"></ul>
+          <button type="button" id="edTrocar">Usar outra planilha</button>
+        </div>
+        <p class="agenda-erro" id="edErro" hidden></p>
       </div>
     </div>
 

@@ -70,6 +70,7 @@ const tabBtnCrm = document.getElementById('tabBtnCrm');
 const tabBtnAuto = document.getElementById('tabBtnAuto');
 const tabBtnFollowUp = document.getElementById('tabBtnFollowUp');
 const tabBtnAniversariantes = document.getElementById('tabBtnAniversariantes');
+const tabBtnEscalaDent = document.getElementById('tabBtnEscalaDent');
 const tabBtnDisparos = document.getElementById('tabBtnDisparos');
 const tabBtnChamadas = document.getElementById('tabBtnChamadas');
 const tabBtnOrigem = document.getElementById('tabBtnOrigem');
@@ -102,6 +103,7 @@ const tabBtnEmpresa = document.getElementById('tabBtnEmpresa');
 const tabAuto = document.getElementById('tabAuto');
 const tabFollowUp = document.getElementById('tabFollowUp');
 const tabAniversariantes = document.getElementById('tabAniversariantes');
+const tabEscalaDent = document.getElementById('tabEscalaDent');
 const tabDisparos = document.getElementById('tabDisparos');
 const tabChamadas = document.getElementById('tabChamadas');
 const tabOrigem = document.getElementById('tabOrigem');
@@ -423,6 +425,7 @@ function aplicarMenuPermitido() {
   tabBtnFunilFu.hidden = !abaLiberada('funilFollowUp');
   tabBtnIndicacoes.hidden = !abaLiberada('indicacoes');
   tabBtnResgate.hidden = !abaLiberada('resgateOrcamentos');
+  tabBtnEscalaDent.hidden = !abaLiberada('escalaDentistas');
   tabBtnRelatorios.hidden = !abaLiberada('relatorios');
   tabBtnGeradorRelatorios.hidden = !abaLiberada('geradorRelatorios');
   tabBtnIntegracoes.hidden = !abaLiberada('integracoes');
@@ -450,7 +453,7 @@ function mostrarApp() {
   if (tabBtnPainel.hidden && !tabPainel.hidden) {
     const primeiraLiberada = [
       ['conversas', tabBtnConversas], ['agenda', tabBtnAgenda], ['whatsapp', tabBtnWhatsapp], ['crm', tabBtnCrm], ['contatos', tabBtnContatos], ['resultados', tabBtnResultados], ['instagram', tabBtnInstagram],
-      ['auto', tabBtnAuto], ['followUp', tabBtnFollowUp], ['aniversariantes', tabBtnAniversariantes], ['followUpInteligente', tabBtnFollowUpInteligente], ['funilFollowUp', tabBtnFunilFu], ['indicacoes', tabBtnIndicacoes], ['resgateOrcamentos', tabBtnResgate], ['relatorios', tabBtnRelatorios], ['geradorRelatorios', tabBtnGeradorRelatorios], ['integracoes', tabBtnIntegracoes],
+      ['auto', tabBtnAuto], ['followUp', tabBtnFollowUp], ['aniversariantes', tabBtnAniversariantes], ['followUpInteligente', tabBtnFollowUpInteligente], ['funilFollowUp', tabBtnFunilFu], ['indicacoes', tabBtnIndicacoes], ['resgateOrcamentos', tabBtnResgate], ['escalaDentistas', tabBtnEscalaDent], ['relatorios', tabBtnRelatorios], ['geradorRelatorios', tabBtnGeradorRelatorios], ['integracoes', tabBtnIntegracoes],
     ].find(([, btn]) => !btn.hidden);
     if (primeiraLiberada) mudarAba(primeiraLiberada[0]);
   }
@@ -2041,6 +2044,7 @@ const CABECALHOS_ABA = {
   disparos: ['Automação', 'Disparos', 'Campanhas de mensagens no WhatsApp: listas, programação, anexos, relatório e IA.'],
   followUp: ['Atendimento', 'Follow Up', 'Retome automaticamente os leads que pararam de responder.'],
   aniversariantes: ['Clientes', 'Aniversariantes do mês', 'Parabéns automático, no dia, para os pacientes que fazem aniversário (integrado ao Clinicorp).'],
+  escalaDentistas: ['Clientes', 'Escala dos Dentistas', 'Escala mensal de cada dentista e as vagas que restam na agenda do Clinicorp, numa planilha do Google atualizada às 12h e 18h.'],
   resgateOrcamentos: ['Clientes', 'Resgate de orçamentos', 'Pacientes com orçamento aprovado inacabado ou sem iniciar, para a equipe retomar e fechar o restante.'],
   indicacoes: ['Clientes', 'Indicações', 'Pacientes que indicam, os indicados, a pesquisa de satisfação e o funil de contato da CRM de indicações.'],
   funilFollowUp: ['Clientes', 'Funil Follow Up', 'Dia 0 a Dia 5: uma tarefa por dia, com alerta de retorno programado pra cada lead.'],
@@ -2110,6 +2114,7 @@ function mudarAba(aba) {
   tabFunilFu.hidden = aba !== 'funilFollowUp';
   tabIndicacoes.hidden = aba !== 'indicacoes';
   tabResgate.hidden = aba !== 'resgateOrcamentos';
+  tabEscalaDent.hidden = aba !== 'escalaDentistas';
   tabRelatorios.hidden = aba !== 'relatorios';
   tabGeradorRelatorios.hidden = aba !== 'geradorRelatorios';
   tabIntegracoes.hidden = aba !== 'integracoes';
@@ -2136,6 +2141,7 @@ function mudarAba(aba) {
   tabBtnFunilFu.classList.toggle('active', aba === 'funilFollowUp');
   tabBtnIndicacoes.classList.toggle('active', aba === 'indicacoes');
   tabBtnResgate.classList.toggle('active', aba === 'resgateOrcamentos');
+  tabBtnEscalaDent.classList.toggle('active', aba === 'escalaDentistas');
   tabBtnRelatorios.classList.toggle('active', aba === 'relatorios');
   tabBtnGeradorRelatorios.classList.toggle('active', aba === 'geradorRelatorios');
   tabBtnIntegracoes.classList.toggle('active', aba === 'integracoes');
@@ -2179,6 +2185,8 @@ function mudarAba(aba) {
     carregarIndicacoes();
   } else if (aba === 'resgateOrcamentos') {
     resCarregarModo();
+  } else if (aba === 'escalaDentistas') {
+    edCarregar();
   } else if (aba === 'relatorios') {
     carregarDestinatariosRelatorios();
     carregarConfigsRelatorios();
@@ -2275,6 +2283,7 @@ tabBtnFollowUpInteligente.addEventListener('click', () => mudarAba('followUpInte
 tabBtnFunilFu.addEventListener('click', () => mudarAba('funilFollowUp'));
 tabBtnIndicacoes.addEventListener('click', () => mudarAba('indicacoes'));
 tabBtnResgate.addEventListener('click', () => mudarAba('resgateOrcamentos'));
+tabBtnEscalaDent.addEventListener('click', () => mudarAba('escalaDentistas'));
 tabBtnIntegracoes.addEventListener('click', () => mudarAba('integracoes'));
 tabBtnCerebro.addEventListener('click', () => mudarAba('cerebro'));
 tabBtnClientes.addEventListener('click', () => mudarAba('clientes'));
@@ -9729,7 +9738,7 @@ async function selecionarCliente(id, nome, username) {
   tabsAviso.textContent = 'Nenhuma marcada = tudo liberado (padrão). Marque só pra restringir.';
   clienteIntegracoesPainel.appendChild(tabsAviso);
 
-  const TABS_LABELS = { painel: 'Painel (Lumia/Chat)', agenda: 'Agenda', whatsapp: 'WhatsApp', crm: 'CRM', auto: 'Auto Atendimento', followUp: 'Follow Up', aniversariantes: 'Aniversariantes', gestaoGeral: 'Lumia Gestão Geral (app de gestão)', followUpInteligente: 'Follow Up Inteligente', funilFollowUp: 'Funil Follow Up', indicacoes: 'Indicações', resgateOrcamentos: 'Resgate de orçamentos', disparos: 'Disparos', relatorios: 'Relatórios', geradorRelatorios: 'Gerador de Relatórios', integracoes: 'Integrações', instagram: 'Instagram' };
+  const TABS_LABELS = { painel: 'Painel (Lumia/Chat)', agenda: 'Agenda', whatsapp: 'WhatsApp', crm: 'CRM', auto: 'Auto Atendimento', followUp: 'Follow Up', aniversariantes: 'Aniversariantes', gestaoGeral: 'Lumia Gestão Geral (app de gestão)', followUpInteligente: 'Follow Up Inteligente', funilFollowUp: 'Funil Follow Up', indicacoes: 'Indicações', resgateOrcamentos: 'Resgate de orçamentos', escalaDentistas: 'Escala dos Dentistas', disparos: 'Disparos', relatorios: 'Relatórios', geradorRelatorios: 'Gerador de Relatórios', integracoes: 'Integrações', instagram: 'Instagram' };
   const tabsForm = document.createElement('div');
   tabsForm.className = 'cliente-form';
   const tabsCheckboxes = {};
@@ -12161,7 +12170,7 @@ document.getElementById('crmEspelharBtn').addEventListener('click', () => {
 // ---------- Ferramentas de cada colaborador (so o acesso principal edita) ----------
 const FERRAMENTAS_COLAB = [
   ['painel', 'Painel (Lumia/Chat)'], ['agenda', 'Agenda'], ['whatsapp', 'WhatsApp'], ['crm', 'CRM, Conversas, Contatos, Resultados e Origem dos leads'],
-  ['auto', 'Auto Atendimento'], ['followUp', 'Follow Up'], ['aniversariantes', 'Aniversariantes do mês'], ['gestaoGeral', 'Lumia Gestão Geral'], ['followUpInteligente', 'Follow Up Inteligente'], ['funilFollowUp', 'Funil Follow Up'], ['indicacoes', 'Indicações'], ['resgateOrcamentos', 'Resgate de orçamentos'],
+  ['auto', 'Auto Atendimento'], ['followUp', 'Follow Up'], ['aniversariantes', 'Aniversariantes do mês'], ['gestaoGeral', 'Lumia Gestão Geral'], ['followUpInteligente', 'Follow Up Inteligente'], ['funilFollowUp', 'Funil Follow Up'], ['indicacoes', 'Indicações'], ['resgateOrcamentos', 'Resgate de orçamentos'], ['escalaDentistas', 'Escala dos Dentistas'],
   ['disparos', 'Disparos'], ['relatorios', 'Relatórios automáticos'], ['geradorRelatorios', 'Gerador de Relatórios'], ['integracoes', 'Integrações'], ['instagram', 'Instagram'], ['empresa', 'Minha Empresa'],
 ];
 function abrirFerramentasColab(c) {
@@ -14132,3 +14141,54 @@ async function resSalvarMensagem(texto, btn, aviso) {
 }
 document.getElementById('resMsgForm').addEventListener('submit', async (e) => { e.preventDefault(); if (await resSalvarMensagem(document.getElementById('resMsgTexto').value, document.getElementById('resMsgSalvar'), 'Mensagem salva')) setTimeout(() => { resMsgModal.hidden = true; }, 500); });
 document.getElementById('resMsgPadrao').addEventListener('click', async () => { if (!confirm('Voltar ao texto padrão?')) return; if (await resSalvarMensagem('', document.getElementById('resMsgSalvar'), 'Texto padrão restaurado')) document.getElementById('resMsgTexto').value = resDados.mensagem; });
+
+
+// ---------- Escala dos Dentistas (planilha Google com as vagas de cada dentista, atualizada 12h/18h) ----------
+const edEls = Object.fromEntries(['edGoogleAviso', 'edSemPlanilha', 'edComPlanilha', 'edCriar', 'edLink', 'edVincular', 'edAbrir', 'edAtivo', 'edAtivoLabel', 'edAtualizar', 'edUltima', 'edAvisos', 'edTrocar', 'edErro'].map((id) => [id, document.getElementById(id)]));
+async function edChamar(url, corpo) {
+  const res = await fetch(url, corpo === undefined ? { headers: anivHeaders(false) } : { method: 'POST', headers: anivHeaders(true), body: JSON.stringify(corpo) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.erro || 'erro desconhecido');
+  return data;
+}
+function edErro(msg) { edEls.edErro.textContent = msg || ''; edEls.edErro.hidden = !msg; }
+function edDataHora(isoTxt) {
+  if (!isoTxt) return '-';
+  return new Date(isoTxt).toLocaleString('pt-BR', { timeZone: 'America/Maceio', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+let edTrocando = false;
+async function edCarregar() {
+  edErro('');
+  try {
+    const s = await edChamar('/api/escala-dentistas/status');
+    edEls.edGoogleAviso.hidden = !!s.googleConectado;
+    const tem = !!s.planilhaId && !edTrocando;
+    edEls.edSemPlanilha.hidden = tem || !s.googleConectado;
+    edEls.edComPlanilha.hidden = !tem;
+    if (s.planilhaUrl) edEls.edAbrir.href = s.planilhaUrl;
+    edEls.edAtivo.checked = s.ativo !== false;
+    edEls.edAtivoLabel.textContent = s.ativo !== false ? 'Atualização automática às 12h e 18h: ligada' : 'Atualização automática: desligada';
+    const u = s.ultimaSync;
+    edEls.edUltima.textContent = s.emAndamento ? 'Atualizando agora...' : !u ? 'Ainda não atualizou' : u.ok ? `${edDataHora(u.quando)} · ${u.dentistas} dentista(s), ${u.meses} mês(es)` : `${edDataHora(u.quando)} · falhou: ${u.erro}`;
+    edEls.edAvisos.innerHTML = '';
+    for (const a of (u && u.avisos) || []) { const li = document.createElement('li'); li.textContent = a; edEls.edAvisos.appendChild(li); }
+  } catch (err) { edErro(`Não consegui carregar: ${err.message}`); }
+}
+async function edAcao(botao, texto, fn) {
+  const antes = botao.textContent;
+  botao.disabled = true; botao.textContent = texto; edErro('');
+  try { await fn(); } catch (err) { edErro(err.message); } finally { botao.disabled = false; botao.textContent = antes; }
+  edCarregar();
+}
+edEls.edCriar.addEventListener('click', () => edAcao(edEls.edCriar, 'Criando a planilha...', async () => {
+  const r = await edChamar('/api/escala-dentistas/criar', {});
+  edTrocando = false;
+  if (r.planilhaUrl) window.open(r.planilhaUrl, '_blank', 'noopener');
+}));
+edEls.edVincular.addEventListener('click', () => edAcao(edEls.edVincular, 'Preparando a planilha...', async () => {
+  await edChamar('/api/escala-dentistas/vincular', { url: edEls.edLink.value });
+  edTrocando = false;
+}));
+edEls.edAtualizar.addEventListener('click', () => edAcao(edEls.edAtualizar, 'Atualizando com o Clinicorp...', () => edChamar('/api/escala-dentistas/atualizar', {})));
+edEls.edAtivo.addEventListener('change', () => edAcao(edEls.edAtualizar, edEls.edAtualizar.textContent, () => edChamar('/api/escala-dentistas/ativo', { ativo: edEls.edAtivo.checked })));
+edEls.edTrocar.addEventListener('click', () => { edTrocando = true; edCarregar(); });

@@ -52,6 +52,7 @@ import * as tribo from './tribo.js';
 import * as triboPosAgendamento from './triboPosAgendamento.js';
 import * as indicacoesIA from './indicacoesIA.js';
 import * as aniversariantes from './aniversariantes.js';
+import * as escalaDentistas from './escalaDentistas.js';
 import * as gestao from './gestao.js';
 import * as gestaoStore from './gestaoStore.js';
 import * as gestaoIa from './gestaoIa.js';
@@ -123,6 +124,7 @@ const TAB_ROTA_PREFIXO = {
   integracoes: '/api/integracoes',
   instagram: '/api/instagram',
   empresa: '/api/empresa',
+  escalaDentistas: '/api/escala-dentistas',
 };
 
 // endpoint MCP do Cerebro (Claude/ChatGPT/Cursor conectam aqui) - registrado ANTES do auth geral
@@ -2889,6 +2891,9 @@ app.post('/api/aniversariantes/enviar-atrasados', async (req, res) => {
   }
 });
 
+// Escala dos Dentistas (planilha Google com vagas por dentista, atualizada 12h/18h) - rotas em escalaDentistas.js
+app.use(escalaDentistas.router);
+
 app.post('/api/aniversariantes/enviar-lote', async (req, res) => {
   try {
     res.json({ ok: true, ...(await aniversariantes.enviarLote(req.tenantId, req.body?.ids)) });
@@ -4353,6 +4358,7 @@ iniciarSchedulerClinicorpFollowUp();
 // Aniversariantes do mes: puxa do Clinicorp e manda a mensagem de parabens no dia, so pra clinicas
 // que ligaram a automacao (aniversariantes_config.ativo, desligada por padrao)
 aniversariantes.iniciarSchedulerAniversariantes();
+escalaDentistas.iniciarSchedulerEscalaDentistas();
 
 // bloqueia assinantes do Gerador de Propostas E clientes da Lumia cujo periodo contratado
 // (1-12 meses) venceu - roda no boot e depois a cada 30min; vitalicio (sem data de expiracao)

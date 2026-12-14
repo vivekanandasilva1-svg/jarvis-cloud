@@ -67,3 +67,36 @@ export async function adicionarLinha(tenantId, { planilha, aba, valores }) {
   });
   return { ok: true };
 }
+
+// ---- usados pela Escala dos Dentistas (escalaDentistas.js): criar a planilha e ler/escrever
+// varios intervalos numa chamada so (menos idas ao Google a cada atualizacao das 12h/18h) ----
+
+// cria uma planilha nova no Drive da conta Google conectada. corpo = recurso Spreadsheet da API.
+export async function criarPlanilha(tenantId, corpo) {
+  return chamarApi(tenantId, 'POST', '', corpo);
+}
+
+// formatacao/estrutura (cores, congelar linhas, formatacao condicional, abas novas...)
+export async function atualizarEstrutura(tenantId, planilha, requests) {
+  if (!requests.length) return null;
+  return chamarApi(tenantId, 'POST', `/${idDaPlanilha(planilha)}:batchUpdate`, { requests });
+}
+
+// le varios intervalos de uma vez - devolve uma matriz por intervalo, na mesma ordem
+export async function lerVarios(tenantId, planilha, intervalos) {
+  const q = intervalos.map((r) => `ranges=${encodeURIComponent(r)}`).join('&');
+  const data = await chamarApi(tenantId, 'GET', `/${idDaPlanilha(planilha)}/values:batchGet?${q}`);
+  return (data.valueRanges || []).map((v) => v.values || []);
+}
+
+// escreve varios intervalos de uma vez. dados = [{ range, values }]
+export async function escreverVarios(tenantId, planilha, dados) {
+  if (!dados.length) return null;
+  return chamarApi(tenantId, 'POST', `/${idDaPlanilha(planilha)}/values:batchUpdate`, { valueInputOption: 'USER_ENTERED', data: dados });
+}
+
+export async function metadados(tenantId, planilha) {
+  return chamarApi(tenantId, 'GET', `/${idDaPlanilha(planilha)}?fields=spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(sheetId,title)`);
+}
+
+export { idDaPlanilha };
