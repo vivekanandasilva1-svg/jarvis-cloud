@@ -13,6 +13,7 @@
 // Nenhum import pesado no topo: as dependencias reais (Meta, IA) so carregam na 1a chamada, e os testes injetam as deles.
 import express from 'express';
 import crypto from 'node:crypto';
+import { rotasYumi } from './ocaYumi.js';
 
 const MODELO = 'claude-sonnet-5-5';
 const FUSO = 'America/Sao_Paulo';
@@ -406,6 +407,7 @@ export function criarRouter(deps, { chave = process.env.OCA_API_KEY, tenantId = 
       res.status(502).json({ erro: 'Não consegui falar com a IA agora.' });
     }
   });
+  rotasYumi(r, { ...deps, tenantId }, { agora }); // Yumi: conversa longa com anexos, pesquisa na web e criacao de imagem
   return r;
 }
 
@@ -413,10 +415,10 @@ export function criarRouter(deps, { chave = process.env.OCA_API_KEY, tenantId = 
 let depsReais = null;
 async function carregarDeps() {
   if (!depsReais) {
-    const [meta, metricas, cliente, evo] = await Promise.all([import('./metaads.js'), import('./metaMetricas.js'), import('./anthropicClient.js'), import('./evolutionApi.js')]);
+    const [meta, metricas, cliente, evo, gem] = await Promise.all([import('./metaads.js'), import('./metaMetricas.js'), import('./anthropicClient.js'), import('./evolutionApi.js'), import('./gemini.js')]);
     const instancia = process.env.OCA_WHATSAPP_INSTANCIA; // opcional: instancia especifica; sem ela usa a instancia ativa do tenant dono
     depsReais = {
-      meta, normalizar: metricas.normalizarLinha, ia: cliente.anthropic,
+      meta, normalizar: metricas.normalizarLinha, ia: cliente.anthropic, gerarImagem: gem.gerarImagemAlta,
       enviarWhatsapp: (tenant, numero, texto) => (instancia ? evo.enviarMensagemTextoPor(instancia, numero, texto) : evo.enviarMensagemTexto(tenant, numero, texto)),
       enviarAnexo: (tenant, numero, anexo) => (instancia ? evo.enviarAnexoPor(instancia, numero, anexo) : evo.enviarAnexoDoTenant(tenant, numero, anexo)),
       ehSemWhatsapp: evo.ehNumeroSemWhatsapp,

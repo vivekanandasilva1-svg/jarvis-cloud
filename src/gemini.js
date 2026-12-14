@@ -179,3 +179,25 @@ export async function generateImageGemini(description) {
     mediaType: imagem.inlineData.mimeType || 'image/png',
   };
 }
+
+// Yumi (Oca Digital Lumia): imagem em ALTA resolucao (ate 4K), com imagens de referencia opcionais. Tenta o modelo "pro" de imagem (unico que
+// entrega 4K de verdade) e, se ele nao estiver disponivel nesta chave, cai para o modelo comum (1024 px - o Oca marca como "ampliada").
+// Tem custo por chamada (4K custa bem mais que 1K). Devolve o modelo usado para o chamador saber o que recebeu.
+const MODELOS_IMAGEM_ALTA = () => [process.env.GEMINI_MODELO_IMAGEM_4K || 'gemini-3-pro-image', 'gemini-3-pro-image-preview'];
+export async function gerarImagemAlta({ prompt, proporcao = '1:1', tamanho = '4K', referencias = [] }) {
+  const partes = [{ text: prompt }, ...referencias.map((r) => ({ inlineData: { mimeType: r.mimetype, data: r.base64 } }))];
+  let ultimoErro;
+  for (const modelo of [...MODELOS_IMAGEM_ALTA(), MODELO_IMAGEM]) {
+    const alta = modelo !== MODELO_IMAGEM;
+    const res = await comRetry((signal) => fetch(`${API_URL}/${modelo}:generateContent?key=${chaveApi()}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
+      body: JSON.stringify({ contents: [{ parts: partes }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: alta ? { aspectRatio: proporcao, imageSize: tamanho } : { aspectRatio: proporcao } } }),
+    }), { tentativas: 1, timeoutMs: 100000 });
+    if (!res.ok) { ultimoErro = await erroGemini(res, 'Gemini imagem (Yumi)'); if (res.status === 400 || res.status === 404) continue; throw ultimoErro; } // modelo indisponivel: tenta o proximo
+    const data = await res.json();
+    const img = (data.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data);
+    if (!img) { ultimoErro = new Error('Gemini nao devolveu nenhuma imagem'); continue; }
+    return { base64: img.inlineData.data, mimetype: img.inlineData.mimeType || 'image/png', modelo };
+  }
+  throw ultimoErro || new Error('Gemini nao devolveu nenhuma imagem');
+}

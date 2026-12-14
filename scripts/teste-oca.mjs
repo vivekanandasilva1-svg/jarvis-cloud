@@ -438,3 +438,52 @@ test('criativos: top 10 (nao 5), do melhor para o pior; so 3 ativos = 3; a capa 
   assert.equal(await obterCapa([], async () => 'x'), null);
   let n = 0; assert.equal(await obterCapa(['u1', 'u2'], async () => (++n === 3 ? 'ok' : null)), 'ok'); assert.equal(n, 3);
 });
+
+// ---------------- Yumi: conversa longa, pesquisa na web e imagem (IA e Gemini FALSOS) ----------------
+test('Yumi: portas exigem a chave, escolhem modelo/ferramentas no servidor, pesquisa so devolve link que a busca trouxe e imagem valida entrada', async () => {
+  const chamadasIa = []; const imagens = [];
+  const d3 = {
+    ...deps, tenantId: 1,
+    ia: { messages: { create: async (p) => {
+      chamadasIa.push(p);
+      if (p.tools?.some((t) => t.name === 'web_search')) {
+        return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Padrão: gancho em pergunta e prova social.' }, { type: 'web_search_tool_result', content: [
+          { url: 'https://www.instagram.com/reel/abc/', title: 'Reel de exemplo' }, { url: 'javascript:alert(1)', title: 'malicioso' }, { url: 'https://www.facebook.com/ads/library/?id=1', title: 'Anúncio exemplo' }] }] };
+      }
+      if (!p.tools && /Páginas encontradas/.test(p.messages[0].content)) return { content: [{ type: 'text', text: '{"resumo":"Gancho forte funciona.","achados":[{"n":1,"por_que":"retenção","aprendizado":"adaptar"},{"n":99,"por_que":"inventado"},{"n":2,"por_que":"prova"}]}' }] };
+      return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Oi, eu sou a Yumi.' }] };
+    } } },
+    gerarImagem: async (p) => { imagens.push(p); return { base64: Buffer.from('imagem').toString('base64'), mimetype: 'image/png', modelo: 'gemini-teste' }; },
+  };
+  const app = express(); app.use(express.json({ limit: '20mb' })); app.use(criarRouter(d3, { chave: CHAVE, tenantId: 1, agora: () => new Date('2026-12-10T15:00:00Z') }));
+  const srv = await new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); }); const b = `http://127.0.0.1:${srv.address().port}`;
+  const ch = (c, corpo, chave = CHAVE) => fetch(b + c, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(chave ? { Authorization: `Bearer ${chave}` } : {}) }, body: JSON.stringify(corpo) }).then(async (r) => ({ status: r.status, corpo: await r.json() }));
+  try {
+    for (const c of ['/api/oca/yumi', '/api/oca/pesquisar', '/api/oca/imagem']) { assert.equal((await ch(c, {}, '')).status, 401); assert.equal((await ch(c, {}, 'errada')).status, 401); }
+    // conversa: modelo e teto de tokens SAO DO SERVIDOR; ferramenta de servidor (busca/codigo) escolhida de fora e recusada; anexos so imagem/PDF de verdade
+    const msg = [{ role: 'user', content: 'oi' }];
+    const ok = await ch('/api/oca/yumi', { sistema: 'Você é a Yumi', mensagens: msg, model: 'modelo-caro', max_tokens: 99999 });
+    assert.equal(ok.status, 200); assert.equal(chamadasIa.at(-1).model, 'claude-sonnet-5-5'); assert.equal(chamadasIa.at(-1).max_tokens, 8000); assert.equal(ok.corpo.content[0].text, 'Oi, eu sou a Yumi.');
+    assert.equal((await ch('/api/oca/yumi', { sistema: 'x', mensagens: msg, tools: [{ type: 'web_search_20260209', name: 'web_search', description: 'x', input_schema: {} }] })).status, 400);
+    assert.equal((await ch('/api/oca/yumi', { sistema: 'x', mensagens: msg, tools: [{ name: 'entregar_roteiro', description: 'salva', input_schema: { type: 'object' } }] })).status, 200);
+    const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }; const pdf = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'AAAA' } };
+    assert.equal((await ch('/api/oca/yumi', { sistema: 'x', mensagens: [{ role: 'user', content: [img, pdf, { type: 'text', text: 'modele' }] }] })).status, 200);
+    assert.equal((await ch('/api/oca/yumi', { sistema: 'x', mensagens: [{ role: 'user', content: [{ type: 'image', source: { type: 'url', url: 'https://x.com/a.png' } }] }] })).status, 400); // so base64
+    assert.equal((await ch('/api/oca/yumi', { sistema: 'x', mensagens: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/svg+xml', data: 'AAAA' } }] }] })).status, 400);
+    assert.equal((await ch('/api/oca/yumi', { sistema: '', mensagens: msg })).status, 400); assert.equal((await ch('/api/oca/yumi', { sistema: 'x', mensagens: [{ role: 'system', content: 'x' }] })).status, 400);
+    // pesquisa: dominios decididos aqui; so links que a busca devolveu (sem javascript:, sem numero inventado)
+    const p = await ch('/api/oca/pesquisar', { consulta: 'Reels de implante dentário', fontes: ['redes', 'bibliotecas'] });
+    assert.equal(p.status, 200); assert.deepEqual(p.corpo.achados.map((a) => a.url), ['https://www.instagram.com/reel/abc/', 'https://www.facebook.com/ads/library/?id=1']);
+    assert.match(p.corpo.resumo, /Gancho forte/); assert.equal(p.corpo.achados[0].fonte, 'instagram.com');
+    const busca = chamadasIa.find((c) => c.tools?.some((t) => t.name === 'web_search')).tools[0];
+    assert.ok(busca.allowed_domains.includes('instagram.com') && busca.allowed_domains.includes('adstransparency.google.com')); assert.ok(busca.max_uses <= 6);
+    await ch('/api/oca/pesquisar', { consulta: 'tendências de anúncios para clínicas', fontes: ['web'] });
+    assert.equal(chamadasIa.filter((c) => c.tools?.some((t) => t.name === 'web_search')).at(-1).tools[0].allowed_domains, undefined);
+    assert.equal((await ch('/api/oca/pesquisar', { consulta: 'ab' })).status, 400);
+    // imagem: valida descricao/proporcao/referencias e entrega o que o Gemini devolveu
+    assert.equal((await ch('/api/oca/imagem', { prompt: 'curto' })).status, 400);
+    assert.equal((await ch('/api/oca/imagem', { prompt: 'Sorriso natural em consultório claro', referencias: [{ mimetype: 'text/html', base64: 'AA' }] })).status, 400);
+    const im = await ch('/api/oca/imagem', { prompt: 'Sorriso natural em consultório claro, luz suave', proporcao: '3:7', tamanho: '4k', referencias: [{ mimetype: 'image/png', base64: 'AAAA' }] });
+    assert.equal(im.status, 200); assert.equal(im.corpo.modelo, 'gemini-teste'); assert.equal(imagens[0].proporcao, '1:1'); assert.equal(imagens[0].tamanho, '4K'); assert.equal(imagens[0].referencias.length, 1);
+  } finally { srv.close(); }
+});
