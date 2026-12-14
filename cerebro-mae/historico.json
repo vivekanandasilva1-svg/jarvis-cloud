@@ -1904,5 +1904,13 @@
     "tipo": "funcao",
     "titulo": "Sonar Digital fase 4: lançamentos digitais",
     "conteudo": "Aba Lançamentos: o dono cria um lançamento com 3 datas (início da captação, abre e fecha o carrinho) e metas (leads, custo por lead, vendas, ROAS); o Sonar gera as fases (captação, aquecimento, carrinho, últimos dias, remarketing), liga campanhas reais (números via Lumia, só leitura) e soma vendas, manuais ou por webhook da Hotmart/Kiwify (endereço secreto por lançamento, idempotente, estorno desconta). Avisos: custo por lead 30% acima da meta, ritmo de leads baixo, gasto sem lead, ROAS baixo com carrinho aberto. PORQUE: acompanhar lançamento sem planilha e sem mexer no Meta. PENDENTE: Conversions API (enviar só o lead qualificado ao Meta) e conexão direta por API com as plataformas de venda, que dependem de credenciais do dono."
+  },
+  {
+    "chave": "sonar-digital:fase-5-gestor-relatorios",
+    "modulo": "sonar-digital",
+    "data": "2026-12-14",
+    "tipo": "funcao",
+    "titulo": "Sonar Digital fase 5: Gestor IA e Relatórios",
+    "conteudo": "Gestor IA: o dono escolhe conta e período, a IA (via Lumia) lê as campanhas e devolve até 6 observações priorizadas; cada ação sugerida (pausar, subir ou baixar orçamento em passos de 20%) é conferida no código contra as campanhas reais e os limites do dono (o número do orçamento vem do código, nunca da IA) e só vira ação pela mesma janela de aprovação da aba Campanhas; conta não liberada recebe só conselhos. A última análise fica guardada por espaço. Relatórios: texto em linguagem simples para o dono do negócio (resumo, o que foi bem, atenção, próximos passos) + números e tabela de campanhas, com botão de imprimir/salvar PDF. PORQUE: fechar o ciclo monitorar, sugerir, aprovar sem a IA nunca agir sozinha. PENDENTE: rodar análise automática diária e enviar relatório por WhatsApp (envio a terceiros exige aprovação do dono); Google Ads depende do developer token."
   }
 ]
