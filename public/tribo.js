@@ -426,6 +426,32 @@
     horario.appendChild(hGrade);
     painel.appendChild(horario);
 
+    // --- Nao Fechou: oferta programada, teto de desconto, decisao pelo Clinicorp e fim do funil (Lead Frio)
+    let oferta = null; let teto = null; let diasDecisao = null; let diasFrio = null; let clinicorpNF = null;
+    if (a.id === 'nao_fechou') {
+      const sec = secao('Oferta, decisão e fim do funil', 'A IA só apresenta a oferta que você programar aqui e nunca passa do teto de desconto. O texto que ela escrever é conferido pelo sistema antes de sair.');
+      const g = el('div', 'tribo-form');
+      oferta = el('textarea'); oferta.rows = 4; oferta.value = a.ofertaTexto;
+      oferta.placeholder = 'Ex.: avaliação de retorno gratuita + 10% no pagamento à vista, válido por 7 dias. (Deixe vazio para a IA não oferecer nada.)';
+      g.appendChild(campo('Oferta programada', oferta, 'Usada no contato do tipo "Oferta programada" da cadência.'));
+      teto = el('input'); teto.type = 'number'; teto.min = 0; teto.max = 100; teto.value = a.descontoMax ?? '';
+      teto.placeholder = 'vazio = nenhum desconto';
+      g.appendChild(campo('Teto de desconto (%)', teto, 'Vazio ou 0 = a IA não pode citar desconto. Se ela escrever um percentual acima do teto, a mensagem NÃO sai.'));
+      const linhaN = el('div', 'tribo-passo-grade');
+      diasDecisao = el('input'); diasDecisao.type = 'number'; diasDecisao.min = 0; diasDecisao.max = 30; diasDecisao.value = a.diasDecisao;
+      linhaN.appendChild(campo('Dias para decidir "não comprou"', diasDecisao, 'Quem compareceu e não aprovou o orçamento nesse prazo vai para Não comprou.'));
+      diasFrio = el('input'); diasFrio.type = 'number'; diasFrio.min = 1; diasFrio.max = 60; diasFrio.value = a.diasLeadFrio;
+      linhaN.appendChild(campo('Dias até virar Lead Frio', diasFrio, 'Depois do último passo, sem resposta, o lead vai para Perdido / Lead Frio.'));
+      g.appendChild(linhaN);
+      const cLbl = el('label', 'tribo-check');
+      clinicorpNF = document.createElement('input'); clinicorpNF.type = 'checkbox'; clinicorpNF.checked = a.clinicorpAuto;
+      cLbl.appendChild(clinicorpNF); cLbl.appendChild(document.createTextNode(' Decidir Comprou / Não comprou sozinho pelo orçamento do Clinicorp'));
+      g.appendChild(cLbl);
+      g.appendChild(el('small', 'tribo-dica', 'Orçamento aprovado = Comprou (também tira da cadência quem aprovar depois). Reprovado, ou sem aprovar no prazo = Não comprou. Desligado: você arrasta o card na mão.'));
+      sec.appendChild(g);
+      painel.appendChild(sec);
+    }
+
     // --- cadencia (so os follow-ups)
     if (a.temCadencia) painel.appendChild(secaoCadencia(a));
 
@@ -450,7 +476,8 @@
         const resp = await api('PUT', `/api/tribo/${a.id}`, {
           nome: nome.value, tom: tom.value, instrucoes: instr.value,
           horarioAtivo: hChk.checked, horaInicio: hi.value, horaFim: hf.value, diasSemana: diasChk.map((c, i) => (c.checked ? i : -1)).filter((i) => i >= 0),
-          ...(objetivo ? { objetivo: objetivo.value } : {}), ...(parar ? { pararSeResponder: parar.checked } : {}), ...(clinicorpAuto ? { clinicorpAuto: clinicorpAuto.checked } : {}), ...extra,
+          ...(objetivo ? { objetivo: objetivo.value } : {}), ...(parar ? { pararSeResponder: parar.checked } : {}), ...(clinicorpAuto ? { clinicorpAuto: clinicorpAuto.checked } : {}),
+          ...(clinicorpNF ? { clinicorpAuto: clinicorpNF.checked, ofertaTexto: oferta.value, descontoMax: teto.value === '' ? null : Number(teto.value), diasDecisao: Number(diasDecisao.value), diasLeadFrio: Number(diasFrio.value) } : {}), ...extra,
         });
         status.textContent = '✓ Salvo';
         if (resp.avisos?.length) { status.textContent = ''; alert(`Agente ligado. Atenção:\n\n• ${resp.avisos.join('\n\n• ')}`); }

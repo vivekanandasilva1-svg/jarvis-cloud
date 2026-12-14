@@ -34,7 +34,7 @@ export const AGENTES = [
     id: 'nao_fechou', ordem: 4, nomePadrao: 'Follow Up Não Fechou', emoji: '🔄', setor: 'Follow Up Não Fechou',
     funcao: 'Descobre com educação por que não fechou, quebra objeções, faz a oferta programada e tenta recuperar por um tempo até o Lead Frio.',
     etapas: ['nao_comprou'],
-    proxima: 'Comprou ou Lead Frio', fase: 3, disponivel: false,
+    proxima: 'Comprou ou Lead Frio', fase: 3, disponivel: true,
   },
 ];
 const POR_ID = new Map(AGENTES.map((a) => [a.id, a]));
@@ -74,6 +74,12 @@ async function garantirTabelas() {
   await pool.query(`ALTER TABLE tribo_agentes ADD COLUMN IF NOT EXISTS parar_se_responder BOOLEAN NOT NULL DEFAULT true`);
   // interruptor "mover o card sozinho pelo Clinicorp" (compareceu / nao compareceu) - so o Pos-Agendamento usa; ligado por padrao, o dono pode desligar e arrastar na mao
   await pool.query(`ALTER TABLE tribo_agentes ADD COLUMN IF NOT EXISTS clinicorp_auto BOOLEAN NOT NULL DEFAULT true`);
+  // Nao Fechou: a oferta programada (texto + teto de desconto que a IA nunca ultrapassa), em quantos dias sem fechar o orcamento o Clinicorp
+  // considera "nao comprou" e quantos dias depois do ultimo passo sem resposta o lead vira Lead Frio
+  await pool.query(`ALTER TABLE tribo_agentes ADD COLUMN IF NOT EXISTS oferta_texto TEXT NOT NULL DEFAULT ''`);
+  await pool.query(`ALTER TABLE tribo_agentes ADD COLUMN IF NOT EXISTS desconto_max INT`);
+  await pool.query(`ALTER TABLE tribo_agentes ADD COLUMN IF NOT EXISTS dias_decisao INT NOT NULL DEFAULT 2`);
+  await pool.query(`ALTER TABLE tribo_agentes ADD COLUMN IF NOT EXISTS dias_lead_frio INT NOT NULL DEFAULT 3`);
   // cadencia dos follow-ups: um PASSO por contato programado (qual dia, que hora, o que fazer/dizer)
   await pool.query(`
     CREATE TABLE IF NOT EXISTS tribo_passos (
@@ -121,7 +127,7 @@ async function configsDoTenant(tenantId) {
   const mapa = new Map();
   if (!pool) return mapa;
   await tabelasProntas;
-  const { rows } = await pool.query('SELECT agente, ativo, nome, objetivo, tom, instrucoes, atualizado_em, horario_ativo, hora_inicio, hora_fim, dias_semana, parar_se_responder, clinicorp_auto FROM tribo_agentes WHERE tenant_id = $1', [tenantId]);
+  const { rows } = await pool.query('SELECT agente, ativo, nome, objetivo, tom, instrucoes, atualizado_em, horario_ativo, hora_inicio, hora_fim, dias_semana, parar_se_responder, clinicorp_auto, oferta_texto, desconto_max, dias_decisao, dias_lead_frio FROM tribo_agentes WHERE tenant_id = $1', [tenantId]);
   for (const r of rows) mapa.set(r.agente, r);
   return mapa;
 }
@@ -141,6 +147,10 @@ function configCompleta(def, r) {
     // sem configuracao salva: o Pos-Agendamento NAO para quando o lead responde (ele quer manter o lead aquecido ate o grande dia); o Nao Fechou para
     pararSeResponder: r ? r.parar_se_responder !== false : def.id !== 'pos_agendamento',
     clinicorpAuto: r ? r.clinicorp_auto !== false : true,
+    ofertaTexto: r?.oferta_texto || '',
+    descontoMax: r?.desconto_max ?? null, // null = o dono nao definiu teto (a IA nao pode prometer desconto nenhum)
+    diasDecisao: r?.dias_decisao ?? 2,
+    diasLeadFrio: r?.dias_lead_frio ?? 3,
   };
 }
 
@@ -234,7 +244,7 @@ export async function listar(tenantId) {
   }));
 }
 
-export async function salvar(tenantId, agenteId, { ativo, nome, objetivo, tom, instrucoes, horarioAtivo, horaInicio, horaFim, diasSemana, pararSeResponder, clinicorpAuto } = {}) {
+export async function salvar(tenantId, agenteId, { ativo, nome, objetivo, tom, instrucoes, horarioAtivo, horaInicio, horaFim, diasSemana, pararSeResponder, clinicorpAuto, ofertaTexto, descontoMax, diasDecisao, diasLeadFrio } = {}) {
   const def = POR_ID.get(agenteId);
   if (!def) throw new Error('Agente invalido.');
   if (!pool) throw new Error('Precisa do Postgres configurado.');
@@ -256,7 +266,14 @@ export async function salvar(tenantId, agenteId, { ativo, nome, objetivo, tom, i
     diasSemana: dias,
     pararSeResponder: pararSeResponder === undefined ? atual.pararSeResponder : !!pararSeResponder,
     clinicorpAuto: clinicorpAuto === undefined ? atual.clinicorpAuto : !!clinicorpAuto,
+    ofertaTexto: ofertaTexto === undefined ? atual.ofertaTexto : String(ofertaTexto).slice(0, 3000),
+    descontoMax: descontoMax === undefined ? atual.descontoMax : (descontoMax === null || descontoMax === '' ? null : Math.round(Number(descontoMax))),
+    diasDecisao: diasDecisao === undefined ? atual.diasDecisao : Math.round(Number(diasDecisao)),
+    diasLeadFrio: diasLeadFrio === undefined ? atual.diasLeadFrio : Math.round(Number(diasLeadFrio)),
   };
+  if (novo.descontoMax !== null && !(novo.descontoMax >= 0 && novo.descontoMax <= 100)) throw new Error('O teto de desconto deve ficar entre 0% e 100%.');
+  if (!(novo.diasDecisao >= 0 && novo.diasDecisao <= 30)) throw new Error('Os dias para decidir "não comprou" devem ficar entre 0 e 30.');
+  if (!(novo.diasLeadFrio >= 1 && novo.diasLeadFrio <= 60)) throw new Error('Os dias até virar Lead Frio devem ficar entre 1 e 60.');
   if (!OBJETIVOS.some((o) => o.id === novo.objetivo)) throw new Error('Objetivo invalido.');
   if (!TONS.some((x) => x.id === novo.tom)) throw new Error('Tom invalido.');
   if (!HORA_RE.test(novo.horaInicio) || !HORA_RE.test(novo.horaFim)) throw new Error('Horário inválido (use HH:MM).');
@@ -267,10 +284,11 @@ export async function salvar(tenantId, agenteId, { ativo, nome, objetivo, tom, i
   // agentes que ainda nao existem (fases seguintes) guardam a configuracao, mas nao ligam
   if (!def.disponivel && novo.ativo) throw new Error(`${def.nomePadrao} entra na fase ${def.fase} - por enquanto so da pra deixar configurado.`);
   await pool.query(
-    `INSERT INTO tribo_agentes (tenant_id, agente, ativo, nome, objetivo, tom, instrucoes, horario_ativo, hora_inicio, hora_fim, dias_semana, parar_se_responder, clinicorp_auto, atualizado_em)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now())
-     ON CONFLICT (tenant_id, agente) DO UPDATE SET ativo = $3, nome = $4, objetivo = $5, tom = $6, instrucoes = $7, horario_ativo = $8, hora_inicio = $9, hora_fim = $10, dias_semana = $11, parar_se_responder = $12, clinicorp_auto = $13, atualizado_em = now()`,
-    [tenantId, agenteId, novo.ativo, novo.nome, novo.objetivo, novo.tom, novo.instrucoes, novo.horarioAtivo, novo.horaInicio, novo.horaFim, novo.diasSemana, novo.pararSeResponder, novo.clinicorpAuto],
+    `INSERT INTO tribo_agentes (tenant_id, agente, ativo, nome, objetivo, tom, instrucoes, horario_ativo, hora_inicio, hora_fim, dias_semana, parar_se_responder, clinicorp_auto, oferta_texto, desconto_max, dias_decisao, dias_lead_frio, atualizado_em)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, now())
+     ON CONFLICT (tenant_id, agente) DO UPDATE SET ativo = $3, nome = $4, objetivo = $5, tom = $6, instrucoes = $7, horario_ativo = $8, hora_inicio = $9, hora_fim = $10, dias_semana = $11, parar_se_responder = $12, clinicorp_auto = $13,
+       oferta_texto = $14, desconto_max = $15, dias_decisao = $16, dias_lead_frio = $17, atualizado_em = now()`,
+    [tenantId, agenteId, novo.ativo, novo.nome, novo.objetivo, novo.tom, novo.instrucoes, novo.horarioAtivo, novo.horaInicio, novo.horaFim, novo.diasSemana, novo.pararSeResponder, novo.clinicorpAuto, novo.ofertaTexto, novo.descontoMax, novo.diasDecisao, novo.diasLeadFrio],
   );
   // ao LIGAR um agente: avisa o que ja manda mensagem nas mesmas etapas (o lead nao pode receber em dobro)
   return { avisos: novo.ativo && !atual.ativo ? await conflitosAoLigar(tenantId, agenteId).catch(() => []) : [] };
