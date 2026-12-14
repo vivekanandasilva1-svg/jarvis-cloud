@@ -3915,7 +3915,7 @@ app.get('/api/notificacoes', async (req, res) => {
     // saude das contas de anuncios do Meta (so o dono da conta ve; vem do monitor em metaSaude.js)
     if (!(req.operadorId > 0)) {
       for (const a of await metaSaude.listarAbertos(req.tenantId).catch(() => [])) {
-        alertas.push({ chave: `meta:${a.conta_id}:${a.tipo}:${a.nivel}`, tipo: 'meta-ads', gravidade: a.nivel === 'critico' ? 'grave' : 'importante', titulo: `Meta Ads · ${a.cliente || a.conta_nome}: ${a.titulo}`, detalhe: a.detalhe, quando: a.criado_em });
+        alertas.push({ chave: `meta:${a.conta_id}:${a.tipo}:${a.nivel}:${crypto.createHash('md5').update(`${a.titulo}|${a.detalhe}`).digest('hex').slice(0, 8)}`, tipo: 'meta-ads', gravidade: a.nivel === 'critico' ? 'grave' : 'importante', titulo: `Meta Ads · ${a.cliente || a.conta_nome}: ${a.titulo}`, detalhe: a.detalhe, quando: a.atualizado_em });
       }
     }
 

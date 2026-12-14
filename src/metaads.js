@@ -406,8 +406,20 @@ export async function listarAnunciosAtivosDaConta(tenantId, accountId) {
 export function extractResultsAndCPA(insightRow) {
   const actions = insightRow.actions || [];
   const costPerAction = insightRow.cost_per_action_type || [];
-  // prioriza resultados de lead/conversao, cai para link_click se nao tiver
-  const priority = ['lead', 'onsite_conversion.lead', 'purchase', 'onsite_conversion.messaging_conversation_started_7d', 'link_click'];
+  // O "Resultado" tem que ser o MESMO do Gerenciador de Anuncios. Conta de WhatsApp tem "Conversas por mensagem iniciadas" e, ao lado, um
+  // contador "lead" que oscila sozinho (0 a 17 por dia enquanto as conversas iam bem): pegar o primeiro que aparecer mostrava 2 em vez de 35.
+  // Entre conversa e lead vale o que tem MAIS volume (empate = conversa); so depois compra e clique no link.
+  const CONVERSA = 'onsite_conversion.messaging_conversation_started_7d';
+  let melhor = null;
+  for (const type of [CONVERSA, 'lead', 'onsite_conversion.lead']) {
+    const a = actions.find((x) => x.action_type === type);
+    if (a && Number(a.value) > 0 && (!melhor || Number(a.value) > Number(melhor.value))) melhor = a;
+  }
+  if (melhor) {
+    const cost = costPerAction.find((c) => c.action_type === melhor.action_type);
+    return { tipo: melhor.action_type, resultados: Number(melhor.value), custoPorResultado: cost ? Number(cost.value) : null };
+  }
+  const priority = ['purchase', 'link_click'];
   for (const type of priority) {
     const action = actions.find((a) => a.action_type === type);
     if (action) {

@@ -78,7 +78,7 @@ async function listarContas(token) {
 }
 
 // devolve os alertas ATUAIS de uma conta (lista de { tipo, nivel, titulo, detalhe })
-async function analisarConta(token, c) {
+export async function analisarConta(token, c) {
   const alertas = [];
   const cliente = c.business?.name || c.name;
   const hoje = new Date(Date.now() - 3 * 3600000);
@@ -101,22 +101,30 @@ async function analisarConta(token, c) {
     const anteontem = fechados[fechados.length - 2];
     const base = fechados.slice(0, -1).slice(-6);
     const media = (k) => (base.length ? base.reduce((x, d) => x + d[k], 0) / base.length : 0);
-    const mConv = media('conv'), mLead = media('leads');
+    // O RESULTADO da conta e o que o Gerenciador de Anuncios chama de "Resultados": aqui, o que mais entrega na semana.
+    // Conta de anuncios pra WhatsApp = "Conversas por mensagem iniciadas"; conta de formulario/cadastro = "Leads". Olhar as DUAS separadas
+    // gerava alarme falso (o contador "lead" oscila sozinho em conta de WhatsApp: 0 a 17 por dia enquanto as conversas iam bem).
+    const semana = fechados.slice(-7);
+    const totConv = semana.reduce((x, d) => x + d.conv, 0), totLead = semana.reduce((x, d) => x + d.leads, 0);
+    const chave = totLead > totConv ? 'leads' : 'conv';
+    const nomeRes = chave === 'conv' ? 'conversas por mensagem iniciadas' : 'leads';
+    const mConv = chave === 'conv' ? media('conv') : 0, mLead = chave === 'leads' ? media('leads') : 0;
+    const serie = fechados.slice(-4).map((d) => `${dataBr(d.dia)}: ${d[chave]}`).join(' · '); // pra conferir de relance com o Gerenciador
+    const custo = (d) => (d[chave] > 0 ? ` (${brl(d.gasto / d[chave])} por resultado)` : '');
     if (ontem.gasto >= MIN_GASTO_DIA) {
       const zeroConv = mConv >= MIN_MEDIA_RESULTADOS && ontem.conv === 0;
       const zeroLead = mLead >= MIN_MEDIA_RESULTADOS && ontem.leads === 0;
       if (zeroConv || zeroLead) {
         const dois = (zeroConv ? anteontem.conv === 0 : anteontem.leads === 0) && anteontem.gasto >= MIN_GASTO_DIA;
-        const oque = zeroConv && zeroLead ? 'conversas nem leads' : zeroConv ? 'iniciar nenhuma conversa' : 'gerar nenhum lead';
-        alertas.push({ tipo: 'sem_resultado', nivel: 'critico', titulo: `Gastou ${brl(ontem.gasto)} sem ${oque}${dois ? ' (2 dias seguidos)' : ''}`, detalhe: `Em ${dataBr(ontem.dia)} a conta gastou ${brl(ontem.gasto)}: ${ontem.conv} conversas e ${ontem.leads} leads (média dos dias anteriores: ${mConv.toFixed(1)} conversas e ${mLead.toFixed(1)} leads por dia). Costuma ser: número do WhatsApp desvinculado da Página, restrição de leads, formulário/site com problema ou limitação da conta. Confira a Qualidade da conta e o vínculo do WhatsApp na Página.` });
+        const oque = zeroConv ? 'iniciar nenhuma conversa' : 'gerar nenhum lead';
+        const m = chave === 'conv' ? mConv : mLead;
+        alertas.push({ tipo: 'sem_resultado', nivel: 'critico', titulo: `Gastou ${brl(ontem.gasto)} sem ${oque}${dois ? ' (2 dias seguidos)' : ''}`, detalhe: `Em ${dataBr(ontem.dia)} a conta gastou ${brl(ontem.gasto)} e teve ZERO ${nomeRes} (média dos 6 dias anteriores: ${m.toFixed(1)} por dia). Dia a dia (${nomeRes}): ${serie}. Mesmos números do Gerenciador de Anúncios. Isso costuma ser número do WhatsApp desvinculado da Página, restrição de leads ou formulário/pixel quebrado - confira os anúncios agora.` });
       } else {
         const quedaConv = mConv >= 5 && ontem.conv < mConv * 0.3;
         const quedaLead = mLead >= 5 && ontem.leads < mLead * 0.3;
         if (quedaConv || quedaLead) {
-          const partes = [];
-          if (quedaConv) partes.push(`conversas ${ontem.conv} (média ${mConv.toFixed(1)})`);
-          if (quedaLead) partes.push(`leads ${ontem.leads} (média ${mLead.toFixed(1)})`);
-          alertas.push({ tipo: 'queda_resultado', nivel: 'atencao', titulo: 'Queda forte de resultados', detalhe: `Em ${dataBr(ontem.dia)}, gastando ${brl(ontem.gasto)}: ${partes.join(' e ')}. Vale checar entrega, público e o destino das mensagens.` });
+          const m = chave === 'conv' ? mConv : mLead;
+          alertas.push({ tipo: 'queda_resultado', nivel: 'atencao', titulo: 'Queda forte de resultados', detalhe: `Em ${dataBr(ontem.dia)} a conta gastou ${brl(ontem.gasto)} e teve ${ontem[chave]} ${nomeRes}${custo(ontem)}, contra a média de ${m.toFixed(1)} por dia dos 6 dias anteriores. Dia a dia (${nomeRes}): ${serie}. Mesmos números do Gerenciador de Anúncios. Vale checar entrega, público e o destino das mensagens.` });
         }
       }
     }
@@ -197,7 +205,7 @@ export async function verificarTenant(tenantId, { dryRun = false } = {}) {
         await pool.query(
           `INSERT INTO meta_saude_alertas (tenant_id, conta_id, conta_nome, cliente, tipo, nivel, titulo, detalhe)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-           ON CONFLICT (tenant_id, conta_id, tipo) DO UPDATE SET conta_nome = $3, cliente = $4, nivel = $6, titulo = $7, detalhe = $8, atualizado_em = now(), resolvido_em = NULL`,
+           ON CONFLICT (tenant_id, conta_id, tipo) DO UPDATE SET conta_nome = $3, cliente = $4, nivel = $6, titulo = $7, detalhe = $8, atualizado_em = now(), criado_em = CASE WHEN meta_saude_alertas.resolvido_em IS NOT NULL THEN now() ELSE meta_saude_alertas.criado_em END, resolvido_em = NULL`,
           [tenantId, a.conta.id, a.conta.name, a.cliente, al.tipo, al.nivel, al.titulo, al.detalhe],
         );
         if (!ex || reabriu || piorou) novos.push({ conta: a.conta, cliente: a.cliente, al });
