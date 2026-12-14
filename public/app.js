@@ -83,6 +83,7 @@ const tabBtnIntegracoes = document.getElementById('tabBtnIntegracoes');
 const tabBtnCerebro = document.getElementById('tabBtnCerebro');
 const tabBtnClientes = document.getElementById('tabBtnClientes');
 const tabBtnPropostasAdmin = document.getElementById('tabBtnPropostasAdmin');
+const tabBtnTribo = document.getElementById('tabBtnTribo');
 const tabPainel = document.getElementById('tabPainel');
 const tabAgenda = document.getElementById('tabAgenda');
 const tabWhatsapp = document.getElementById('tabWhatsapp');
@@ -114,6 +115,7 @@ const tabIntegracoes = document.getElementById('tabIntegracoes');
 const tabCerebro = document.getElementById('tabCerebro');
 const tabClientes = document.getElementById('tabClientes');
 const tabPropostasAdmin = document.getElementById('tabPropostasAdmin');
+const tabTribo = document.getElementById('tabTribo');
 
 // ---------- Integracoes (Meta Ads / sistemas conectados): elementos ----------
 const integracoesMetaAdsLista = document.getElementById('integracoesMetaAdsLista');
@@ -439,6 +441,7 @@ function mostrarApp() {
   appWindow.hidden = false;
   tabBtnClientes.hidden = !souSuperAdmin;
   tabBtnPropostasAdmin.hidden = !souSuperAdmin;
+  tabBtnTribo.hidden = !souSuperAdmin; // piloto: so o administrador
   aplicarMenuPermitido();
   atualizarCabecalhoAba(document.querySelector('.nav-btn.active')?.dataset.tab || 'painel');
   lumienAoMudarAba(document.querySelector('.nav-btn.active')?.dataset.tab || 'painel');
@@ -2055,6 +2058,7 @@ const CABECALHOS_ABA = {
   cerebro: ['Administração', 'Cérebro', 'A memória viva da Lumia.'],
   clientes: ['Administração', 'Clientes', 'Contas que usam a Lumia.'],
   propostasAdmin: ['Administração', 'Gerador de Propostas', 'Propostas comerciais e assinaturas.'],
+  tribo: ['Automação', 'Tribo de Agentes', 'O time de IA do seu funil: cada agente cuida de uma etapa, com a sua configuração e os seus números.'],
 };
 function atualizarCabecalhoAba(aba) {
   const cab = CABECALHOS_ABA[aba];
@@ -2112,6 +2116,7 @@ function mudarAba(aba) {
   tabCerebro.hidden = aba !== 'cerebro';
   tabClientes.hidden = aba !== 'clientes';
   tabPropostasAdmin.hidden = aba !== 'propostasAdmin';
+  tabTribo.hidden = aba !== 'tribo';
   tabBtnPainel.classList.toggle('active', aba === 'painel');
   tabBtnAgenda.classList.toggle('active', aba === 'agenda');
   tabBtnWhatsapp.classList.toggle('active', aba === 'whatsapp');
@@ -2137,6 +2142,7 @@ function mudarAba(aba) {
   tabBtnCerebro.classList.toggle('active', aba === 'cerebro');
   tabBtnClientes.classList.toggle('active', aba === 'clientes');
   tabBtnPropostasAdmin.classList.toggle('active', aba === 'propostasAdmin');
+  tabBtnTribo.classList.toggle('active', aba === 'tribo');
   if (aba === 'agenda') {
     carregarStatusGoogleAgenda();
     carregarEventosAgenda();
@@ -2185,6 +2191,8 @@ function mudarAba(aba) {
     carregarClientes();
   } else if (aba === 'propostasAdmin') {
     carregarPropostasAssinantes();
+  } else if (aba === 'tribo') {
+    if (window.triboAoAbrir) window.triboAoAbrir();
   }
   // o polling do CRM (contatos + conversa aberta) so deve rodar com a aba visivel, senao fica
   // batendo na API/banco a toa em segundo plano pra sempre
@@ -2271,6 +2279,7 @@ tabBtnIntegracoes.addEventListener('click', () => mudarAba('integracoes'));
 tabBtnCerebro.addEventListener('click', () => mudarAba('cerebro'));
 tabBtnClientes.addEventListener('click', () => mudarAba('clientes'));
 tabBtnPropostasAdmin.addEventListener('click', () => mudarAba('propostasAdmin'));
+tabBtnTribo.addEventListener('click', () => mudarAba('tribo'));
 
 // ---------- Agenda: Google Agenda (conectar/desconectar) ----------
 async function carregarStatusGoogleAgenda() {

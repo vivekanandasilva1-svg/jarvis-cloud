@@ -4537,3 +4537,56 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 .alerta-modal.grave .alerta-botoes .alerta-principal { background: #ef4444; border-color: #ef4444; color: #fff; }
 .alerta-botoes .alerta-apagar { flex: 0 0 auto; }
 @media (prefers-reduced-motion: reduce) { .alerta-caixa, .alerta-modal.grave .alerta-caixa, .alerta-modal { animation: none; } }
+
+/* ---------- Tribo de Agentes ---------- */
+.tab-tribo { display: flex; flex-direction: column; gap: 14px; padding: 18px 22px 28px; overflow-y: auto; }
+.tab-tribo[hidden] { display: none; }
+.tribo-aviso { font-size: 12.5px; color: var(--text-dim); background: rgb(var(--tr) var(--tg) var(--tb) / .07); border: 1px solid var(--border-soft); border-radius: 10px; padding: 9px 12px; line-height: 1.5; }
+.tribo-funil { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
+.tribo-funil-item { flex: 1 1 190px; display: flex; align-items: center; gap: 10px; text-align: left; padding: 11px 12px; border-radius: 12px; cursor: pointer; background: var(--panel-flat); border: 1px solid var(--border-soft); color: var(--text, #eee); font: inherit; }
+.tribo-funil-item:hover { border-color: var(--gold); }
+.tribo-funil-item.ativo { border-color: var(--gold); box-shadow: 0 0 0 1px rgb(var(--tr) var(--tg) var(--tb) / .35), 0 0 18px rgb(var(--tr) var(--tg) var(--tb) / .12); }
+.tribo-funil-emoji { font-size: 22px; flex: none; }
+.tribo-funil-corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tribo-funil-corpo strong { font-size: 13px; line-height: 1.25; }
+.tribo-funil-corpo small { color: var(--text-dim); font-size: 11.5px; }
+.tribo-estado { flex: none; font-size: 10.5px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--border-soft); color: var(--silver-dim, #8b8d92); }
+.tribo-estado.on { color: #34d399; border-color: rgba(52, 211, 153, .5); background: rgba(52, 211, 153, .1); }
+.tribo-seta { align-self: center; color: var(--gold); opacity: .7; }
+@media (max-width: 900px) { .tribo-seta { display: none; } }
+.tribo-subnav { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; border-bottom: 1px solid var(--border-soft); }
+.tribo-sub { flex: none; padding: 9px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-dim); cursor: pointer; font: inherit; font-size: 13px; white-space: nowrap; }
+.tribo-sub:hover { color: var(--gold-bright); }
+.tribo-sub.ativa { color: var(--gold-bright); border-bottom-color: var(--gold); font-weight: 600; }
+.tribo-painel { display: flex; flex-direction: column; gap: 14px; }
+.tribo-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
+.tribo-id { display: flex; gap: 12px; align-items: flex-start; min-width: 0; flex: 1 1 320px; }
+.tribo-avatar { flex: none; width: 46px; height: 46px; display: grid; place-items: center; font-size: 24px; border-radius: 14px; background: rgb(var(--tr) var(--tg) var(--tb) / .12); border: 1px solid var(--border); }
+.tribo-id h3 { margin: 0 0 3px; font-size: 16px; }
+.tribo-id p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); }
+.tribo-ligar { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.tribo-etapas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--text-dim); }
+.tribo-etapas b { font-weight: 600; color: var(--gold-bright); border: 1px solid var(--border); border-radius: 99px; padding: 2px 9px; background: rgb(var(--tr) var(--tg) var(--tb) / .08); }
+.tribo-numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tribo-numero { display: flex; flex-direction: column; gap: 3px; padding: 12px; border-radius: 12px; background: var(--panel-flat); border: 1px solid var(--border-soft); }
+.tribo-numero strong { font-size: 20px; color: var(--gold-bright); }
+.tribo-numero span { font-size: 11.5px; color: var(--text-dim); }
+.tribo-aviso-fase { font-size: 12.5px; padding: 10px 12px; border-radius: 10px; background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .4); color: #fcd34d; line-height: 1.5; }
+.tribo-form { display: grid; gap: 12px; padding: 14px; border-radius: 14px; background: var(--panel-flat); border: 1px solid var(--border-soft); }
+.tribo-campo { display: flex; flex-direction: column; gap: 5px; }
+.tribo-campo label { font-size: 12px; font-weight: 600; color: var(--gold-bright); }
+.tribo-campo small { font-size: 11.5px; color: var(--text-dim); line-height: 1.4; }
+.tribo-campo input, .tribo-campo select, .tribo-campo textarea { width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: rgba(0,0,0,.25); color: var(--text, #eee); font: inherit; font-size: 13px; }
+.tribo-campo textarea { resize: vertical; line-height: 1.5; min-height: 140px; }
+.tribo-campo input:focus, .tribo-campo select:focus, .tribo-campo textarea:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgb(var(--tr) var(--tg) var(--tb) / .15); }
+.tribo-rodape { display: flex; align-items: center; gap: 12px; }
+.tribo-salvar { padding: 9px 16px; border-radius: 10px; cursor: pointer; font: inherit; font-weight: 600; font-size: 13px; color: var(--gold-bright); background: rgb(var(--tr) var(--tg) var(--tb) / .16); border: 1px solid rgb(var(--tr) var(--tg) var(--tb) / .5); }
+.tribo-salvar:hover { background: rgb(var(--tr) var(--tg) var(--tb) / .28); }
+.tribo-status { font-size: 12px; color: var(--text-dim); }
+.tribo-vitrine h4 { margin: 4px 0 8px; font-size: 13px; color: var(--gold-bright); }
+.tribo-lista { display: flex; flex-direction: column; gap: 8px; }
+.tribo-linha { padding: 10px 12px; border-radius: 10px; background: var(--panel-flat); border: 1px solid var(--border-soft); }
+.tribo-linha-cab { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 3px; font-size: 12.5px; }
+.tribo-linha-cab small { color: var(--text-dim); }
+.tribo-linha p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); word-break: break-word; }
+.tab-tribo > * { flex-shrink: 0; } /* dentro da coluna com rolagem nada encolhe (a sub-aba chegava a sumir) */

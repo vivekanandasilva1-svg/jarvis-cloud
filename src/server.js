@@ -48,6 +48,7 @@ import * as orcAbertos from './orcAbertos.js';
 import * as retorno from './retorno.js';
 import * as metaSaude from './metaSaude.js';
 import * as notificacoesApp from './notificacoesApp.js';
+import * as tribo from './tribo.js';
 import * as indicacoesIA from './indicacoesIA.js';
 import * as aniversariantes from './aniversariantes.js';
 import * as gestao from './gestao.js';
@@ -3960,6 +3961,32 @@ app.post('/api/notificacoes/:id/avisada', async (req, res) => {
 });
 app.delete('/api/notificacoes/:id', async (req, res) => {
   try { await notificacoesApp.apagar(req.tenantId, usuarioDasNotificacoes(req), Number(req.params.id)); res.json({ ok: true }); } catch (err) { res.status(500).json({ erro: err.message }); }
+});
+
+// ---------- Tribo de Agentes (piloto: so o dono da Lumia - super_admin, nunca colaborador) ----------
+async function exigirDonoDaTribo(req, res) {
+  const tenant = await tenants.obterPorId(req.tenantId).catch(() => null);
+  if (!tenant?.super_admin || req.operadorId > 0) { res.status(403).json({ erro: 'A Tribo de Agentes está em teste, só o administrador vê por enquanto.' }); return false; }
+  return true;
+}
+app.get('/api/tribo', async (req, res) => {
+  try {
+    if (!(await exigirDonoDaTribo(req, res))) return;
+    res.json({ agentes: await tribo.listar(req.tenantId), objetivos: tribo.OBJETIVOS, tons: tribo.TONS });
+  } catch (err) { res.status(500).json({ erro: err.message }); }
+});
+app.put('/api/tribo/:agente', async (req, res) => {
+  try {
+    if (!(await exigirDonoDaTribo(req, res))) return;
+    await tribo.salvar(req.tenantId, req.params.agente, req.body || {});
+    res.json({ ok: true });
+  } catch (err) { res.status(400).json({ erro: err.message }); }
+});
+app.get('/api/tribo/:agente/atividade', async (req, res) => {
+  try {
+    if (!(await exigirDonoDaTribo(req, res))) return;
+    res.json({ itens: await tribo.atividade(req.tenantId, req.params.agente) });
+  } catch (err) { res.status(400).json({ erro: err.message }); }
 });
 
 app.post('/api/crm/contatos/:id/auto', async (req, res) => {

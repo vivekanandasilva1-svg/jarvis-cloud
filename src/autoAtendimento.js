@@ -10,6 +10,7 @@ import * as evolutionApi from './evolutionApi.js';
 import * as arquivos from './autoAtendimentoArquivos.js';
 import * as clinicorp from './clinicorp.js';
 import * as crm from './crm.js';
+import * as tribo from './tribo.js';
 import * as followUp from './followUp.js';
 import { blocoConversaAnterior, blocoConversaDesdeUltimaVez } from './conversaAnterior.js';
 import { contatoEhFaltoso, blocoPosturaFaltoso, AVISO_AGENDAMENTO_FALTOSO } from './faltosos.js';
@@ -1341,8 +1342,11 @@ const AVISO_RETOMADA = '\n\nCONTEXTO: o contato escreveu enquanto o atendimento 
 // tipo: 'text' | 'image' | 'audio' | 'video' (o que o CONTATO mandou, se nao for so texto)
 // semAudio: canal que nao toca nota de voz gerada (Instagram) - a resposta sai sempre em texto
 export async function processarMensagem(tenantId, numero, instancia, { texto, tipo, mensagemBruta, retomarPendente = false, retomadaRetorno = null, semAudio = false }) {
-  const config = await obterConfig(tenantId);
+  let config = await obterConfig(tenantId);
   if (!config.ativo || !config.prompt) throw new Error('Auto atendimento nao esta ativo.');
+  // Tribo de Agentes: com o CRC ligado, o papel dele (e as instrucoes que o dono ensinou) entra no fim do prompt enquanto o lead esta nas etapas do CRC. Vazio = nada muda.
+  const papelCRC = await tribo.blocoDoCRC(tenantId, numero, instancia).catch(() => '');
+  if (papelCRC) config = { ...config, prompt: `${config.prompt}\n\n${papelCRC}` };
 
   let imagemRecebida = null;
   let textoFinal = texto || '';
