@@ -8,6 +8,7 @@
 //  - Lay  = indicadores do laboratorio lancados no Gestao (gestao_lancamentos, so banco)
 //  - Mya  = lancamentos do financeiro + vendas/recebido do mes no Clinicorp (cache de 30 min, so quando a aba esta aberta)
 //  - Kyan = alertas das campanhas (meta_saude_alertas) + gasto/resultados de hoje das contas do painel de Vendas (cache de 15 min)
+//  - Pos-Agendamento / Pos-Venda / Nao Fechou (Tribo de Agentes) = mensagens dos passos da cadencia (crm_mensagens.agente) + tribo_envios; Marketing ainda sem motor
 //  - Sonar = investigador digital: garimpo diario de videos/posts do nicho (sonar.js, tabelas sonar_*)
 import { pool } from './db.js';
 import * as agenda from './agenda.js';
@@ -19,10 +20,13 @@ import * as metaSaude from './metaSaude.js';
 import * as sonar from './sonar.js';
 import * as kyanClientes from './kyanClientes.js';
 import * as tenantConfig from './tenantConfig.js';
+import * as tribo from './tribo.js';
 
 const FUSO = 'America/Maceio';
 const HOJE_INI = `(date_trunc('day', now() AT TIME ZONE $2)) AT TIME ZONE $2`;
 const ETAPAS_BIA = ['novo_lead', 'em_atendimento', 'em_negociacao', 'pre_agendado'];
+const AGENTES_TRIBO = ['pos_agendamento', 'pos_venda', 'nao_fechou']; // agentes do funil com motor proprio na Tribo de Agentes
+const AGENTES_VALIDOS = ['liz', 'bia', 'lua', 'anne', 'lorena', 'lay', 'mya', 'kyan', 'sonar', ...AGENTES_TRIBO, 'marketing'];
 
 // mensagem de follow-up -> agente: usa a marca gravada (crm_mensagens.agente); as antigas (sem marca)
 // vao pra Anne se o contato esta num funil do Follow Up Inteligente e nao no Follow Up simples, senao pra Lua
@@ -119,7 +123,7 @@ async function agenteTrafego(tenantId, agentes) {
 
 export async function estado(tenantId) {
   const agora = new Date();
-  const agentes = { liz: vazio(), bia: vazio(), lua: vazio(), anne: vazio(), lorena: vazio(), lay: vazio(), mya: vazio(), kyan: vazio(), sonar: vazio() };
+  const agentes = { liz: vazio(), bia: vazio(), lua: vazio(), anne: vazio(), lorena: vazio(), lay: vazio(), mya: vazio(), kyan: vazio(), sonar: vazio(), pos_agendamento: vazio(), pos_venda: vazio(), nao_fechou: vazio(), marketing: vazio() };
   let pacientesHoje = null;
   if (!pool) return { agora: agora.toISOString(), agentes, pacientesHoje };
   const q = (sql) => pool.query(sql, [tenantId, FUSO]);
@@ -203,6 +207,27 @@ export async function estado(tenantId) {
     };
   });
 
+  // Tribo de Agentes: o time do funil (numeros reais; 'Ligado' so quando o dono ligou na aba Tribo de Agentes)
+  await ler('Tribo de Agentes', async () => {
+    const r = await tribo.resumoParaEscritorio(tenantId);
+    for (const id of AGENTES_TRIBO) {
+      const d = r[id];
+      Object.assign(agentes[id], {
+        nome: d.nome,
+        extras: [
+          ['Estado', d.ativo ? 'Ligado' : 'Desligado'],
+          ['Leads com ele agora', String(d.leadsAgora)],
+          ['Entraram hoje', String(d.entradasHoje)],
+          ['Passos na cadência', String(d.passos)],
+        ],
+      });
+    }
+    // a Bia e o CRC da Tribo: mostra o estado do agente e o que ele entregou hoje
+    agentes.bia.extras = [...(agentes.bia.extras || []), ['CRC (Tribo)', r.crc.ativo ? 'Ligado' : 'Desligado'], ['Agendamentos hoje', String(r.crc.agendamentosHoje)]];
+    if (r.crc.nome) agentes.bia.nome = r.crc.nome;
+    agentes.marketing = { ...vazio(), extras: [['Estado', 'Em breve'], ['Vai cuidar de', 'roteiros, criativos, vídeos e sites'], ['Parceiros', 'Sonar (garimpo) e Kyan (tráfego)']] };
+  });
+
   try {
     const ini = new Date(agora.toLocaleDateString('en-CA', { timeZone: FUSO }) + 'T00:00:00-03:00');
     const fim = new Date(ini.getTime() + 24 * 3600 * 1000 - 1);
@@ -219,7 +244,7 @@ const rotuloDia = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const porDia = (dias, rows) => { const m = new Map(rows.map((r) => [r.d, Number(r.n)])); return dias.map((d) => ({ rotulo: rotuloDia(d), valor: m.get(d) || 0 })); };
 
 export async function historico(tenantId, agente) {
-  if (!['liz', 'bia', 'lua', 'anne', 'lorena', 'lay', 'mya', 'kyan', 'sonar'].includes(agente)) throw new Error('Agente invalido.');
+  if (!AGENTES_VALIDOS.includes(agente)) throw new Error('Agente invalido.');
   if (!pool) return { titulo: 'Histórico indisponível', pontos: [] };
   const dias = ultimosDias(7);
 
@@ -245,6 +270,15 @@ export async function historico(tenantId, agente) {
     )).rows;
     return { titulo: `Mensagens ${agente === 'lua' ? 'da Lua (Follow Up)' : 'da Anne (funis)'} nos últimos 7 dias`, pontos: porDia(dias, rows) };
   }
+  if (AGENTES_TRIBO.includes(agente)) {
+    const rows = (await pool.query(
+      `SELECT to_char(enviado_em AT TIME ZONE $2, 'YYYY-MM-DD') AS d, count(*) AS n FROM tribo_envios
+        WHERE tenant_id = $1 AND agente = $3 AND status = 'enviado' AND enviado_em > now() - interval '8 days' GROUP BY 1`,
+      [tenantId, FUSO, agente],
+    )).rows;
+    return { titulo: 'Passos da cadência enviados nos últimos 7 dias', pontos: porDia(dias, rows) };
+  }
+  if (agente === 'marketing') return { titulo: 'O Marketing ainda não tem atividade registrada', pontos: [] };
   if (agente === 'lorena') {
     const rows = (await pool.query(
       `SELECT to_char(enviado_em AT TIME ZONE $2, 'YYYY-MM-DD') AS d, count(*) AS n FROM aniversariantes_envios
@@ -285,7 +319,7 @@ const JOIN_C = 'LEFT JOIN crm_contatos c ON c.tenant_id = m.tenant_id AND c.nume
 const ROTULO_LANC = { emProducao: 'Trabalhos em produção', atrasados: 'Trabalhos atrasados', refazer: 'Trabalhos para refazer', prazoMedio: 'Prazo médio (dias)', pacientesEsperando: 'Pacientes esperando prótese', vendas: 'Vendas', recebido: 'Recebido', despesas: 'Despesas', inadimplencia: 'Inadimplência', contasAVencer: 'Contas a vencer em 7 dias' };
 
 export async function atividade(tenantId, agente) {
-  if (!['liz', 'bia', 'lua', 'anne', 'lorena', 'lay', 'mya', 'kyan', 'sonar'].includes(agente)) throw new Error('Agente invalido.');
+  if (!AGENTES_VALIDOS.includes(agente)) throw new Error('Agente invalido.');
   if (!pool) return { itens: [] };
   let itens = [];
   if (agente === 'sonar') {
@@ -309,6 +343,16 @@ export async function atividade(tenantId, agente) {
       [tenantId, agente],
     )).rows;
     itens = rows.map((r) => ({ quando: r.quando, texto: agente === 'lua' ? `Follow-up enviado para ${r.nome}` : `Mensagem do funil enviada para ${r.nome}` }));
+  } else if (AGENTES_TRIBO.includes(agente)) {
+    const rows = (await pool.query(
+      `SELECT e.enviado_em AS quando, COALESCE(NULLIF(split_part(c.nome, ' ', 1), ''), 'contato') AS nome, p.rotulo
+         FROM tribo_envios e JOIN crm_contatos c ON c.id = e.contato_id JOIN tribo_passos p ON p.id = e.passo_id
+        WHERE e.tenant_id = $1 AND e.agente = $2 AND e.status = 'enviado' ORDER BY e.enviado_em DESC LIMIT 6`,
+      [tenantId, agente],
+    )).rows;
+    itens = rows.map((r) => ({ quando: r.quando, texto: `${r.rotulo || 'Passo'} enviado para ${r.nome}` }));
+  } else if (agente === 'marketing') {
+    itens = [];
   } else if (agente === 'lorena') {
     const rows = (await pool.query(
       `SELECT enviado_em AS quando, COALESCE(NULLIF(split_part(nome, ' ', 1), ''), 'paciente') AS nome FROM aniversariantes_envios

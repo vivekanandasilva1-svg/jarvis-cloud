@@ -2256,7 +2256,7 @@ function empresaAoMudarAba(aba) {
   if (aba !== 'empresa') { empresaModulo?.pausar(); return; }
   if (empresaModulo) { empresaModulo.retomar(); return; }
   tabEmpresa.textContent = 'Carregando o escritório...';
-  import('./minha-empresa.js?v=20261207a').then((m) => {
+  import('./minha-empresa.js?v=20261214b').then((m) => {
     empresaModulo = m;
     tabEmpresa.textContent = '';
     m.iniciar(tabEmpresa, { api: igApi });

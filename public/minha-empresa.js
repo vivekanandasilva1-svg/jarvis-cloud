@@ -16,6 +16,7 @@ let agentes = [];
 let pacientes = [];
 let selecionado = null;
 const alvoCamera = new THREE.Vector3(8, 0, 6);
+let tema = 'clinica'; // 'agencia' = setores da Tribo de Agentes (so o administrador, que tem a aba Tribo)
 let alvoAnim = null;
 let spawnEm = 0;
 let obsResize = null;
@@ -610,6 +611,103 @@ function construirFinanceiro() {
   poltrona(C, x0 + 5, z0 + 9.2, '#2f6f45'); poltrona(C, x0 + 8.5, z0 + 9.2, '#2f6f45');
   caixa(C, x0 + 6.75, 0, z0 + 9.3, 0.7, 0.5, 0.7, '#8a5a3b'); caixa(C, x0 + 6.75, 0.5, z0 + 9.3, 0.8, 0.06, 0.8, '#2c3038');
   for (const [x, z] of [[8, 4.4], [6.8, 9.6]]) pendente(C, x0 + x, z0 + z);
+}
+
+// ---------- Tema "Agencia" (Tribo de Agentes): os setores do funil, cada um com o seu agente ----------
+function construirPosAgendamento() {
+  const x0 = 0; const z0 = 14; const AZ = '#5b8def';
+  const C = salaPadrao('Pós-Agendamento', 'Aquece o lead até o grande dia', x0, z0, {
+    piso: ['#e4edf5', '#d7e3ee'],
+    tema: { painel: '#eaf2f9', viga: '#dfeaf3', trim: AZ, faixa: AZ, placaFundo: '#ffffff', placaCor: '#2f5fc4', esq: '#cfdceb', ripa: '#bccde0' },
+  });
+  tvDoSetor(C, x0, z0, 'PÓS-AGENDAMENTO · HOJE', () => linhasDe('pos_agendamento'), AZ);
+  cadeira(C, x0 + 8, z0 + 3.0, '#2f4f8f');
+  mesaTrabalho(C, x0 + 8, z0 + 4.4, 5.0, '#f4f1ea');
+  monitor(C, x0 + 7.1, 1.05, z0 + 4.4, Math.PI); monitor(C, x0 + 8.9, 1.05, z0 + 4.4, Math.PI);
+  // calendario de parede: o "grande dia" fica em dourado
+  bloco(C, x0, 1.2, z0 + 2.2, x0 + 0.1, 3.1, z0 + 8.6, '#ffffff');
+  bloco(C, x0 + 0.1, 2.75, z0 + 2.2, x0 + 0.14, 3.1, z0 + 8.6, AZ);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 7; c++) {
+    const dia = r * 7 + c; const grande = dia === 19;
+    bloco(C, x0 + 0.1, 1.3 + r * 0.38, z0 + 2.35 + c * 0.88, x0 + 0.15, 1.6 + r * 0.38, z0 + 3.1 + c * 0.88, grande ? '#d4af37' : dia < 19 ? '#cfe0f7' : '#eef3f8', grande ? { emissive: new THREE.Color('#d4af37'), emissiveIntensity: 0.6 } : undefined);
+  }
+  placa(C, 'ATÉ O GRANDE DIA', 2.6, 0.4, { x: x0 + 0.17, y: 3.3, z: z0 + 5.4, ry: Math.PI / 2, fundo: AZ, cor: '#ffffff', tam: 0.7 });
+  // balcao de confirmacoes + sofa de espera
+  bloco(C, x0 + 11.4, 0, z0 + 7.4, x0 + 14.6, 1.0, z0 + 8.4, '#dfeaf3'); bloco(C, x0 + 11.4, 1.0, z0 + 7.4, x0 + 14.6, 1.06, z0 + 8.4, AZ);
+  for (let i = 0; i < 4; i++) caixa(C, x0 + 11.9 + i * 0.8, 1.06, z0 + 7.9, 0.5, 0.34 + (i % 2) * 0.1, 0.1, ['#9ec5ff', '#ffffff', '#9ec5ff', '#d4af37'][i]);
+  sofa(C, x0 + 5.5, z0 + 9.4, 3.2, 0, '#7da7e8', '#e9f1fc');
+  for (const [x, z] of [[8, 4.4], [5.5, 9.4]]) pendente(C, x0 + x, z0 + z);
+}
+
+function construirPosVenda() {
+  const x0 = 18; const z0 = 14; const VE = '#2f9d6a';
+  const C = salaPadrao('Pós-Venda', 'Cuidado, indicação e novos serviços', x0, z0, {
+    piso: ['#e6f0e9', '#d8e7dd'],
+    tema: { painel: '#eef6f0', viga: '#e2efe6', trim: VE, faixa: VE, placaFundo: '#ffffff', placaCor: '#1f7a4e', esq: '#d3e6da', ripa: '#bfd8c8' },
+  });
+  tvDoSetor(C, x0, z0, 'PÓS-VENDA · HOJE', () => linhasDe('pos_venda'), VE);
+  cadeira(C, x0 + 8, z0 + 3.0, '#1f6b46');
+  mesaTrabalho(C, x0 + 8, z0 + 4.4, 5.0, '#f4f1ea');
+  monitor(C, x0 + 8, 1.05, z0 + 4.4, Math.PI);
+  // presentes e mimos de agradecimento
+  [['#e07a9a', x0 + 6.2, 4.3], ['#e8c24a', x0 + 6.9, 4.7], ['#5bb8e0', x0 + 10.0, 4.3]].forEach(([cor, x, z]) => { caixa(C, x, 1.05, z0 + z, 0.45, 0.4, 0.45, cor); caixa(C, x, 1.45, z0 + z, 0.5, 0.06, 0.12, '#ffffff'); caixa(C, x, 1.05, z0 + z, 0.1, 0.46, 0.5, '#ffffff'); });
+  // mural de indicacoes (cartoes ligados por fios) e estante com estrelas
+  bloco(C, x0, 1.2, z0 + 2.4, x0 + 0.1, 3.1, z0 + 8.4, '#ffffff');
+  ['#e07a9a', '#e8c24a', '#5bb8e0', '#9b7ede', '#5cae7f', '#e07a9a'].forEach((cor, i) => bloco(C, x0 + 0.1, 1.5 + (i % 3) * 0.55, z0 + 2.7 + Math.floor(i / 3) * 2.8 + (i % 2) * 0.6, x0 + 0.16, 1.9 + (i % 3) * 0.55, z0 + 3.9 + Math.floor(i / 3) * 2.8 + (i % 2) * 0.6, cor));
+  placa(C, 'INDICAÇÕES', 1.9, 0.4, { x: x0 + 0.17, y: 3.3, z: z0 + 5.4, ry: Math.PI / 2, fundo: VE, cor: '#ffffff', tam: 0.7 });
+  bloco(C, x0 + 12.2, 0, z0 + 0.8, x0 + 14.6, 2.4, z0 + 1.7, '#cfa97a');
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) caixa(C, x0 + 12.55 + c * 0.55, 0.45 + r * 0.7, z0 + 1.75, 0.28, 0.32, 0.12, ['#e8c24a', '#ffffff', '#e8c24a', '#d4af37'][(r + c) % 4], { emissive: new THREE.Color('#e8c24a'), emissiveIntensity: 0.25 });
+  poltrona(C, x0 + 5, z0 + 9.2, '#2f9d6a'); poltrona(C, x0 + 8.5, z0 + 9.2, '#2f9d6a');
+  for (const [x, z] of [[8, 4.4], [6.8, 9.6]]) pendente(C, x0 + x, z0 + z);
+}
+
+function construirNaoFechou() {
+  const x0 = 54; const z0 = 0; const LA = '#ee8a3c';
+  const C = salaPadrao('Não Fechou', 'Recupera quem ainda não decidiu', x0, z0, {
+    piso: ['#f6ece2', '#ecdfd2'],
+    tema: { painel: '#fbf3ea', viga: '#f3e6d8', trim: LA, faixa: LA, placaFundo: '#ffffff', placaCor: '#c4631c', esq: '#ead9c6', ripa: '#d9c3a8' },
+  });
+  tvDoSetor(C, x0, z0, 'NÃO FECHOU · HOJE', () => linhasDe('nao_fechou'), LA);
+  cadeira(C, x0 + 8, z0 + 3.0, '#a8531a');
+  mesaTrabalho(C, x0 + 8, z0 + 4.4, 5.0, '#f4f1ea');
+  monitor(C, x0 + 7.2, 1.05, z0 + 4.4, Math.PI); monitor(C, x0 + 8.8, 1.05, z0 + 4.4, Math.PI);
+  // funil de recuperacao (degraus que afunilam ate "Lead Frio") no mural
+  bloco(C, x0, 1.2, z0 + 2.2, x0 + 0.1, 3.1, z0 + 8.8, '#ffffff');
+  ['#f6c89a', '#f2a964', '#ee8a3c', '#c4631c', '#7a8aa0'].forEach((cor, i) => bloco(C, x0 + 0.1, 2.75 - i * 0.34, z0 + 2.5 + i * 0.5, x0 + 0.16, 3.05 - i * 0.34, z0 + 8.5 - i * 0.5, cor));
+  placa(C, 'FUNIL DE RECUPERAÇÃO', 3.2, 0.4, { x: x0 + 0.17, y: 3.3, z: z0 + 5.5, ry: Math.PI / 2, fundo: LA, cor: '#ffffff', tam: 0.62 });
+  // termometro frio -> quente e ampulheta
+  bloco(C, x0 + 13.4, 0, z0 + 7.2, x0 + 13.9, 2.0, z0 + 7.7, '#f2f2f2');
+  [['#4cc3d9', 0.3, 0.9], ['#e0c04a', 0.9, 1.4], ['#ee8a3c', 1.4, 1.75], ['#d1626b', 1.75, 1.9]].forEach(([cor, a, b]) => bloco(C, x0 + 13.5, a, z0 + 7.3, x0 + 13.8, b, z0 + 7.6, cor, { emissive: new THREE.Color(cor), emissiveIntensity: 0.35 }));
+  caixa(C, x0 + 11.2, 1.05, z0 + 4.6, 0.5, 0.06, 0.5, '#8a5a3b'); caixa(C, x0 + 11.2, 1.1, z0 + 4.6, 0.36, 0.36, 0.36, '#bfe6f2', { transparent: true, opacity: 0.6 }); caixa(C, x0 + 11.2, 1.2, z0 + 4.6, 0.2, 0.18, 0.2, '#e0c04a');
+  poltrona(C, x0 + 5, z0 + 9.2, '#c4631c'); poltrona(C, x0 + 8.5, z0 + 9.2, '#c4631c');
+  for (const [x, z] of [[8, 4.4], [6.8, 9.6]]) pendente(C, x0 + x, z0 + z);
+}
+
+function construirMarketing() {
+  const x0 = 54; const z0 = 14; const MG = '#c04ad0';
+  const C = salaPadrao('Marketing', 'Roteiro, vídeo, criativos e sites', x0, z0, {
+    piso: ['#2b2238', '#221b2e'], escuro: true,
+    tema: { painel: '#1c1626', viga: '#161120', trim: MG, faixa: MG, placaFundo: '#120d1a', placaCor: '#e9a6f2', esq: '#241c32', ripa: '#2f2540' },
+  });
+  tvDoSetor(C, x0, z0, 'MARKETING', () => linhasDe('marketing'), MG);
+  // ilha de edicao (2 monitores com timeline) com a cadeira do agente
+  cadeira(C, x0 + 8, z0 + 3.0, '#6a2f78');
+  mesaTrabalho(C, x0 + 8, z0 + 4.4, 5.6, '#2f2540', '#14101c');
+  [7.0, 9.0].forEach((x, k) => {
+    monitor(C, x0 + x, 1.05, z0 + 4.4, Math.PI);
+    ['#c04ad0', '#4cc3d9', '#e0c04a', '#5cae7f'].forEach((cor, i) => caixa(C, x0 + x - 0.32 + i * 0.2, 1.62 - (i % 2) * 0.12 - k * 0.0, z0 + 4.28, 0.17, 0.07, 0.02, cor, { emissive: new THREE.Color(cor), emissiveIntensity: 0.7 }));
+  });
+  // estudio: tripe + camera, softbox de luz e claquete
+  bloco(C, x0 + 12.2, 0, z0 + 7.6, x0 + 12.35, 1.5, z0 + 7.75, '#14161a'); bloco(C, x0 + 11.6, 0, z0 + 8.1, x0 + 11.75, 0.1, z0 + 8.9, '#14161a'); bloco(C, x0 + 12.8, 0, z0 + 8.1, x0 + 12.95, 0.1, z0 + 8.9, '#14161a');
+  caixa(C, x0 + 12.28, 1.5, z0 + 7.68, 0.7, 0.4, 0.5, '#2c3038'); caixa(C, x0 + 12.28, 1.55, z0 + 7.15, 0.3, 0.3, 0.3, '#14161a');
+  bloco(C, x0 + 14.2, 0, z0 + 7.0, x0 + 14.35, 2.3, z0 + 8.4, '#2c3038'); bloco(C, x0 + 14.05, 0.5, z0 + 7.1, x0 + 14.2, 2.2, z0 + 8.3, '#ffffff', { emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.8 });
+  caixa(C, x0 + 10.6, 1.05, z0 + 4.8, 0.6, 0.08, 0.42, '#14161a'); caixa(C, x0 + 10.6, 1.14, z0 + 4.8, 0.6, 0.06, 0.42, '#f2f2f2');
+  // quadro de roteiro com post-its e prateleira de criativos
+  bloco(C, x0, 1.2, z0 + 2.4, x0 + 0.1, 3.1, z0 + 8.4, '#e9e4f0');
+  ['#f6e05e', '#f28fb1', '#7fd6f0', '#a9e07a', '#f6e05e', '#f28fb1', '#7fd6f0', '#a9e07a'].forEach((cor, i) => bloco(C, x0 + 0.1, 1.45 + (i % 2) * 0.8, z0 + 2.7 + Math.floor(i / 2) * 1.4, x0 + 0.16, 1.9 + (i % 2) * 0.8, z0 + 3.5 + Math.floor(i / 2) * 1.4, cor));
+  placa(C, 'ROTEIROS', 1.7, 0.4, { x: x0 + 0.17, y: 3.3, z: z0 + 5.4, ry: Math.PI / 2, fundo: MG, cor: '#ffffff', tam: 0.7 });
+  poltrona(C, x0 + 4.6, z0 + 9.2, '#6a2f78'); poltrona(C, x0 + 7.6, z0 + 9.2, '#6a2f78');
+  for (const [x, z] of [[8, 4.4], [12.4, 8]]) pendente(C, x0 + x, z0 + z);
 }
 
 const reais2 = (v) => `R$ ${Number(v || 0).toFixed(2).replace('.', ',')}`;
@@ -1226,7 +1324,7 @@ function criarAgente(def) {
   return a;
 }
 
-const FRASES = { lay: 'Conferindo os trabalhos…', mya: 'Fechando o caixa…', kyan: 'Otimizando campanhas…', sonar: 'Garimpando vídeos virais…', bia: 'Respondendo lead novo…', lua: 'Enviando follow-up…', lorena: 'Enviando aniversário…', anne: 'Conduzindo o funil…' };
+const FRASES = { lay: 'Conferindo os trabalhos…', mya: 'Fechando o caixa…', kyan: 'Otimizando campanhas…', sonar: 'Garimpando vídeos virais…', bia: 'Respondendo lead novo…', lua: 'Enviando follow-up…', lorena: 'Enviando aniversário…', anne: 'Conduzindo o funil…', pos_agendamento: 'Aquecendo o lead agendado…', pos_venda: 'Cuidando do cliente…', nao_fechou: 'Recuperando a venda…', marketing: 'Criando o conteúdo…' };
 const PELES = ['#f1c9a5', '#e0ac82', '#c68a63', '#8d5a3b', '#f6d7b8'];
 const CABELOS = ['#2a1e17', '#4a3426', '#6b4a2f', '#1b1b1f', '#a37b45', '#7a2e2e'];
 const CAMISAS = ['#d98b5f', '#5b8def', '#9b7ede', '#e0c04a', '#5cae7f', '#d1626b', '#7d8896', '#eeeeee'];
@@ -1333,6 +1431,10 @@ async function buscarEstado() {
     estado = await ctx.api('/api/empresa/estado');
     const crit = Number(estado?.agentes?.kyan?.extras?.[1]?.[1]);
     if (Number.isFinite(crit)) { if (somLigado && ultCriticos !== null && crit > ultCriticos) tocarAlerta(); ultCriticos = crit; }
+    for (const a of agentes) {
+      const novo = estado?.agentes?.[a.id]?.nome;
+      if (novo && a.nome !== novo) { a.nome = novo; a.tag.querySelector('.emp-tag-nome').textContent = novo; }
+    }
     atualizarPainel();
     if (kyanSel) carregarKyanCliente();
     if (selecionado) carregarAtividade(selecionado);
@@ -1500,7 +1602,7 @@ function atualizarPainel() {
   st.className = `emp-p-status ${alerta ? 'alerta' : ativa ? 'on' : ''}`;
   const linhas = [];
   if (alerta) linhas.push(['Alerta', alerta]);
-  if (!['lay', 'mya', 'kyan', 'sonar'].includes(a.id)) linhas.push(['Mensagens enviadas hoje', d ? String(d.hoje) : '—']);
+  if (!['lay', 'mya', 'kyan', 'sonar', 'marketing'].includes(a.id)) linhas.push(['Mensagens enviadas hoje', d ? String(d.hoje) : '—']);
   linhas.push([['lay', 'mya'].includes(a.id) ? 'Último lançamento' : a.id === 'sonar' ? 'Último garimpo' : 'Última atividade', d ? tempoAtras(d.ultimaEm) : '—']);
   for (const [k, v] of (kyanCliente ? kyanExtras() : d?.extras) || []) linhas.push([k, v]);
   if (a.id === 'liz') linhas.push(['Consultas na agenda hoje', estado?.pacientesHoje == null ? 'agenda não conectada' : String(estado.pacientesHoje)]);
@@ -1600,7 +1702,7 @@ function ligarControles() {
   }, { passive: false });
 }
 function limitarAlvo() {
-  alvoCamera.x = Math.min(60, Math.max(-6, alvoCamera.x));
+  alvoCamera.x = Math.min(tema === 'agencia' ? 78 : 60, Math.max(-6, alvoCamera.x));
   alvoCamera.z = Math.min(34, Math.max(-6, alvoCamera.z));
 }
 function clicouNoPalco(cx, cy) {
@@ -1726,14 +1828,25 @@ function montarInterface() {
   try { kyanSel = localStorage.getItem('empresaKyanSel') || ''; kyanSel2 = localStorage.getItem('empresaKyanSel2') || ''; kyanDias = [7, 14, 30].includes(Number(localStorage.getItem('empresaKyanDias'))) ? Number(localStorage.getItem('empresaKyanDias')) : 7; } catch { kyanSel = ''; kyanSel2 = ''; kyanDias = 7; }
   dicaEl = raiz.querySelector('.emp-dica');
   painelEl.querySelector('.emp-p-fechar').addEventListener('click', () => { selecionado = null; atualizarPainel(); });
-  const setores = [
-    { nome: 'Recepção', x: 8, z: 6, pronto: true },
-    { nome: 'Comercial', x: 26, z: 6, pronto: true },
-    { nome: 'Laboratório', x: 8, z: 20, pronto: true },
-    { nome: 'Financeiro', x: 26, z: 20, pronto: true },
-    { nome: 'Tráfego Pago', x: 44, z: 6, pronto: true },
-    { nome: 'Inteligência', x: 44, z: 20, pronto: true },
-  ];
+  const setores = tema === 'agencia'
+    ? [
+      { nome: 'Recepção', x: 8, z: 6, pronto: true },
+      { nome: 'Comercial (CRC)', x: 26, z: 6, pronto: true },
+      { nome: 'Pós-Agendamento', x: 8, z: 20, pronto: true },
+      { nome: 'Pós-Venda', x: 26, z: 20, pronto: true },
+      { nome: 'Não Fechou', x: 62, z: 6, pronto: true },
+      { nome: 'Marketing', x: 62, z: 20, pronto: true },
+      { nome: 'Tráfego Pago', x: 44, z: 6, pronto: true },
+      { nome: 'Inteligência', x: 44, z: 20, pronto: true },
+    ]
+    : [
+      { nome: 'Recepção', x: 8, z: 6, pronto: true },
+      { nome: 'Comercial', x: 26, z: 6, pronto: true },
+      { nome: 'Laboratório', x: 8, z: 20, pronto: true },
+      { nome: 'Financeiro', x: 26, z: 20, pronto: true },
+      { nome: 'Tráfego Pago', x: 44, z: 6, pronto: true },
+      { nome: 'Inteligência', x: 44, z: 20, pronto: true },
+    ];
   for (const s of setores) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -1803,9 +1916,11 @@ function montarInterface() {
   chipsEl.appendChild(som);
 }
 
-export function iniciar(container, contexto) {
+export async function iniciar(container, contexto) {
   ctx = contexto;
   raiz = container;
+  // quem tem a aba Tribo de Agentes (so o administrador, por enquanto) ve o escritorio com os setores do funil
+  tema = await ctx.api('/api/tribo').then(() => 'agencia').catch(() => 'clinica');
   montarInterface();
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
   scene = new THREE.Scene();
@@ -1817,10 +1932,10 @@ export function iniciar(container, contexto) {
 
   construirRecepcao();
   construirComercial();
-  construirLaboratorio();
-  construirFinanceiro();
+  if (tema === 'agencia') { construirPosAgendamento(); construirPosVenda(); } else { construirLaboratorio(); construirFinanceiro(); }
   construirTrafego();
   construirInteligencia();
+  if (tema === 'agencia') { construirNaoFechou(); construirMarketing(); }
 
   criarAgente({
     id: 'liz', nome: 'Liz', funcao: 'Recepção · IA de autoatendimento', x: 8.5, z: 2.0, yaw: 0, fase: 1,
@@ -1831,8 +1946,16 @@ export function iniciar(container, contexto) {
   mesa('lua', 'Lua', 'Comercial · follow-up', 11.5, 3.2, { pele: '#f1c9a5', cabelo: '#a37b45', camisa: '#9b7ede', calca: '#2c3038', longo: false }, 3);
   mesa('lorena', 'Lorena', 'Comercial · resgates e aniversariantes', 4, 8.2, { pele: '#e0ac82', cabelo: '#7a2e2e', camisa: '#e0c04a', calca: '#3b4a6b', longo: true }, 4);
   mesa('anne', 'Anne', 'Comercial · funis do Follow Up Inteligente', 11.5, 8.2, { pele: '#f6d7b8', cabelo: '#4a3426', camisa: '#5cae7f', calca: '#2c3038', longo: false }, 5);
-  criarAgente({ id: 'lay', nome: 'Lay', funcao: 'Laboratório · andamento dos trabalhos e pacientes em tratamento', x: 7, z: 17.2, yaw: 0, fase: 6, sentada: true, tagY: 1.85, visual: { pele: '#f1c9a5', cabelo: '#5a3a2a', camisa: '#f4f6f8', calca: '#3b4a6b', longo: true } });
-  criarAgente({ id: 'mya', nome: 'Mya', funcao: 'Financeiro · caixa, vendas e contas', x: 26, z: 17.2, yaw: 0, fase: 7, sentada: true, tagY: 1.85, visual: { pele: '#8d5a3b', cabelo: '#1b1b1f', camisa: '#2f8049', calca: '#2c3038', longo: true } });
+  if (tema === 'agencia') {
+    const sala = (id, nome, sub, funcao, x, z, visual, fase) => criarAgente({ id, nome, sub, funcao, x, z, yaw: 0, fase, sentada: true, tagY: 1.85, visual });
+    sala('pos_agendamento', 'Nina', 'Pós-Agendamento', 'Follow Up Pós-Agendamento · mantém o lead agendado aquecido até o grande dia', 8, 17.2, { pele: '#f1c9a5', cabelo: '#3b2a20', camisa: '#5b8def', calca: '#2c3038', longo: true }, 6);
+    sala('pos_venda', 'Bela', 'Pós-Venda', 'Pós-Venda · agradece, acompanha, pede indicação e apresenta novos serviços', 26, 17.2, { pele: '#c68a63', cabelo: '#1b1b1f', camisa: '#2f9d6a', calca: '#2c3038', longo: true }, 7);
+    sala('nao_fechou', 'Rafa', 'Não Fechou', 'Follow Up Não Fechou · recupera quem ainda não decidiu', 62, 3.2, { pele: '#e0ac82', cabelo: '#7a2e2e', camisa: '#ee8a3c', calca: '#3b4a6b', longo: false }, 10);
+    sala('marketing', 'Mark', 'Marketing', 'Marketing · roteiro, vídeo, criativos e sites (em breve)', 62, 17.2, { pele: '#8d5a3b', cabelo: '#14161f', camisa: '#c04ad0', calca: '#232843', longo: false, barba: true }, 11);
+  } else {
+    criarAgente({ id: 'lay', nome: 'Lay', funcao: 'Laboratório · andamento dos trabalhos e pacientes em tratamento', x: 7, z: 17.2, yaw: 0, fase: 6, sentada: true, tagY: 1.85, visual: { pele: '#f1c9a5', cabelo: '#5a3a2a', camisa: '#f4f6f8', calca: '#3b4a6b', longo: true } });
+    criarAgente({ id: 'mya', nome: 'Mya', funcao: 'Financeiro · caixa, vendas e contas', x: 26, z: 17.2, yaw: 0, fase: 7, sentada: true, tagY: 1.85, visual: { pele: '#8d5a3b', cabelo: '#1b1b1f', camisa: '#2f8049', calca: '#2c3038', longo: true } });
+  }
   criarAgente({ id: 'kyan', nome: 'Kyan', funcao: 'Tráfego pago · tecnologia, marketing digital e estratégia', x: 44, z: 3.4, yaw: 0, fase: 8, sentada: true, tagY: 1.85, tagClasse: 'tech', visual: { pele: '#e0ac82', cabelo: '#e8eef5', camisa: '#f6fafd', calca: '#e9eff4', sapato: '#cfd8e0', longo: false, barba: true, neon: '#4cc3d9' } });
   criarAgente({ id: 'sonar', nome: 'Sonar', funcao: 'Inteligência · garimpa vídeos e conteúdo viral do seu nicho', x: 43.6, z: 21.6, yaw: Math.PI / 4, fase: 9, tagClasse: 'sonar', visual: { pele: '#c68a63', cabelo: '#14161f', camisa: '#323960', calca: '#232843', barba: true, neon: '#8f6bff', investigador: true } });
   novoPaciente(true); novoPaciente(true); novoPaciente(true);
@@ -1846,7 +1969,7 @@ export function iniciar(container, contexto) {
   obsResize.observe(palco);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pararLoop(); else if (!raiz.closest('[hidden]')) retomar(); });
   buscarEstado();
-  retomar();
+  if (!raiz.closest('[hidden]')) retomar();
 }
 
 function pararLoop() {

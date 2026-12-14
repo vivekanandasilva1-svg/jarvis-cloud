@@ -296,7 +296,7 @@ async function processarContato(tenantId, ag, cfg, janela, passos, c, agora, opc
     const resposta = await evolutionApi.enviarMensagemTextoPor(c.instancia, c.numero, texto);
     await crm.registrarMensagem(tenantId, {
       numero: c.numero, instancia: c.instancia, direcao: 'saida', tipo: 'text', texto,
-      autor: 'followup', agente: 'anne', waId: resposta?.key?.id || null, manterEtapa: true,
+      autor: 'followup', agente: ag.id, waId: resposta?.key?.id || null, manterEtapa: true,
     });
     await pool.query(`UPDATE tribo_envios SET status = 'enviado', texto = $2, enviado_em = now() WHERE id = $1`, [reservaId, texto]);
 

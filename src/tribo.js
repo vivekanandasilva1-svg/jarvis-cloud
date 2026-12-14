@@ -502,3 +502,18 @@ export async function arquivosDoPasso(tenantId, passoId) {
   const { rows } = await pool.query('SELECT nome_arquivo, media_type, conteudo FROM tribo_arquivos WHERE tenant_id = $1 AND passo_id = $2 ORDER BY id', [tenantId, Number(passoId)]);
   return rows;
 }
+
+// resumo leve pro escritorio 3D (sem passos/arquivos): ligado, nome escolhido pelo dono, leads com o agente e quantos passos tem a cadencia
+export async function resumoParaEscritorio(tenantId) {
+  const [configs, nums] = await Promise.all([configsDoTenant(tenantId), metricas(tenantId)]);
+  const passos = pool ? (await pool.query('SELECT agente, count(*)::int AS n FROM tribo_passos WHERE tenant_id = $1 AND ativo = true GROUP BY agente', [tenantId])).rows : [];
+  const out = {};
+  for (const a of AGENTES) {
+    const c = configCompleta(a, configs.get(a.id));
+    out[a.id] = {
+      ativo: c.ativo, nome: c.nome !== a.nomePadrao ? c.nome : null, objetivo: c.objetivo,
+      passos: passos.find((x) => x.agente === a.id)?.n || 0, ...nums[a.id],
+    };
+  }
+  return out;
+}
