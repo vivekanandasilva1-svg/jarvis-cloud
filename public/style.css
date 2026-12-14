@@ -4635,3 +4635,19 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 }
 .fundo-avatar { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; z-index: 0; }
 .avatar-stage .bot { z-index: 1; }
+
+
+/* ---------- Palco da Lumia: cenario de escritorio corporativo realista (imagem renderizada em 3D) ----------
+   Movimento de camera bem lento em CSS (so transform: roda na GPU e custa quase nada) + brilho/bokeh do canvas por cima. */
+.avatar-stage { background: #0b0c10; }
+.cenario-avatar { position: absolute; inset: -6%; z-index: 0; pointer-events: none; background: #0b0c10 url('escritorio-fundo.webp') center / cover no-repeat; transform: scale(1.06); animation: cenarioPasseio 54s ease-in-out infinite; will-change: transform; }
+.avatar-stage::before { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(6, 7, 10, 0.5) 0%, rgba(6, 7, 10, 0.06) 34%, rgba(6, 7, 10, 0) 58%, rgba(6, 7, 10, 0.62) 100%),
+              radial-gradient(ellipse 70% 62% at 50% 52%, transparent 55%, rgba(0, 0, 0, 0.5) 100%); }
+@keyframes cenarioPasseio {
+  0%   { transform: scale(1.06) translate3d(-1.4%, 0.5%, 0); }
+  50%  { transform: scale(1.13) translate3d(1.4%, -0.6%, 0); }
+  100% { transform: scale(1.06) translate3d(-1.4%, 0.5%, 0); }
+}
+@media (max-width: 720px) { .cenario-avatar { background-image: url('escritorio-fundo-m.webp'); } }
+@media (prefers-reduced-motion: reduce) { .cenario-avatar { animation: none; transform: scale(1.04); } }

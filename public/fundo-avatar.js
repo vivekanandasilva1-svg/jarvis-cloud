@@ -1,9 +1,7 @@
-// Fundo animado do palco da Lumia (atras do avatar): estudio futurista em grafite com luz dourada e toques de ciano
-// (a cor dos circuitos da propria Lumia). Camadas, de tras pra frente:
-//   1) luzes volumetricas descendo do teto, balancando bem devagar
-//   2) piso reflexivo com grade em perspectiva e um anel de luz sob os pes da Lumia, que "respira"
-//   3) bokeh: bolas de luz fora de foco em 3 profundidades, subindo devagar (parallax)
-//   4) fiozinhos de dados caindo de vez em quando
+// Vida do fundo do palco da Lumia: o CENARIO e uma imagem realista de escritorio corporativo (escritorio-fundo.webp, com um
+// movimento de camera lento feito em CSS). Este canvas so acrescenta, por cima dela:
+//   1) um brilho de sol poente cruzando o escritorio a cada ~22 s
+//   2) luzes fora de foco (bokeh, como as da cidade e das luminarias) subindo bem devagar, em 3 profundidades
 // Feito pra ser LEVE: um unico canvas, ~30 quadros por segundo, poucas formas, resolucao limitada, pausa com a aba escondida ou
 // fora do Painel, e se o computador nao der conta (quadros lentos) ele congela num quadro bonito sozinho.
 (function () {
@@ -24,12 +22,12 @@
   const CIANO = '76,195,217';
 
   function criar() {
-    const n = fraco ? 14 : Math.round(Math.min(34, (w * h) / 26000));
+    const n = fraco ? 10 : Math.round(Math.min(26, (w * h) / 32000));
     orbes = Array.from({ length: n }, () => {
       const prof = Math.random(); // 0 = longe (pequeno, lento, apagado) ... 1 = perto (grande, desfocado)
-      return { x: rnd(0, w), y: rnd(0, h), r: 5 + prof * 38, v: 5 + prof * 16, a: 0.07 + prof * 0.16, d: prof, f: rnd(0, 6.28), ciano: Math.random() < 0.35 };
+      return { x: rnd(0, w), y: rnd(0, h), r: 3 + prof * 20, v: 4 + prof * 10, a: 0.06 + prof * 0.12, d: prof, f: rnd(0, 6.28), ciano: Math.random() < 0.2 };
     });
-    fios = Array.from({ length: fraco ? 4 : 9 }, () => novoFio(true));
+    fios = [];
   }
   function novoFio(inicio) {
     return { x: rnd(0, w), y: inicio ? rnd(-h, h) : rnd(-h * 0.5, -10), len: rnd(40, 140), v: rnd(60, 150), a: rnd(0.08, 0.22), ciano: Math.random() < 0.5 };
@@ -59,78 +57,23 @@
   function desenhar(t) {
     ctx.clearRect(0, 0, w, h);
     const s = t / 1000;
-    const horizonte = h * 0.7; // onde o piso encontra o fundo
-
-    // 1) luzes do teto balancando
     ctx.globalCompositeOperation = 'lighter';
-    feixe(w * 0.5 + Math.sin(s * 0.18) * w * 0.05, w * 0.32, -10, h * 0.9, 0.085, OURO_CLARO);
-    feixe(w * 0.2 + Math.sin(s * 0.14 + 1) * w * 0.04, w * 0.2, -10, h * 0.8, 0.05, CIANO);
-    feixe(w * 0.82 + Math.sin(s * 0.16 + 2) * w * 0.04, w * 0.22, -10, h * 0.82, 0.05, OURO);
-
-    // 2) piso: reflexo + grade em perspectiva que converge pro centro
-    ctx.globalCompositeOperation = 'source-over';
-    const piso = ctx.createLinearGradient(0, horizonte, 0, h);
-    piso.addColorStop(0, 'rgba(12,13,17,0)');
-    piso.addColorStop(0.35, 'rgba(28,26,22,0.55)');
-    piso.addColorStop(1, 'rgba(8,8,10,0.85)');
-    ctx.fillStyle = piso; ctx.fillRect(0, horizonte, w, h - horizonte);
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, horizonte, w, h - horizonte); ctx.clip();
-    ctx.lineWidth = 1;
-    const cx = w / 2;
-    for (let i = -9; i <= 9; i++) { // linhas que saem do ponto de fuga
-      const xBase = cx + i * (w / 7.5);
-      const g = ctx.createLinearGradient(0, horizonte, 0, h);
-      g.addColorStop(0, `rgba(${OURO},0)`); g.addColorStop(1, `rgba(${OURO},${0.16 - Math.abs(i) * 0.008})`);
-      ctx.strokeStyle = g; ctx.beginPath(); ctx.moveTo(cx + i * (w / 70), horizonte); ctx.lineTo(xBase, h); ctx.stroke();
-    }
-    const fase = (s * 0.18) % 1; // linhas horizontais "correndo" na direcao da camera
-    for (let k = 0; k < 7; k++) {
-      const p = (k + fase) / 7; const y = horizonte + (h - horizonte) * p * p;
-      ctx.strokeStyle = `rgba(${OURO},${0.03 + p * 0.1})`;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    }
-    ctx.restore();
-
-    // anel de luz sob os pes (palco holografico) - respira devagar
-    const respira = 0.5 + 0.5 * Math.sin(s * 0.9);
-    const ay = h * 0.9; const arx = Math.min(w * 0.36, h * 0.42); const ary = arx * 0.2;
-    const halo = ctx.createRadialGradient(cx, ay, 0, cx, ay, arx * 1.25);
-    halo.addColorStop(0, `rgba(${OURO_CLARO},${0.2 + respira * 0.08})`); halo.addColorStop(0.55, `rgba(${OURO},0.07)`); halo.addColorStop(1, `rgba(${OURO},0)`);
-    ctx.save(); ctx.translate(0, ay); ctx.scale(1, ary / arx); ctx.translate(0, -ay);
-    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, ay, arx * 1.25, 0, 6.2832); ctx.fill();
-    ctx.restore();
-    ctx.lineWidth = 1.5;
-    for (const [rr, al, cor] of [[1, 0.5 + respira * 0.25, OURO_CLARO], [0.82, 0.22, CIANO], [1.18, 0.12, OURO]]) {
-      ctx.strokeStyle = `rgba(${cor},${al})`;
-      ctx.beginPath(); ctx.ellipse(cx, ay, arx * rr, ary * rr, 0, 0, 6.2832); ctx.stroke();
-    }
-    // pontinhos de luz percorrendo o anel
-    for (let k = 0; k < 3; k++) {
-      const ang = s * 0.6 + (k * 6.2832) / 3;
-      ctx.fillStyle = `rgba(${CIANO},0.9)`; ctx.beginPath(); ctx.arc(cx + Math.cos(ang) * arx, ay + Math.sin(ang) * ary, 2.2, 0, 6.2832); ctx.fill();
-    }
-
-    // 3) bokeh (do mais longe pro mais perto)
-    ctx.globalCompositeOperation = 'lighter';
+    // brilho de sol poente atravessando o escritorio (faixa diagonal suave que passa a cada ~22 s)
+    const ciclo = 22; const fase = (s % ciclo) / ciclo; // 0..1
+    const xv = -w * 0.4 + fase * w * 1.8;
+    const brilho = Math.sin(Math.min(1, Math.max(0, fase)) * Math.PI);
+    const g = ctx.createLinearGradient(xv - w * 0.18, 0, xv + w * 0.18, h * 0.5);
+    g.addColorStop(0, 'rgba(255,214,140,0)'); g.addColorStop(0.5, `rgba(255,214,140,${0.07 * brilho})`); g.addColorStop(1, 'rgba(255,214,140,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // luzes fora de foco (como as da cidade e das luminarias, em 3 profundidades), subindo bem devagar
     for (const o of orbes) {
       const y = ((o.y - s * o.v) % (h + 80) + (h + 80)) % (h + 80) - 40;
-      const x = o.x + Math.sin(s * 0.25 + o.f) * (6 + o.d * 18);
-      const pisca = 0.75 + 0.25 * Math.sin(s * 0.7 + o.f * 3);
-      const g = ctx.createRadialGradient(x, y, 0, x, y, o.r);
+      const x = o.x + Math.sin(s * 0.25 + o.f) * (6 + o.d * 16);
+      const pisca = 0.7 + 0.3 * Math.sin(s * 0.7 + o.f * 3);
+      const gg = ctx.createRadialGradient(x, y, 0, x, y, o.r);
       const cor = o.ciano ? CIANO : OURO;
-      g.addColorStop(0, `rgba(${cor},${o.a * pisca})`); g.addColorStop(0.7, `rgba(${cor},${o.a * 0.45 * pisca})`); g.addColorStop(1, `rgba(${cor},0)`);
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, o.r, 0, 6.2832); ctx.fill();
-    }
-
-    // 4) fios de dados caindo
-    for (const f of fios) {
-      f.y += (f.v / 30);
-      if (f.y - f.len > h) Object.assign(f, novoFio(false));
-      const g = ctx.createLinearGradient(0, f.y - f.len, 0, f.y);
-      const cor = f.ciano ? CIANO : OURO_CLARO;
-      g.addColorStop(0, `rgba(${cor},0)`); g.addColorStop(1, `rgba(${cor},${f.a})`);
-      ctx.strokeStyle = g; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(f.x, f.y - f.len); ctx.lineTo(f.x, f.y); ctx.stroke();
+      gg.addColorStop(0, `rgba(${cor},${o.a * 0.8 * pisca})`); gg.addColorStop(0.7, `rgba(${cor},${o.a * 0.3 * pisca})`); gg.addColorStop(1, `rgba(${cor},0)`);
+      ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(x, y, o.r, 0, 6.2832); ctx.fill();
     }
     ctx.globalCompositeOperation = 'source-over';
   }
