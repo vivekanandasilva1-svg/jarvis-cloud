@@ -1784,5 +1784,13 @@
     "tipo": "melhoria",
     "titulo": "Criativos Campeoes do Oca: top 10 e capa de reserva quando o download falha",
     "conteudo": "Pedido do dono: alguns videos do relatorio de criativos saiam sem capa (quadrado com interrogacao) e a lista deveria ser top 10 em vez de 5. CAUSA da capa: o Meta da uma URL de capa diferente para cada anuncio duplicado do mesmo criativo e o codigo so tentava a do primeiro; quando o download dela estourava os 10 s (reproduzido com dados reais da Meier: criativo com 4 anuncios), ficava sem imagem. Lumia (src/oca.js): o grupo guarda ate 4 URLs de capa e obterCapa tenta uma por uma (e a 1a de novo no fim); capas baixam em paralelo; TOP_CRIATIVOS = 10, do melhor para o pior por conversas e depois menor custo, so os ativos (menos de 10 = so os que existem). Oca: filtro aceita ate 10, texto do botao, descricao do Sonar do dono e README. Testes: Lumia 25, Oca 50 (um teste do WhatsApp dependia de data fixa e foi corrigido). PENDENTE: o video tutorial de IA Ads ainda narra 'cinco melhores anuncios' (regravar o trecho se o dono quiser)."
+  },
+  {
+    "chave": "sonar-digital:fase-3b-teste-real-ok",
+    "modulo": "sonar-digital",
+    "data": "2026-12-14",
+    "tipo": "melhoria",
+    "titulo": "Sonar Digital 3b: primeira campanha pausada criada de verdade (MVD Online RM) e regras do Meta aprendidas",
+    "conteudo": "Teste real autorizado pelo dono na conta MVD Online RM (sem saldo): campanha + conjunto + 3 anúncios criados PAUSADOS (campanha 120252999398520294), conferidos no Meta, 0 ativas. Aprendizados que viraram código: (1) o token do usuário do sistema precisa de pages_show_list, pages_read_engagement e pages_manage_ads, e a PÁGINA precisa estar atribuída a ele (tarefa Criar anúncios); (2) o vídeo só é usável se for da biblioteca da conta ou de página que o acesso alcança (o app agora filtra e esconde o resto); (3) número de WhatsApp precisa estar ligado à página, senão cai para o WhatsApp da página (aviso); (4) cidade com raio aceita só 17 a 80 km; (5) com público Advantage+ a idade máxima de controle é 65 e a faixa pedida vai como sugestão (age_range), com opção de controle rígido de idade; (6) o app do Meta (Jarvis IA) precisa estar publicado (modo Ao vivo) para criar criativos. Erro do Meta agora vem com etapa, título, mensagem e subcódigo. A Lumia limpa o cache de token só ao reiniciar. PENDENTE (3c): enviar imagens/vídeos novos pelo app e usar posts do feed do Instagram do cliente como criativo; ativação de campanha só com nova aprovação (não existe ainda). O token novo foi colado no chat pelo dono: recomendado trocar."
   }
 ]
