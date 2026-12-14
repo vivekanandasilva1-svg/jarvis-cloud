@@ -199,7 +199,7 @@ test('criar: TUDO e enviado PAUSED, na estrutura certa, e nunca ha ACTIVE', asyn
   const camp = escritas[0].body; assert.equal(camp.objective, 'OUTCOME_ENGAGEMENT'); assert.deepEqual(camp.special_ad_categories, []);
   const conj = escritas[1].body; assert.equal(conj.daily_budget, '4000'); assert.equal(conj.optimization_goal, 'CONVERSATIONS'); assert.equal(conj.destination_type, 'WHATSAPP');
   assert.equal(conj.promoted_object.page_id, '555'); assert.equal(conj.promoted_object.whatsapp_phone_number, '+5582999990000');
-  assert.deepEqual(conj.targeting.genders, [2]); assert.equal(conj.targeting.age_min, 25); assert.equal(conj.targeting.targeting_automation.advantage_audience, 1); assert.equal(conj.targeting.geo_locations.cities[0].radius, 20);
+  assert.deepEqual(conj.targeting.genders, [2]); assert.equal(conj.targeting.age_min, 25); assert.equal(conj.targeting.age_max, 65, 'Advantage+ exige maxima 65'); assert.deepEqual(conj.targeting.age_range, [25, 55], 'a faixa pedida vai como sugestao'); assert.equal(conj.targeting.targeting_automation.advantage_audience, 1); assert.match(d.avisos[0], /SUGESTÃO/); assert.equal(conj.targeting.geo_locations.cities[0].radius, 20);
   const cr = escritas[2].body.object_story_spec; assert.equal(cr.video_data.video_id, '777'); assert.equal(cr.video_data.image_url, 'https://x/capa.jpg'); assert.equal(cr.video_data.call_to_action.type, 'WHATSAPP_MESSAGE'); assert.equal(cr.video_data.message, 'Texto A');
   assert.equal(escritas[3].body.creative.creative_id, 'id3');
 });
@@ -235,7 +235,7 @@ test('criar: numero de WhatsApp recusado pelo Meta cai para o WhatsApp da pagina
   zerarC(); let n = 0; const base2 = depsC.meta.escreverNaConta;
   depsC.meta.escreverNaConta = async (t, c, p, b) => { if (p.endsWith('/adsets') && b.promoted_object.whatsapp_phone_number) { escritas.push({ path: p, body: b }); n++; throw new Error('Invalid WhatsApp phone number'); } return base2(t, c, p, b); };
   const r = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0009' }); const d = await r.json();
-  depsC.meta.escreverNaConta = base2; assert.equal(r.status, 200); assert.equal(n, 1); assert.match(d.avisos[0], /ligado à página/);
+  depsC.meta.escreverNaConta = base2; assert.equal(r.status, 200); assert.equal(n, 1); assert.ok(d.avisos.some((a) => /ligado à página/.test(a)));
   const final = escritas.filter((e) => e.path.endsWith('/adsets')).at(-1); assert.equal(final.body.promoted_object.whatsapp_phone_number, undefined);
 });
 
@@ -265,5 +265,12 @@ test('criar: numero recusado com mensagem generica ("Invalid parameter") mas sub
   zerarC(); const base2 = depsC.meta.escreverNaConta; let n = 0;
   depsC.meta.escreverNaConta = async (t2, c, p, b) => { if (p.endsWith('/adsets') && b.promoted_object.whatsapp_phone_number) { n++; const e = new Error('Invalid parameter'); e.meta = { subcodigo: 1487246, mensagemUsuario: 'This WhatsApp phone number is not linked to your account' }; throw e; } return base2(t2, c, p, b); };
   const r = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0030' }); depsC.meta.escreverNaConta = base2;
-  assert.equal(r.status, 200); assert.equal(n, 1); assert.match((await r.json()).avisos[0], /ligado à página/);
+  assert.equal(r.status, 200); assert.equal(n, 1); assert.ok((await r.json()).avisos.some((a) => /ligado à página/.test(a)));
+});
+
+test('criar: com controle rigido de idade (Advantage+ desligado) a idade vai exata', async () => {
+  zerarC(); const r = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: { ...PED, publico: { ...PED.publico, idadeMin: 30, idadeMax: 50, advantage: false } }, idem: 'chave-teste-0040' }); assert.equal(r.status, 200);
+  const alvo = escritas.find((e) => e.path.endsWith('/adsets')).body.targeting; assert.equal(alvo.age_min, 30); assert.equal(alvo.age_max, 50); assert.equal(alvo.age_range, undefined); assert.equal(alvo.targeting_automation.advantage_audience, 0);
+  zerarC(); await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: { ...PED, publico: { ...PED.publico, idadeMin: 35, idadeMax: 65 } }, idem: 'chave-teste-0041' });
+  const a2 = escritas.find((e) => e.path.endsWith('/adsets')).body.targeting; assert.equal(a2.age_min, 25, 'minima do controle nunca passa de 25 com Advantage+'); assert.deepEqual(a2.age_range, [35, 65]);
 });

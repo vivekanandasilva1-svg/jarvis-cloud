@@ -26,12 +26,13 @@ export function validarCriacao(b = {}, { maxDiario = MAX_DIARIO_PADRAO } = {}) {
   const p = b.publico || {}; const idadeMin = Math.round(Number(p.idadeMin)); const idadeMax = Math.round(Number(p.idadeMax));
   if (!(idadeMin >= 18 && idadeMax <= 65 && idadeMin < idadeMax)) throw erro('Idade inválida.');
   if (!(p.genero in GENEROS)) throw erro('Gênero inválido.');
+  const advantage = p.advantage !== false; // padrao: publico Advantage+ (idade vira sugestao); false = controle rigido de idade
   const paginaId = String(b.paginaId || '').replace(/\D/g, ''); if (!paginaId) throw erro('Página inválida.');
   const videoId = String(b.videoId || '').replace(/\D/g, ''); if (!videoId) throw erro('Escolha o vídeo do anúncio.');
   const whatsapp = String(b.whatsapp || '').replace(/\D/g, ''); if (whatsapp && !/^55\d{10,11}$/.test(whatsapp)) throw erro('WhatsApp inválido.');
   const anuncios = (Array.isArray(b.anuncios) ? b.anuncios : []).slice(0, 4).map((a) => ({ titulo: txt(a?.titulo, 40), textoPrincipal: txt(a?.textoPrincipal, 300), descricao: txt(a?.descricao, 60) })).filter((a) => a.titulo && a.textoPrincipal);
   if (!anuncios.length) throw erro('Faltam os textos dos anúncios.');
-  return { conta, nome, orcamento: Math.round(orcamento * 100) / 100, local: { chave, tipo: l.tipo, raioKm }, publico: { idadeMin, idadeMax, genero: p.genero }, paginaId, videoId, whatsapp: whatsapp || null, anuncios };
+  return { conta, nome, orcamento: Math.round(orcamento * 100) / 100, local: { chave, tipo: l.tipo, raioKm }, publico: { idadeMin, idadeMax, genero: p.genero, advantage }, paginaId, videoId, whatsapp: whatsapp || null, anuncios };
 }
 
 // regiao -> bloco de geo_locations do Meta
@@ -65,7 +66,13 @@ export async function criarCampanhaPausada(deps, v) {
     etapa = 'campanha';
     const campanha = await deps.escrever(v.conta, `/${v.conta}/campaigns`, { name: v.nome, objective: 'OUTCOME_ENGAGEMENT', status: 'PAUSED', special_ad_categories: [], is_adset_budget_sharing_enabled: false });
     criados.campanha = campanha.id;
-    const targeting = { geo_locations: geoLocations(v.local), age_min: v.publico.idadeMin, age_max: v.publico.idadeMax, targeting_automation: { advantage_audience: 1 } };
+    // Advantage+ audience: o Meta so aceita controle de idade MINIMA ate 25 e MAXIMA 65; a faixa pedida entra como SUGESTAO (age_range).
+    const adv = v.publico.advantage;
+    const targeting = { geo_locations: geoLocations(v.local), targeting_automation: { advantage_audience: adv ? 1 : 0 } };
+    if (adv) {
+      targeting.age_min = Math.min(v.publico.idadeMin, 25); targeting.age_max = 65;
+      if (v.publico.idadeMin !== targeting.age_min || v.publico.idadeMax !== 65) { targeting.age_range = [v.publico.idadeMin, v.publico.idadeMax]; avisos.push(`Com o público Advantage+ a idade de ${v.publico.idadeMin} a ${v.publico.idadeMax} anos vai como SUGESTÃO ao Meta (ele pode mostrar para fora dessa faixa). Para controle rígido de idade, desligue o Advantage+.`); }
+    } else { targeting.age_min = v.publico.idadeMin; targeting.age_max = v.publico.idadeMax; }
     if (GENEROS[v.publico.genero]) targeting.genders = GENEROS[v.publico.genero];
     const corpoConjunto = (comNumero) => ({
       name: `${v.nome} | Conjunto`, campaign_id: campanha.id, daily_budget: String(Math.round(v.orcamento * 100)), billing_event: 'IMPRESSIONS', optimization_goal: 'CONVERSATIONS',
