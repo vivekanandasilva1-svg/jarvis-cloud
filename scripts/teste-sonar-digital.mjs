@@ -455,3 +455,10 @@ test('rota formularios: so de pagina alcancada, sem vazar nada alem do necessari
   assert.equal(j.formularios.length, 2); assert.deepEqual(j.formularios[0].perguntas, ['FULL_NAME', 'Telefone']); assert.equal(j.formularios[0].ativo, true); assert.equal(j.formularios[1].ativo, false);
   assert.equal((await chamarC('/api/sonar-digital/formularios?conta=act_111&pagina=556')).status, 403); assert.equal((await chamarC('/api/sonar-digital/formularios?conta=act_999&pagina=555')).status, 403); assert.equal((await chamarC('/api/sonar-digital/formularios?conta=x')).status, 400);
 });
+
+test('leads: termos de cadastros nao aceitos na pagina viram instrucao clara e o rollback acontece', async () => {
+  zerarC(); const velho = depsC.meta.escreverNaConta;
+  depsC.meta.escreverNaConta = async (t, c, path, body) => { if (path.endsWith('/adsets')) { const e = new Error('Invalid parameter'); e.meta = { subcodigo: 1815089, mensagemUsuario: 'Os Termos de Serviço não foram aceitos' }; throw e; } return velho(t, c, path, body); };
+  await assert.rejects(criarCampanhaPausada(opsL(), validarCriacao(PEDL)), (e) => e.desfeito === true && /Termos de Cadastros/.test(e.message) && /leadgen\/tos\?page_id=555/.test(e.message));
+  depsC.meta.escreverNaConta = velho;
+});

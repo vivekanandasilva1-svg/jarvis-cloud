@@ -172,7 +172,7 @@ export async function criarCampanhaPausada(deps, v) {
   } catch (err) {
     await desfazer(); // nada fica pela metade
     const detalhe = err.meta ? [err.meta.tituloUsuario, err.meta.mensagemUsuario].filter(Boolean).join(' — ') + (err.meta.subcodigo ? ` [subcódigo ${err.meta.subcodigo}]` : '') : '';
-    if (!err.status) { const e = new Error(`O Meta recusou a criação (etapa: ${etapa}): ${String(err.message).slice(0, 300)}${detalhe ? ` | ${detalhe.slice(0, 400)}` : ''}${dicaDePermissao(err.message, etapa)}`); e.status = 422; e.desfeito = !!criados.campanha; throw e; }
+    if (!err.status) { const e = new Error(`O Meta recusou a criação (etapa: ${etapa}): ${String(err.message).slice(0, 300)}${detalhe ? ` | ${detalhe.slice(0, 400)}` : ''}${dicaDePermissao(err.message, etapa)}${err.meta?.subcodigo === 1815089 ? ` → O administrador da página precisa aceitar os Termos de Cadastros (uma vez): https://www.facebook.com/ads/leadgen/tos?page_id=${v.paginaId}` : ''}`); e.status = 422; e.desfeito = !!criados.campanha; throw e; }
     err.desfeito = !!criados.campanha; throw err;
   }
 }
