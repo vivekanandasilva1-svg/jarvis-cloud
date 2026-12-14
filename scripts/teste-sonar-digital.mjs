@@ -183,7 +183,7 @@ after(() => servC.close());
 test('criar: valida tudo de novo na Lumia (objetivo, nome, orcamento, local, idade, pagina, video, textos)', () => {
   const ok = validarCriacao(PED); assert.equal(ok.orcamento, 40); assert.equal(ok.whatsapp, '5582999990000');
   const quebra = (mudanca, re) => assert.throws(() => validarCriacao({ ...PED, ...mudanca }), (e) => e.status === 400 && re.test(e.message));
-  quebra({ objetivo: 'leads' }, /mensagens/); quebra({ nome: 'Minha campanha' }, /Nome/); quebra({ orcamentoDiario: 5 }, /mínimo/); quebra({ orcamentoDiario: 301 }, /limite/);
+  quebra({ objetivo: 'leads' }, /formulário/); quebra({ objetivo: 'vendas' }, /Objetivo inválido/); quebra({ nome: 'Minha campanha' }, /Nome/); quebra({ orcamentoDiario: 5 }, /mínimo/); quebra({ orcamentoDiario: 301 }, /limite/);
   quebra({ local: { chave: '', tipo: 'city', raioKm: 5 } }, /Local/); quebra({ local: { chave: '1', tipo: 'city', raioKm: 81 } }, /Raio/); quebra({ local: { chave: '1', tipo: 'city', raioKm: 15 } }, /17 a 80/); quebra({ publico: { idadeMin: 17, idadeMax: 40, genero: 'todos' } }, /Idade/);
   quebra({ paginaId: '' }, /Página/); quebra({ videoId: '' }, /vídeo/); quebra({ whatsapp: '123' }, /WhatsApp/); quebra({ anuncios: [] }, /textos/); quebra({ conta: 'x' }, /Conta/);
   assert.equal(validarCriacao({ ...PED, local: { chave: '1', tipo: 'neighborhood', raioKm: 99 } }).local.raioKm, null);
@@ -422,4 +422,36 @@ test('rota alterar-campanha: so conta liberada, exige chave de idempotencia, rep
   const a = await chamarC('/api/sonar-digital/alterar-campanha', { metodo: 'POST', corpo, idem: 'alt-teste-0004' }); assert.equal(a.status, 200); assert.equal((await a.json()).depois.status, 'ACTIVE');
   const n = m.escritas.length; const b = await (await chamarC('/api/sonar-digital/alterar-campanha', { metodo: 'POST', corpo, idem: 'alt-teste-0004' })).json(); assert.equal(b.repetido, true); assert.equal(m.escritas.length, n);
   depsC.meta.lerDaConta = velhoL; depsC.meta.escreverNaConta = velhoE;
+});
+
+// ======================= campanhas de LEADS com formulario (fase 4b) =======================
+depsC.meta.formulariosDaPagina = async (t, c, p) => (p === '555' ? { acessivel: true, formularios: [{ id: '9001', name: 'Cadastro Implantes', status: 'ACTIVE', locale: 'pt_BR', questions: [{ type: 'FULL_NAME' }, { label: 'Telefone', type: 'PHONE' }] }, { id: '9002', name: 'Antigo', status: 'ARCHIVED', questions: [] }] } : { acessivel: false, formularios: [] });
+const PEDL = { ...PED, objetivo: 'leads', formularioId: '9001', whatsapp: undefined };
+const opsL = () => ({ ler: depsC.meta.lerDaConta.bind(null, 1), escrever: depsC.meta.escreverNaConta.bind(null, 1), apagar: depsC.meta.apagarDaConta.bind(null, 1), formularios: depsC.meta.formulariosDaPagina.bind(null, 1) });
+
+test('leads: validacao exige formulario; mensagens continua igual', () => {
+  assert.equal(validarCriacao(PEDL).formularioId, '9001'); assert.ok(!validarCriacao(PEDL).whatsapp);
+  assert.throws(() => validarCriacao({ ...PEDL, formularioId: '' }), /formulário/); assert.throws(() => validarCriacao({ ...PED, objetivo: 'vendas' }), /Objetivo inválido/);
+  assert.equal(validarCriacao(PED).objetivo, 'mensagens');
+});
+
+test('leads: cria campanha OUTCOME_LEADS, conjunto LEAD_GENERATION/ON_AD e anuncios com botao do formulario, tudo PAUSED', async () => {
+  zerarC(); const r = await criarCampanhaPausada(opsL(), validarCriacao(PEDL)); assert.equal(r.status, 'PAUSED');
+  assert.equal(escritas.find((e) => e.path.endsWith('/campaigns')).body.objective, 'OUTCOME_LEADS');
+  const s = escritas.find((e) => e.path.endsWith('/adsets')).body; assert.equal(s.optimization_goal, 'LEAD_GENERATION'); assert.equal(s.destination_type, 'ON_AD'); assert.deepEqual(s.promoted_object, { page_id: '555' });
+  const vd = escritas.find((e) => e.path.endsWith('/adcreatives')).body.object_story_spec.video_data; assert.deepEqual(vd.call_to_action, { type: 'SIGN_UP', value: { lead_gen_form_id: '9001' } });
+  for (const e of escritas) assert.notEqual(e.body.status, 'ACTIVE');
+});
+
+test('leads: formulario de outra pagina, arquivado ou inexistente e barrado ANTES de criar qualquer coisa', async () => {
+  zerarC();
+  await assert.rejects(criarCampanhaPausada(opsL(), validarCriacao({ ...PEDL, formularioId: '1234' })), /não existe nessa página/);
+  await assert.rejects(criarCampanhaPausada(opsL(), validarCriacao({ ...PEDL, formularioId: '9002' })), /não está ativo/);
+  assert.equal(escritas.length, 0, 'nada foi criado');
+});
+
+test('rota formularios: so de pagina alcancada, sem vazar nada alem do necessario', async () => {
+  const j = await (await chamarC('/api/sonar-digital/formularios?conta=act_111&pagina=555')).json();
+  assert.equal(j.formularios.length, 2); assert.deepEqual(j.formularios[0].perguntas, ['FULL_NAME', 'Telefone']); assert.equal(j.formularios[0].ativo, true); assert.equal(j.formularios[1].ativo, false);
+  assert.equal((await chamarC('/api/sonar-digital/formularios?conta=act_111&pagina=556')).status, 403); assert.equal((await chamarC('/api/sonar-digital/formularios?conta=act_999&pagina=555')).status, 403); assert.equal((await chamarC('/api/sonar-digital/formularios?conta=x')).status, 400);
 });

@@ -252,6 +252,15 @@ export async function escreverNaConta(tenantId, accountId, path, body) {
   const acc = normalizeAccountId(accountId);
   return callWithToken(await tokenDaConta(tenantId, acc), 'POST', path, { body });
 }
+// formularios de cadastro (lead forms) de uma pagina: o Meta so entrega com o token DA PAGINA (vem de /me/accounts); SO LEITURA
+export async function formulariosDaPagina(tenantId, accountId, pageId) {
+  const acc = normalizeAccountId(accountId); const tokenUsuario = await tokenDaConta(tenantId, acc);
+  const pags = await callWithToken(tokenUsuario, 'GET', '/me/accounts', { query: { fields: 'id,access_token,tasks', limit: 100 } });
+  const p = (pags.data || []).find((x) => String(x.id) === String(pageId) && (x.tasks || []).includes('ADVERTISE'));
+  if (!p?.access_token) return { acessivel: false, formularios: [] };
+  const r = await callWithToken(p.access_token, 'GET', `/${pageId}/leadgen_forms`, { query: { fields: 'id,name,status,locale,questions,created_time', limit: 50 } });
+  return { acessivel: true, formularios: r.data || [] };
+}
 export async function apagarDaConta(tenantId, accountId, objectId) {
   const acc = normalizeAccountId(accountId);
   return callWithToken(await tokenDaConta(tenantId, acc), 'DELETE', `/${objectId}`, {});

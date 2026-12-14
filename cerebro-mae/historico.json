@@ -1872,5 +1872,13 @@
     "tipo": "funcao",
     "titulo": "Sonar Digital 4a: ativar, pausar e mudar orçamento de campanha (com aprovação)",
     "conteudo": "Na aba Campanhas, contas liberadas ganham botões Ativar / Pausar / Orçamento. Cada um vira um pedido (tabela aprovacoes, tipo alteracao), o dono aprova e confirma (2 checkboxes para ativar) e só então a Lumia aplica (POST /api/sonar-digital/alterar-campanha). PORQUE: fechar o ciclo sem precisar do Gerenciador, mantendo a regra de que a IA nunca muda nada sozinha. Travas na Lumia: só conta liberada e campanha da conta; ATIVAR só campanha 'Sonar | ...' pausada e completa (ativa anúncios, conjunto e campanha; se falha, volta tudo para pausado); PAUSAR qualquer campanha da conta liberada; ORÇAMENTO só com um conjunto, mínimo R$10, teto da Lumia e no máximo o dobro por vez; idempotência e 20 alterações/hora. PENDENTE: teste real de ativação na MVD Online RM (aguarda 'pode' do dono, por gastar dinheiro); sugestões automáticas do Gestor IA (fase 5) vão usar esses mesmos pedidos."
+  },
+  {
+    "chave": "sonar-digital:fase-4b-campanhas-leads",
+    "modulo": "sonar-digital",
+    "data": "2026-12-14",
+    "tipo": "funcao",
+    "titulo": "Sonar Digital 4b: campanhas de cadastros (leads) com formulário",
+    "conteudo": "Além de mensagens no WhatsApp, o Sonar cria campanha PAUSADA de leads: objetivo OUTCOME_LEADS, conjunto LEAD_GENERATION/ON_AD e anúncios com botão Cadastre-se ligado a um formulário de cadastro JÁ EXISTENTE da página (o dono escolhe numa lista). PORQUE: o formulário é o que filtra e coleta o lead; criar formulário novo exige mais permissões e foi deixado de fora. Descoberta real: os formulários só saem com o token da PÁGINA (via /me/accounts, tarefa ADVERTISE), então a Lumia ganhou GET /api/sonar-digital/formularios (só leitura) e confere na criação que o formulário é da página e está ativo. Criativos (vídeo da conta, arquivo enviado, post do Instagram) funcionam igual. PENDENTE: criar o formulário pelo app; teste real de leads só com conta liberada (MVD Online RM)."
   }
 ]

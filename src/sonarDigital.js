@@ -253,6 +253,21 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
     const d = await deps.meta.lerDaConta(tenantId, conta, '/me/accounts', { fields: 'id,name,tasks', limit: 50 });
     return (d.data || []).filter((p) => !p.tasks || p.tasks.includes('ADVERTISE')).map((p) => ({ id: String(p.id), nome: String(p.name || p.id).slice(0, 100) })).slice(0, 25);
   });
+  // formularios de cadastro da pagina (SO LEITURA) para campanhas de leads
+  r.get('/api/sonar-digital/formularios', async (req, res) => {
+    const conta = String(req.query.conta || ''); const pagina = String(req.query.pagina || '').replace(/\D/g, '');
+    if (!/^act_\d{3,20}$/.test(conta) || !pagina) return res.status(400).json({ erro: 'Conta ou página inválida.' });
+    try {
+      const { mapa } = await contasDoTenant();
+      if (!mapa.has(conta)) return res.status(403).json({ erro: 'Essa conta não pertence a este dono.' });
+      if (!(await paginasAcessiveis(conta)).some((p) => p.id === pagina)) return res.status(403).json({ erro: 'O acesso conectado não alcança essa página.' });
+      const d = await comCache(`forms|${conta}|${pagina}`, () => deps.meta.formulariosDaPagina(tenantId, conta, pagina));
+      res.json({ formularios: (d.formularios || []).map((f) => ({ id: String(f.id), nome: String(f.name || 'Formulário').slice(0, 80), status: f.status || '', ativo: f.status === 'ACTIVE', idioma: f.locale || '', perguntas: (Array.isArray(f.questions) ? f.questions : []).map((q) => String(q.label || q.type || '').slice(0, 40)).filter(Boolean).slice(0, 8), criadoEm: f.created_time || null })), aviso: d.acessivel ? null : 'Não consegui acessar os formulários dessa página com a conexão atual.' });
+    } catch (err) {
+      console.error(`[sonar-digital] formularios ${conta}/${pagina}: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui ler os formulários da página agora.' });
+    }
+  });
   r.get('/api/sonar-digital/paginas', async (req, res) => {
     const conta = String(req.query.conta || '');
     if (!/^act_\d{3,20}$/.test(conta)) return res.status(400).json({ erro: 'Conta inválida.' });
@@ -373,7 +388,7 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
     while (criadasRecentes.length && t - criadasRecentes[0] > 3600000) criadasRecentes.shift();
     if (criadasRecentes.length >= maxCriacoesHora) return res.status(429).json({ erro: 'Limite de criações por hora atingido. Tente mais tarde.' });
     criadasRecentes.push(t);
-    const ops = { ler: (c, p, q) => deps.meta.lerDaConta(tenantId, c, p, q), escrever: (c, p, b) => deps.meta.escreverNaConta(tenantId, c, p, b), apagar: (c, id) => deps.meta.apagarDaConta(tenantId, c, id) };
+    const ops = { ler: (c, p, q) => deps.meta.lerDaConta(tenantId, c, p, q), escrever: (c, p, b) => deps.meta.escreverNaConta(tenantId, c, p, b), apagar: (c, id) => deps.meta.apagarDaConta(tenantId, c, id), formularios: (c, p) => deps.meta.formulariosDaPagina(tenantId, c, p) };
     const promessa = criarCampanhaPausada(ops, v);
     criacoes.set(idem, { em: t, promessa }); promessa.catch(() => criacoes.delete(idem));
     try {
