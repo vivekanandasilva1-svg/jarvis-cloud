@@ -92,6 +92,7 @@ async function callWithToken(token, method, path, { query, body } = {}, tentativ
     const message = data?.error?.message || `Erro ${res.status} ao chamar ${path}`;
     const err = new Error(message);
     err.isApiError = true;
+    err.meta = { codigo: data?.error?.code, subcodigo: data?.error?.error_subcode, mensagemUsuario: data?.error?.error_user_msg, tituloUsuario: data?.error?.error_user_title }; // detalhe que o Meta da (so para mensagens de erro)
     throw err;
   }
 

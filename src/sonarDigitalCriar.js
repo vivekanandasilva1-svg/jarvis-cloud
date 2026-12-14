@@ -95,7 +95,8 @@ export async function criarCampanhaPausada(deps, v) {
     return { campanhaId: criados.campanha, conjuntoId: criados.conjunto, anuncios: criados.anuncios, status: 'PAUSED', avisos };
   } catch (err) {
     await desfazer(); // nada fica pela metade
-    if (!err.status) { const e = new Error(`O Meta recusou a criação (etapa: ${etapa}): ${String(err.message).slice(0, 300)}${dicaDePermissao(err.message, etapa)}`); e.status = 422; e.desfeito = !!criados.campanha; throw e; }
+    const detalhe = err.meta ? [err.meta.tituloUsuario, err.meta.mensagemUsuario].filter(Boolean).join(' — ') + (err.meta.subcodigo ? ` [subcódigo ${err.meta.subcodigo}]` : '') : '';
+    if (!err.status) { const e = new Error(`O Meta recusou a criação (etapa: ${etapa}): ${String(err.message).slice(0, 300)}${detalhe ? ` | ${detalhe.slice(0, 400)}` : ''}${dicaDePermissao(err.message, etapa)}`); e.status = 422; e.desfeito = !!criados.campanha; throw e; }
     err.desfeito = !!criados.campanha; throw err;
   }
 }
