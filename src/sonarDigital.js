@@ -84,7 +84,7 @@ async function emLotes(itens, n, fn) {
   return saida;
 }
 
-export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, tenantId = Number(process.env.SONAR_DIGITAL_TENANT_ID || 1), agora = () => new Date(), escritaContas = process.env.SONAR_DIGITAL_ESCRITA_CONTAS || '', maxDiario = Number(process.env.SONAR_DIGITAL_ESCRITA_MAX || MAX_DIARIO_PADRAO) } = {}) {
+export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, tenantId = Number(process.env.SONAR_DIGITAL_TENANT_ID || 1), agora = () => new Date(), escritaContas = process.env.SONAR_DIGITAL_ESCRITA_CONTAS || '', maxDiario = Number(process.env.SONAR_DIGITAL_ESCRITA_MAX || MAX_DIARIO_PADRAO), maxCriacoesHora = 6 } = {}) {
   const ESCRITA = new Set(String(escritaContas).split(',').map((x) => x.trim()).filter((x) => /^act_\d{3,20}$/.test(x)));
   const r = express.Router();
   const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
@@ -333,7 +333,7 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
     if (antiga && Date.now() - antiga.em < 24 * 3600 * 1000) { try { return res.json({ ok: true, repetido: true, ...(await antiga.promessa) }); } catch { /* falhou e foi desfeito: pode tentar de novo */ } }
     const t = Date.now();
     while (criadasRecentes.length && t - criadasRecentes[0] > 3600000) criadasRecentes.shift();
-    if (criadasRecentes.length >= 6) return res.status(429).json({ erro: 'Limite de criações por hora atingido. Tente mais tarde.' });
+    if (criadasRecentes.length >= maxCriacoesHora) return res.status(429).json({ erro: 'Limite de criações por hora atingido. Tente mais tarde.' });
     criadasRecentes.push(t);
     const ops = { ler: (c, p, q) => deps.meta.lerDaConta(tenantId, c, p, q), escrever: (c, p, b) => deps.meta.escreverNaConta(tenantId, c, p, b), apagar: (c, id) => deps.meta.apagarDaConta(tenantId, c, id) };
     const promessa = criarCampanhaPausada(ops, v);

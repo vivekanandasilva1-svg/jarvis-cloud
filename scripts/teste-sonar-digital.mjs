@@ -176,7 +176,7 @@ const depsC = {
 const chamarC = (caminho, { chave = CHAVE, metodo = 'GET', corpo, idem } = {}) => fetch(`${baseC}${caminho}`, { method: metodo, headers: { Authorization: `Bearer ${chave}`, 'Content-Type': 'application/json', ...(idem ? { 'X-Idempotencia': idem } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined });
 const iniciarC = async (opts) => { const app = express(); app.use(criarRouter(depsC, { chave: CHAVE, tenantId: 1, agora: () => new Date(`${HOJE}T15:00:00Z`), ...opts })); return new Promise((ok) => { const s = app.listen(0, '127.0.0.1', () => ok([s, `http://127.0.0.1:${s.address().port}`])); }); };
 const zerarC = () => { escritas = []; apagados = []; falharEm = null; };
-before(async () => { [servC, baseC] = await iniciarC({ escritaContas: 'act_111', maxDiario: 300 }); });
+before(async () => { [servC, baseC] = await iniciarC({ escritaContas: 'act_111', maxDiario: 300, maxCriacoesHora: 50 }); });
 after(() => servC.close());
 
 test('criar: valida tudo de novo na Lumia (objetivo, nome, orcamento, local, idade, pagina, video, textos)', () => {
@@ -246,4 +246,14 @@ test('criar: mesma chave nao cria duas vezes (clique duplo) e anuncios-video lis
   assert.equal(v.videos[0].videoId, '777'); assert.equal(v.videos[0].paginaId, '555'); assert.equal(v.escrita, true);
   assert.equal((await chamarC('/api/sonar-digital/anuncios-video?conta=act_999')).status, 403);
   const c = await (await chamarC('/api/sonar-digital/contas')).json(); assert.equal(c.contas.find((x) => x.id === 'act_111').escrita, true); assert.equal(c.contas.find((x) => x.id === 'act_222').escrita, false);
+});
+
+test('criar: erro de permissao do Meta vira orientacao clara, com a etapa que falhou', async () => {
+  zerarC(); const base2 = depsC.meta.escreverNaConta;
+  depsC.meta.escreverNaConta = async () => { throw new Error('(#10) Application does not have permission for this action'); };
+  const r = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0020' }); const d = await r.json();
+  assert.equal(r.status, 422); assert.match(d.erro, /etapa: campanha/); assert.match(d.erro, /Gerenciar campanhas/); assert.equal(d.desfeito, false);
+  depsC.meta.escreverNaConta = async (t2, c, p, b) => { if (p.endsWith('/adcreatives')) throw new Error('(#200) Requires pages permission'); return base2(t2, c, p, b); };
+  const r2 = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: PED, idem: 'chave-teste-0021' }); const d2 = await r2.json();
+  depsC.meta.escreverNaConta = base2; assert.match(String(d2.erro), /etapa: criativo 1/, JSON.stringify([r2.status, d2])); assert.match(d2.erro, /PÁGINA/); assert.equal(d2.desfeito, true, 'a campanha criada antes foi apagada');
 });

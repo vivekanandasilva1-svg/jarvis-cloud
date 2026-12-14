@@ -44,15 +44,25 @@ export function geoLocations(local) {
 }
 
 const NUMERO_RECUSADO = /whatsapp|phone number|n[uú]mero/i;
+const SEM_PERMISSAO = /\(#(10|200|3|278|294)\)|does not have permission|permiss[aã]o|not authorized|capability/i;
+// diz ao dono o que fazer quando o Meta recusa por falta de permissao do acesso conectado
+export function dicaDePermissao(mensagem, etapa) {
+  if (!SEM_PERMISSAO.test(String(mensagem))) return '';
+  return etapa === 'campanha' || etapa === 'conjunto'
+    ? ' → O acesso conectado à Lumia para esta conta não tem permissão de CRIAR campanhas. No Gerenciador de Negócios (Configurações > Usuários > Usuários do sistema), dê ao usuário do sistema controle total / "Gerenciar campanhas" desta conta de anúncio.'
+    : ' → O acesso conectado não tem permissão sobre a PÁGINA do anúncio. No Gerenciador de Negócios, atribua a página ao usuário do sistema com a tarefa "Criar anúncios".';
+}
 
 // deps: { ler(conta, path, query), escrever(conta, path, body), apagar(conta, id) } - ligados ao token da conta (so a conta liberada)
 export async function criarCampanhaPausada(deps, v) {
-  const avisos = []; const criados = { campanha: null, conjunto: null, anuncios: [] };
+  const avisos = []; const criados = { campanha: null, conjunto: null, anuncios: [] }; let etapa = 'preparo';
   const desfazer = async () => { if (criados.campanha) { try { await deps.apagar(v.conta, criados.campanha); } catch (e) { console.error(`[sonar-digital] nao consegui apagar a campanha ${criados.campanha} apos falha: ${String(e.message).slice(0, 120)}`); } } };
   try {
     // capa do video (o anuncio com video precisa de uma imagem de capa)
+    etapa = 'video';
     const video = await deps.ler(v.conta, `/${v.videoId}`, { fields: 'picture' });
     if (!video?.picture) throw erro('Não consegui a capa desse vídeo. Escolha outro vídeo.', 422);
+    etapa = 'campanha';
     const campanha = await deps.escrever(v.conta, `/${v.conta}/campaigns`, { name: v.nome, objective: 'OUTCOME_ENGAGEMENT', status: 'PAUSED', special_ad_categories: [], is_adset_budget_sharing_enabled: false });
     criados.campanha = campanha.id;
     const targeting = { geo_locations: geoLocations(v.local), age_min: v.publico.idadeMin, age_max: v.publico.idadeMax, targeting_automation: { advantage_audience: 1 } };
@@ -62,6 +72,7 @@ export async function criarCampanhaPausada(deps, v) {
       bid_strategy: 'LOWEST_COST_WITHOUT_CAP', destination_type: 'WHATSAPP', status: 'PAUSED', targeting,
       promoted_object: { page_id: v.paginaId, ...(comNumero ? { whatsapp_phone_number: `+${v.whatsapp}` } : {}) },
     });
+    etapa = 'conjunto';
     let conjunto;
     try { conjunto = await deps.escrever(v.conta, `/${v.conta}/adsets`, corpoConjunto(!!v.whatsapp)); }
     catch (e) {
@@ -72,17 +83,19 @@ export async function criarCampanhaPausada(deps, v) {
     criados.conjunto = conjunto.id;
     for (let i = 0; i < v.anuncios.length; i++) {
       const a = v.anuncios[i];
+      etapa = `criativo ${i + 1}`;
       const criativo = await deps.escrever(v.conta, `/${v.conta}/adcreatives`, {
         name: `${v.nome} | Criativo ${i + 1}`,
         object_story_spec: { page_id: v.paginaId, video_data: { video_id: v.videoId, image_url: video.picture, message: a.textoPrincipal, title: a.titulo, ...(a.descricao ? { link_description: a.descricao } : {}), call_to_action: { type: 'WHATSAPP_MESSAGE', value: { app_destination: 'WHATSAPP' } } } },
       });
+      etapa = `anuncio ${i + 1}`;
       const anuncio = await deps.escrever(v.conta, `/${v.conta}/ads`, { name: `${v.nome} | Anúncio ${i + 1}`, adset_id: conjunto.id, creative: { creative_id: criativo.id }, status: 'PAUSED' });
       criados.anuncios.push({ id: anuncio.id, nome: `${v.nome} | Anúncio ${i + 1}` });
     }
     return { campanhaId: criados.campanha, conjuntoId: criados.conjunto, anuncios: criados.anuncios, status: 'PAUSED', avisos };
   } catch (err) {
     await desfazer(); // nada fica pela metade
-    if (!err.status) { const e = new Error(`O Meta recusou a criação: ${String(err.message).slice(0, 300)}`); e.status = 422; e.desfeito = !!criados.campanha; throw e; }
+    if (!err.status) { const e = new Error(`O Meta recusou a criação (etapa: ${etapa}): ${String(err.message).slice(0, 300)}${dicaDePermissao(err.message, etapa)}`); e.status = 422; e.desfeito = !!criados.campanha; throw e; }
     err.desfeito = !!criados.campanha; throw err;
   }
 }
