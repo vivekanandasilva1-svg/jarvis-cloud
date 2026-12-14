@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { criarRouter, baixarCapa, METRICAS_PERMITIDAS, periodoDoMes } from '../src/oca.js';
+import { criarRouter, baixarCapa, criativos as montarCriativos, obterCapa, TOP_CRIATIVOS, METRICAS_PERMITIDAS, periodoDoMes } from '../src/oca.js';
 import { normalizarLinha, ACAO_CONVERSA } from '../src/metaMetricas.js';
 
 const CHAVE = 'chave-de-teste-bem-longa-0123456789';
@@ -218,15 +218,15 @@ test('criativos: imagens com o mesmo arquivo juntam; se o alcance exato falhar, 
   assert.equal(r.criativos[0].alcance, 1500); assert.equal(r.criativos[0].alcanceSomado, true);
 });
 
-test('criativos: devolve no maximo 5', async () => {
+test('criativos: devolve no maximo 10', async () => {
   zerar();
-  const muitos = Array.from({ length: 8 }, (_, i) => ({ id: `m${i}`, name: `A${i}`, creative: { id: `cm${i}`, name: `C${i}`, thumbnail_url: 'https://scontent.fbcdn.net/x.jpg' } }));
+  const muitos = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, name: `A${i}`, creative: { id: `cm${i}`, name: `C${i}`, thumbnail_url: 'https://scontent.fbcdn.net/x.jpg' } }));
   const d2 = { ...deps, meta: { ...deps.meta, listarAnunciosAtivosDaConta: async () => muitos, getInsights: async () => muitos.map((a, i) => linha({ ad: a.id, gasto: 10, imp: 1000, alc: 800, cliques: 20, conv: i })) } };
   const app = express(); app.use(express.json()); app.use(criarRouter(d2, { chave: CHAVE, tenantId: 1 }));
   const s = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)); });
   const r = await fetch(`http://127.0.0.1:${s.address().port}/api/oca/consulta`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CHAVE}` }, body: JSON.stringify({ tipo: 'criativos', contas: ['act_111'] }) }).then((x) => x.json());
   s.close();
-  assert.equal(r.criativos.length, 5); assert.deepEqual(r.criativos.map((c) => c.conversas), [7, 6, 5, 4, 3]);
+  assert.equal(r.criativos.length, 10); assert.deepEqual(r.criativos.map((c) => c.conversas), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
 });
 
 test('baixarCapa: so https de host do Meta, so imagem, com limite de tamanho', async () => {
@@ -401,4 +401,40 @@ test('arquivo: video de ate 50 MB; acima disso 413; arquivo grande so um por vez
   solta(); assert.equal((await grande1).status, 200);
   assert.equal((await z.mandar(N, 'video', 'video/mp4', MP4_B(20))).status, 200); // liberado de novo
   z.fechar();
+});
+
+test('criativos: top 10 (nao 5), do melhor para o pior; so 3 ativos = 3; a capa tenta os outros anuncios do mesmo criativo', async () => {
+  assert.equal(TOP_CRIATIVOS, 10);
+  const ads = []; const linhas = [];
+  for (let i = 1; i <= 12; i++) {
+    ads.push({ id: `a${i}`, name: `Ad ${i}`, creative: { id: `c${i}`, name: `Criativo ${i}`, thumbnail_url: `https://scontent.fbcdn.net/${i}.jpg`, video_id: `v${i}` } });
+    linhas.push(linha({ ad: `a${i}`, gasto: 10, imp: 1000, alc: 800, cliques: 10, conv: i }));
+  }
+  // o criativo 12 (o melhor) roda em 2 anuncios: o 1o tem a capa quebrada, o 2o tem capa boa
+  ads.push({ id: 'a12b', name: 'Ad 12b', creative: { id: 'c12b', name: 'Criativo 12', thumbnail_url: 'https://scontent.fbcdn.net/12b.jpg', video_id: 'v12' } });
+  linhas.push(linha({ ad: 'a12b', gasto: 10, imp: 1000, alc: 800, cliques: 10, conv: 1 }));
+  const tentadas = [];
+  const deps2 = {
+    normalizar: normalizarLinha,
+    baixarCapa: async (u) => { tentadas.push(u); return u.endsWith('/12.jpg') ? null : `data:image/jpeg;base64,${u.split('/').pop()}`; },
+    meta: {
+      listarAnunciosAtivosDaConta: async () => ads,
+      getInsights: async (_t, o) => (o.adIds ? [linha({ gasto: 20, imp: 2000, alc: 1500, cliques: 20, conv: 13 })] : o.level === 'ad' ? linhas : []),
+    },
+  };
+  const per = periodoDoMes('2026-12-10');
+  const r = await montarCriativos(deps2, 7, ['act_1'], per, new Map([['act_1', 'Conta']]));
+  assert.equal(r.criativos.length, 10); // 12 criativos ativos: so os 10 melhores
+  assert.deepEqual(r.criativos.map((c) => c.posicao), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(r.criativos.map((c) => c.conversas), [13, 11, 10, 9, 8, 7, 6, 5, 4, 3]); // do melhor para o pior
+  assert.equal(r.criativos[0].anuncios, 2);
+  assert.equal(r.criativos[0].capa, 'data:image/jpeg;base64,12b.jpg'); // a capa quebrada nao deixou o criativo sem imagem
+  assert.ok(r.criativos.every((c) => c.capa));
+  // menos de 10 ativos: manda so os que existem
+  deps2.meta.listarAnunciosAtivosDaConta = async () => ads.slice(0, 3);
+  const poucos = await montarCriativos(deps2, 7, ['act_1'], per, new Map());
+  assert.deepEqual(poucos.criativos.map((c) => c.conversas), [3, 2, 1]);
+  // obterCapa: nada falha de vez; sem URL = sem capa; se todas falham, tenta a 1a mais uma vez
+  assert.equal(await obterCapa([], async () => 'x'), null);
+  let n = 0; assert.equal(await obterCapa(['u1', 'u2'], async () => (++n === 3 ? 'ok' : null)), 'ok'); assert.equal(n, 3);
 });

@@ -2,7 +2,7 @@
 // So o servidor do Oca chama aqui (chave propria OCA_API_KEY, nunca o login de um cliente). Tres consultas apenas:
 //   relatorio  - metricas do mes das contas de anuncio da clinica
 //   relatorio_dia - as mesmas metricas, so de HOJE, e tambem o valor gasto no dia
-//   criativos  - os 5 melhores criativos ATIVOS (agrupados pela mesma midia), com a capa e as mesmas metricas
+//   criativos  - os 10 melhores criativos ATIVOS (agrupados pela mesma midia), com a capa e as mesmas metricas
 //   gasto      - quanto ja foi gasto no mes e a media por dia
 // Regras de seguranca (todas aplicadas AQUI, no servidor da Lumia, para nao depender do outro app):
 //   - o token do Meta nunca sai da Lumia; so saem numeros ja filtrados
@@ -98,6 +98,14 @@ export async function baixarCapa(url, fetchImpl = fetch) {
   } catch { return null; }
 }
 
+export const TOP_CRIATIVOS = 10;
+
+// tenta a capa de cada anuncio do criativo (a primeira que baixar vale); se todas falharem, mais uma volta na primeira (falha de rede passageira)
+export async function obterCapa(urls, baixar) {
+  for (const u of urls || []) { const c = await baixar(u); if (c) return c; }
+  return urls?.length ? baixar(urls[0]) : null;
+}
+
 export async function criativos(deps, tenantId, contas, per, nomes) {
   const grupos = new Map(); const avisos = [];
   let leu = 0;
@@ -120,8 +128,10 @@ export async function criativos(deps, tenantId, contas, per, nomes) {
         const chave = `${id}|${cr.source_instagram_media_id ? `ig:${cr.source_instagram_media_id}` : videoId ? `v:${videoId}` : imagemHash ? `i:${imagemHash}` : cr.id ? `c:${cr.id}` : `ad:${ad.id}`}`;
         const m = deps.normalizar(l);
         let g = grupos.get(chave);
-        if (!g) { g = { conta: id, adIds: [], nome: String(cr.name || ad.name || 'Criativo').slice(0, 80), capaUrl: cr.thumbnail_url || cr.image_url || null, tipo: videoId ? 'video' : 'imagem', anuncios: 0, gasto: 0, conversas: 0, alcance: 0, impressoes: 0, cliques: 0, video50: 0, video75: 0, video100: 0 }; grupos.set(chave, g); }
+        if (!g) { g = { conta: id, adIds: [], nome: String(cr.name || ad.name || 'Criativo').slice(0, 80), capaUrls: [], tipo: videoId ? 'video' : 'imagem', anuncios: 0, gasto: 0, conversas: 0, alcance: 0, impressoes: 0, cliques: 0, video50: 0, video75: 0, video100: 0 }; grupos.set(chave, g); }
         g.anuncios++; g.adIds.push(ad.id);
+        // cada anuncio duplicado tem a sua propria URL de capa (e as URLs do Meta falham de vez em quando): guarda todas para tentar uma por uma
+        const capa = cr.thumbnail_url || cr.image_url; if (capa && g.capaUrls.length < 4 && !g.capaUrls.includes(capa)) g.capaUrls.push(capa);
         for (const k of ['gasto', 'conversas', 'alcance', 'impressoes', 'cliques', 'video50', 'video75', 'video100']) g[k] += m[k] || 0;
       }
     } catch (err) {
@@ -134,7 +144,7 @@ export async function criativos(deps, tenantId, contas, per, nomes) {
     ...g, custoPorConversa: g.conversas > 0 ? g.gasto / g.conversas : null, frequencia: g.alcance > 0 ? g.impressoes / g.alcance : null,
   })).sort((a, b) => (b.conversas - a.conversas)
     || ((a.custoPorConversa ?? Infinity) - (b.custoPorConversa ?? Infinity))
-    || (b.impressoes - a.impressoes)).slice(0, 5);
+    || (b.impressoes - a.impressoes)).slice(0, TOP_CRIATIVOS);
   // criativo usado em varios anuncios: pede ao Meta o alcance SEM repeticao do conjunto (igual ao Gerenciador).
   // Se falhar, mantem a soma e marca como "somado".
   for (const g of ranking) {
@@ -145,12 +155,14 @@ export async function criativos(deps, tenantId, contas, per, nomes) {
       if (m && m.alcance > 0) { g.alcance = m.alcance; g.frequencia = m.impressoes > 0 ? m.impressoes / m.alcance : g.frequencia; g.alcanceExato = true; }
     } catch (err) { console.error(`[oca] alcance do criativo: ${err.message}`); }
   }
+  // capas em paralelo (10 criativos em fila passariam de um minuto se o CDN do Meta estiver lento)
+  const capas = await Promise.all(ranking.map((g) => obterCapa(g.capaUrls, deps.baixarCapa || baixarCapa)));
   const lista = [];
   for (let i = 0; i < ranking.length; i++) {
     const g = ranking[i];
     lista.push({
       posicao: i + 1, nome: g.nome, tipo: g.tipo, anuncios: g.anuncios,
-      capa: g.capaUrl ? await (deps.baixarCapa || baixarCapa)(g.capaUrl) : null,
+      capa: capas[i],
       alcanceSomado: g.anuncios > 1 && !g.alcanceExato, // criativo usado em varios anuncios: o alcance e a soma (pode repetir pessoas)
       ...so({ ...g, custoPorConversa: arred(g.custoPorConversa), frequencia: arred(g.frequencia) }),
     });
