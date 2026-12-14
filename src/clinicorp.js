@@ -344,6 +344,7 @@ export async function getEstimatesExecutionSummary(tenantId, { from, to, status,
       status: o.Status,
       data: o.Date,
       totalProcedimentos: total,
+      procedimentos: procedimentos.map((x) => x.OperationDescription).filter(Boolean),
       procedimentosExecutados: executados,
       situacaoClinica: total === 0 ? 'sem_procedimentos' : executados === 0 ? 'nao_iniciado' : executados === total ? 'finalizado' : 'em_andamento',
     });

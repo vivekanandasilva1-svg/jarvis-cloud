@@ -1,6 +1,8 @@
 // Motores dos agentes de FOLLOW UP da Tribo (mesma cadencia por passos, regras de seguranca iguais):
 //  - agente 2, FOLLOW UP PÓS-AGENDAMENTO: cuida de quem esta em "Agendado" ate o grande dia e (opcional) move o card pelo Clinicorp
 //    quando a consulta passa (Compareceu / Nao compareceu);
+//  - agente 3, PÓS-VENDA: cuida de quem esta em "Comprou" (agradecimento, informacao util, acompanhamento, pedido de indicacao com o link do
+//    formulario de Indicacoes, novos servicos) - passos podem valer so para um produto/servico fechado e/ou so se o lead ja respondeu;
 //  - agente 4, FOLLOW UP NÃO FECHOU: cuida de quem esta em "Não comprou" (como foi a experiencia, motivo, objecao, oferta programada...),
 //    decide Comprou / Nao comprou pelo orcamento do Clinicorp (opcional) e leva ao LEAD FRIO quem nao responde ate o fim da cadencia.
 //
@@ -16,6 +18,7 @@ import { anthropic } from './anthropicClient.js';
 import * as evolutionApi from './evolutionApi.js';
 import * as crm from './crm.js';
 import * as clinicorp from './clinicorp.js';
+import * as indicacoes from './indicacoes.js';
 import * as tribo from './tribo.js';
 import * as autoAtendimento from './autoAtendimento.js';
 import { esperarVez } from './ritmoEnvio.js';
@@ -34,6 +37,7 @@ const JANELA_PADRAO = { horaInicio: '08:00', horaFim: '20:00', diasSemana: [0, 1
 const AGENTES_CADENCIA = {
   pos_agendamento: { id: 'pos_agendamento', etapa: 'agendado', usaConsulta: true },
   nao_fechou: { id: 'nao_fechou', etapa: 'nao_comprou', usaConsulta: false },
+  pos_venda: { id: 'pos_venda', etapa: 'comprou', usaConsulta: false },
 };
 
 async function garantirTabelas() {
@@ -100,9 +104,10 @@ function fatosDaConsulta(consulta) {
   };
 }
 
-function preencherVariaveis(texto, { contato, consulta }) {
+function preencherVariaveis(texto, { contato, consulta, linkIndicacao = '' }) {
   const f = fatosDaConsulta(consulta);
   return String(texto)
+    .replace(/\{link_indicacao\}/gi, linkIndicacao)
     .replace(/\{nome\}/gi, nomeBonito(primeiroNome(contato.nome)))
     .replace(/\{data\}/gi, f.data || '')
     .replace(/\{hora\}/gi, f.hora || '')
@@ -134,7 +139,7 @@ const TEXTO_TOM = {
   descontraido: 'descontraído e leve, sem perder o profissionalismo',
 };
 
-function contextoDoAgente(agenteId, cfg, consulta) {
+function contextoDoAgente(agenteId, cfg, consulta, linkIndicacao = '') {
   const f = fatosDaConsulta(consulta);
   if (agenteId === 'nao_fechou') {
     const oferta = cfg.ofertaTexto.trim()
@@ -145,6 +150,12 @@ function contextoDoAgente(agenteId, cfg, consulta) {
       fatos: `${oferta}`,
     };
   }
+  if (agenteId === 'pos_venda') {
+    return {
+      abertura: `Você é ${cfg.nome}, do setor de Pós-Venda. Está mandando UMA mensagem automática por WhatsApp para um cliente que JÁ FECHOU, para cuidar dele depois da compra: agradecer, orientar, acompanhar, no momento certo pedir indicação e apresentar novos serviços. Nunca pareça empurrar venda.`,
+      fatos: linkIndicacao ? `Link do formulário de indicação (use SOMENTE no contato de pedido de indicação): ${linkIndicacao}` : 'Não há link de indicação cadastrado: não cite link.',
+    };
+  }
   return {
     abertura: `Você é ${cfg.nome}, do setor de Follow Up Pós-Agendamento. Está mandando UMA mensagem automática por WhatsApp para um lead que JÁ AGENDOU, para mantê-lo interessado e preparado até o grande dia.`,
     fatos: consulta ? `Consulta/reunião marcada: ${f.data} às ${f.hora}${f.profissional ? ` com ${f.profissional}` : ''}.` : 'A data exata do agendamento não está registrada: NUNCA cite dia ou hora.',
@@ -152,8 +163,8 @@ function contextoDoAgente(agenteId, cfg, consulta) {
 }
 
 // escreve a mensagem do passo a partir da instrucao do dono. "gerar" pode ser trocado nos testes.
-export async function gerarMensagemDoPasso({ tenantId, agenteId = 'pos_agendamento', cfg, passo, contato, consulta, anteriores, conversa, aviso = '' }) {
-  const ctx = contextoDoAgente(agenteId, cfg, consulta);
+export async function gerarMensagemDoPasso({ tenantId, agenteId = 'pos_agendamento', cfg, passo, contato, consulta, anteriores, conversa, aviso = '', linkIndicacao = '' }) {
+  const ctx = contextoDoAgente(agenteId, cfg, consulta, linkIndicacao);
   const texto =
     `${ctx.abertura}\nTom de voz: ${TEXTO_TOM[cfg.tom] || TEXTO_TOM.acolhedor}.\n` +
     (cfg.instrucoes.trim() ? `\nInstruções gerais do dono (valem sempre):\n${cfg.instrucoes.trim()}\n` : '') +
@@ -173,6 +184,21 @@ export async function gerarMensagemDoPasso({ tenantId, agenteId = 'pos_agendamen
   const mensagem = String(uso?.input?.mensagem || '').trim();
   if (!mensagem) throw new Error('a IA nao conseguiu gerar a mensagem do passo');
   return mensagem;
+}
+
+// link do formulario publico de indicacao do cliente (aba Indicacoes)
+async function linkDeIndicacao(tenantId) {
+  try { const c = await indicacoes.obterConfig(tenantId); return c?.token ? `https://lumia-marketing.com/indicacao/${c.token}` : ''; } catch { return ''; }
+}
+
+// o passo vale pra esse lead? produto vazio = todos; senao alguma palavra-chave (separada por virgula) precisa aparecer numa etiqueta do card
+// (o Clinicorp poe "Fechou: <procedimento>" sozinho ao decidir Comprou; a equipe tambem pode etiquetar na mao)
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function passoServeAoLead(passo, etiquetas) {
+  const palavras = semAcento(passo.produto).split(',').map((x) => x.trim()).filter(Boolean);
+  if (!palavras.length) return true;
+  const tags = (etiquetas || []).map(semAcento);
+  return palavras.some((w) => tags.some((tag) => tag.includes(w)));
 }
 
 function formatarConversa(msgs) {
@@ -198,11 +224,15 @@ async function processarContato(tenantId, ag, cfg, janela, passos, c, agora, opc
   if (ultimoEnvio && agora - ultimoEnvio < ESPACO_MINIMO_MS) return null;
 
   // passos vencidos e ainda nao feitos, do mais antigo pro mais novo
+  const respondeu = !!c.ultima_entrada_em && new Date(c.ultima_entrada_em) > ciclo;
   const vencidos = [];
   for (const p of passos) {
     if (feitosIds.has(p.id)) continue;
+    if (!passoServeAoLead(p, c.etiquetas)) continue; // passo de outro produto/servico
     const alvo = alvoDoPasso(p, { entrada: ciclo, consultaInicio }, janela);
     if (!alvo || alvo > agora) continue;
+    // "so se o lead ja respondeu": espera a resposta; se o prazo de 24h passar sem ela, o passo e descartado (nunca pede indicacao de quem nao falou)
+    if (p.condicao === 'respondeu' && !respondeu && agora - alvo <= ATRASO_MAXIMO_MS) continue;
     vencidos.push({ passo: p, alvo });
   }
   vencidos.sort((a, b) => a.alvo - b.alvo);
@@ -237,12 +267,13 @@ async function processarContato(tenantId, ag, cfg, janela, passos, c, agora, opc
       const f = fatosDaConsulta(consulta);
       const faltando = ['data', 'hora', 'profissional'].filter((k) => new RegExp(`\\{${k}\\}`, 'i').test(passo.textoFixo) && !f[k]);
       if (faltando.length) return await descartarReserva(`texto fixo usa {${faltando.join('}, {')}} mas a consulta nao tem esse dado registrado`);
-      texto = preencherVariaveis(passo.textoFixo, { contato: c, consulta }).trim();
+      texto = preencherVariaveis(passo.textoFixo, { contato: c, consulta, linkIndicacao: /\{link_indicacao\}/i.test(passo.textoFixo) ? await linkDeIndicacao(tenantId) : '' }).trim();
+      if (/\{link_indicacao\}/i.test(passo.textoFixo) && !/https?:\/\//.test(texto)) return await descartarReserva('texto fixo usa {link_indicacao} mas o cliente nao tem link de indicacao');
     } else {
       const anteriores = feitos.filter((f) => f.status === 'enviado' && f.texto).map((f) => f.texto);
       const conversa = formatarConversa(await crm.ultimasMensagensRecentes(tenantId, c.numero, c.instancia, 10).catch(() => []));
       const gerar = opcoes.gerar || gerarMensagemDoPasso;
-      const base = { tenantId, agenteId: ag.id, cfg, passo, contato: c, consulta, anteriores, conversa };
+      const base = { tenantId, agenteId: ag.id, cfg, passo, contato: c, consulta, anteriores, conversa, linkIndicacao: ag.id === 'pos_venda' ? await linkDeIndicacao(tenantId) : '' };
       texto = (await gerar(base)).trim();
       // Nao Fechou: a IA nunca passa do teto de desconto - uma segunda chance com aviso, e se insistir o passo e descartado (nada sai)
       if (ag.id === 'nao_fechou') {
@@ -327,7 +358,7 @@ async function rodarCadencia(agenteId, agora = new Date(), opcoes = {}) {
       const passos = await tribo.passosAtivos(tenantId, agenteId);
       if (!passos.length) continue;
       resumo.tenants++;
-      const base = `SELECT c.id, c.numero, c.instancia, c.nome, c.criado_em, c.ultima_entrada_em,
+      const base = `SELECT c.id, c.numero, c.instancia, c.nome, c.criado_em, c.ultima_entrada_em, c.etiquetas,
                 (SELECT max(e.em) FROM crm_etapa_eventos e WHERE e.contato_id = c.id AND e.etapa = $2) AS etapa_em`;
       const filtro = `c.tenant_id = $1 AND c.etapa = $2 AND c.oculto = false AND c.auto_pausado = false AND c.instancia NOT LIKE 'ig:%'
             AND NOT (c.importado_em IS NOT NULL AND COALESCE(c.ultima_entrada_em, 'epoch'::timestamptz) <= c.importado_em)`;
@@ -364,6 +395,7 @@ async function rodarCadencia(agenteId, agora = new Date(), opcoes = {}) {
 
 export const rodarPosAgendamento = (agora, opcoes) => rodarCadencia('pos_agendamento', agora, opcoes);
 export const rodarNaoFechou = (agora, opcoes) => rodarCadencia('nao_fechou', agora, opcoes);
+export const rodarPosVenda = (agora, opcoes) => rodarCadencia('pos_venda', agora, opcoes);
 
 // ---------- mover o card sozinho pelo Clinicorp (compareceu / nao compareceu) ----------
 // So age em quem esta em "Agendado" ha mais de 1h e cuja consulta (a mais recente que JA passou) tem status claro no Clinicorp.
@@ -453,6 +485,11 @@ export async function sincronizarOrcamentos(tenantId, agora = new Date(), opcoes
     }
     if (!destino || destino === c.etapa) continue;
     await crm.moverEtapa(tenantId, c.id, destino);
+    if (destino === 'comprou') {
+      // etiqueta com o que foi fechado (ate 3 procedimentos): o Pos-Venda usa pra escolher os passos do produto certo
+      const nomes = [...new Set(recentes.filter((o) => o.status === 'APPROVED').flatMap((o) => o.procedimentos || []))].slice(0, 3);
+      for (const n of nomes) await crm.adicionarEtiqueta(tenantId, c.id, `Fechou: ${String(n).slice(0, 30)}`).catch(() => {});
+    }
     movidos++;
   }
   return { movidos, ligado: true };
@@ -487,6 +524,7 @@ export function iniciarSchedulerTribo() {
     try {
       await rodarPosAgendamento();
       await rodarNaoFechou();
+      await rodarPosVenda();
       rodadas += 1;
       if (rodadas % 3 === 1) await rodarSincronizacaoClinicorp();
     } catch (err) {

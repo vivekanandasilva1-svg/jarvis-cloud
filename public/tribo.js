@@ -242,6 +242,17 @@
     opcao(modo, 'ia', 'IA escreve a partir da instrução', p.modo !== 'fixo');
     opcao(modo, 'fixo', 'Texto fixo (você escreve)', p.modo === 'fixo');
     grade.appendChild(campo('Como a mensagem sai', modo));
+    const cond = el('select');
+    opcao(cond, '', 'Sempre (no dia)', !p.condicao);
+    opcao(cond, 'respondeu', 'Só se o lead já respondeu algo', p.condicao === 'respondeu');
+    cond.addEventListener('change', () => { p.condicao = cond.value; });
+    grade.appendChild(campo('Quando enviar', cond, 'Sem resposta em 24h depois do dia, o passo é descartado.'));
+    if (a.id === 'pos_venda') {
+      const prod = el('input'); prod.type = 'text'; prod.maxLength = 160; prod.value = p.produto || '';
+      prod.placeholder = 'ex.: implante, clareamento (vazio = todos)';
+      prod.addEventListener('input', () => { p.produto = prod.value; });
+      grade.appendChild(campo('Só para quem fechou', prod, 'Palavras-chave (separe por vírgula) que precisam estar numa etiqueta do card, como "Fechou: Implante". Vazio = vale para todos.'));
+    }
     c.appendChild(grade);
 
     const texto = el('textarea'); texto.rows = 4;
@@ -276,7 +287,9 @@
   function secaoCadencia(a) {
     const s = secao('Cadência: o que é enviado em cada dia', a.id === 'pos_agendamento'
       ? 'Um passo por contato. Conte a partir do agendamento ou da consulta, e configure o que a IA faz e anexa em cada dia, até o grande dia.'
-      : 'Um passo por tentativa de recuperar o lead, dia a dia, com a abordagem e os anexos de cada uma, até virar Lead Frio.');
+      : a.id === 'pos_venda'
+        ? 'Um passo por contato depois da compra, dia a dia: agradecimento, informação útil, acompanhamento, pedido de indicação (use {link_indicacao} para o formulário da aba Indicações) e novos serviços. Passos podem valer só para um produto fechado.'
+        : 'Um passo por tentativa de recuperar o lead, dia a dia, com a abordagem e os anexos de cada uma, até virar Lead Frio.');
     if (!rascunhoPassos[a.id]) rascunhoPassos[a.id] = JSON.parse(JSON.stringify(a.passos));
     const passos = rascunhoPassos[a.id];
     const lista = el('div', 'tribo-passos');
@@ -294,7 +307,7 @@
     const novo = el('button', 'tribo-anexar', '＋ Adicionar passo'); novo.type = 'button';
     novo.addEventListener('click', () => {
       const ultimo = passos[passos.length - 1];
-      passos.push({ ref: a.id === 'pos_agendamento' ? 'antes_consulta' : 'apos_entrada', dia: ultimo ? Number(ultimo.dia) + (a.id === 'pos_agendamento' ? 0 : 1) : 0, hora: '', rotulo: '', modo: 'ia', instrucao: '', textoFixo: '', ativo: true, arquivos: [] });
+      passos.push({ ref: a.id === 'pos_agendamento' ? 'antes_consulta' : 'apos_entrada', dia: ultimo ? Number(ultimo.dia) + (a.id === 'pos_agendamento' ? 0 : 1) : 0, hora: '', rotulo: '', modo: 'ia', instrucao: '', textoFixo: '', ativo: true, produto: '', condicao: '', arquivos: [] });
       repintar();
     });
     const modelo = el('button', 'tribo-anexar', '✨ Usar modelo sugerido'); modelo.type = 'button';
@@ -308,7 +321,7 @@
     salvar.addEventListener('click', async () => {
       status.textContent = 'Salvando…';
       try {
-        await api('PUT', `/api/tribo/${a.id}/passos`, { passos: passos.map((p) => ({ id: p.id, ref: p.ref, dia: p.dia, hora: p.hora, rotulo: p.rotulo, modo: p.modo, instrucao: p.instrucao, textoFixo: p.textoFixo, ativo: p.ativo })) });
+        await api('PUT', `/api/tribo/${a.id}/passos`, { passos: passos.map((p) => ({ id: p.id, ref: p.ref, dia: p.dia, hora: p.hora, rotulo: p.rotulo, modo: p.modo, instrucao: p.instrucao, textoFixo: p.textoFixo, ativo: p.ativo, produto: p.produto || '', condicao: p.condicao || '' })) });
         delete rascunhoPassos[a.id];
         await carregar(true);
         const msg = painel.querySelector('.tribo-status-cadencia');

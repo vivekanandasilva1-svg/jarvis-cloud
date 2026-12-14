@@ -28,7 +28,7 @@ export const AGENTES = [
     id: 'pos_venda', ordem: 3, nomePadrao: 'Pós-Venda', emoji: '🎁', setor: 'Pós-Venda',
     funcao: 'Agradece, passa informações úteis, pede indicação no momento certo e leva o cliente para a esteira de novos produtos e serviços.',
     etapas: ['comprou'],
-    proxima: 'Esteira de indicação e novos serviços', fase: 4, disponivel: false,
+    proxima: 'Esteira de indicação e novos serviços', fase: 4, disponivel: true,
   },
   {
     id: 'nao_fechou', ordem: 4, nomePadrao: 'Follow Up Não Fechou', emoji: '🔄', setor: 'Follow Up Não Fechou',
@@ -98,6 +98,9 @@ async function garantirTabelas() {
     );
   `);
   await pool.query(`CREATE INDEX IF NOT EXISTS tribo_passos_idx ON tribo_passos (tenant_id, agente)`);
+  // Pos-Venda: passo so para quem fechou determinado produto/servico (palavras-chave separadas por virgula; vazio = todos) e condicao de envio
+  await pool.query(`ALTER TABLE tribo_passos ADD COLUMN IF NOT EXISTS produto TEXT NOT NULL DEFAULT ''`);
+  await pool.query(`ALTER TABLE tribo_passos ADD COLUMN IF NOT EXISTS condicao TEXT NOT NULL DEFAULT ''`);
   // arquivos: da biblioteca do agente (passo_id nulo) ou de um passo da cadencia
   await pool.query(`
     CREATE TABLE IF NOT EXISTS tribo_arquivos (
@@ -145,7 +148,7 @@ function configCompleta(def, r) {
     horaFim: r?.hora_fim || '20:00',
     diasSemana: Array.isArray(r?.dias_semana) ? r.dias_semana : [1, 2, 3, 4, 5, 6],
     // sem configuracao salva: o Pos-Agendamento NAO para quando o lead responde (ele quer manter o lead aquecido ate o grande dia); o Nao Fechou para
-    pararSeResponder: r ? r.parar_se_responder !== false : def.id !== 'pos_agendamento',
+    pararSeResponder: r ? r.parar_se_responder !== false : !['pos_agendamento', 'pos_venda'].includes(def.id),
     clinicorpAuto: r ? r.clinicorp_auto !== false : true,
     ofertaTexto: r?.oferta_texto || '',
     descontoMax: r?.desconto_max ?? null, // null = o dono nao definiu teto (a IA nao pode prometer desconto nenhum)
@@ -179,7 +182,7 @@ async function metricas(tenantId) {
 }
 
 const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-export const ROTULOS = ['Abertura', 'Boas-vindas e confirmação', 'Pergunta', 'Prova social', 'Autoridade', 'Benefício', 'Urgência real', 'Lembrete', 'Confirmação', 'Sondagem do motivo', 'Quebra de objeção', 'Oferta programada', 'Última tentativa', 'Outro'];
+export const ROTULOS = ['Abertura', 'Agradecimento', 'Informação útil', 'Acompanhamento', 'Pedido de indicação', 'Novo serviço', 'Boas-vindas e confirmação', 'Pergunta', 'Prova social', 'Autoridade', 'Benefício', 'Urgência real', 'Lembrete', 'Confirmação', 'Sondagem do motivo', 'Quebra de objeção', 'Oferta programada', 'Última tentativa', 'Outro'];
 export const MAX_PASSOS = 60;
 export const MAX_ARQUIVO_BYTES = 50 * 1024 * 1024; // 50 MB por arquivo
 const MAX_ARQUIVOS_POR_AGENTE = 40;
@@ -198,6 +201,13 @@ export const MODELOS_CADENCIA = {
     { ref: 'antes_consulta', dia: 2, hora: '', rotulo: 'Pergunta', modo: 'ia', instrucao: 'Faça UMA pergunta para entender a expectativa da pessoa (ex.: o que mais gostaria de resolver). Mostre interesse genuíno e diga que a equipe vai cuidar disso.' },
     { ref: 'antes_consulta', dia: 1, hora: '', rotulo: 'Confirmação', modo: 'ia', instrucao: 'Lembre que é amanhã, repita dia e horário e peça um "confirmado" simples. Se a pessoa não puder, ofereça remarcar já.' },
     { ref: 'antes_consulta', dia: 0, hora: '08:00', rotulo: 'Confirmação', modo: 'ia', instrucao: 'Bom dia! É hoje. Repita o horário, o local e peça a confirmação de presença. Seja breve.' },
+  ],
+  pos_venda: [
+    { ref: 'apos_entrada', dia: 0, hora: '', rotulo: 'Agradecimento', modo: 'ia', instrucao: 'Agradeça de coração por ter fechado e pela confiança. Diga que a equipe está à disposição e que vai acompanhar de perto. Sem vender nada agora.', produto: '', condicao: '' },
+    { ref: 'apos_entrada', dia: 2, hora: '', rotulo: 'Informação útil', modo: 'ia', instrucao: 'Passe UMA orientação útil para os primeiros dias (cuidados, preparo, o que esperar) usando só o que está nestas instruções ou nos anexos. Convide a tirar dúvidas.', produto: '', condicao: '' },
+    { ref: 'apos_entrada', dia: 7, hora: '', rotulo: 'Acompanhamento', modo: 'ia', instrucao: 'Pergunte como a pessoa está se sentindo/como está sendo a experiência. Escute e mostre cuidado. Se houver problema, diga que vai chamar a equipe.', produto: '', condicao: '' },
+    { ref: 'apos_entrada', dia: 14, hora: '', rotulo: 'Pedido de indicação', modo: 'ia', instrucao: 'Só agora, com a pessoa satisfeita: agradeça o carinho e peça com leveza a indicação de amigos ou familiares. Inclua o link do formulário de indicação ({link_indicacao}) e deixe claro que não há compromisso.', produto: '', condicao: 'respondeu' },
+    { ref: 'apos_entrada', dia: 30, hora: '', rotulo: 'Novo serviço', modo: 'ia', instrucao: 'Apresente com naturalidade UM serviço ou produto que complementa o que a pessoa fechou (descrito nas instruções gerais). Sem pressão, só abrir a porta para conversar.', produto: '', condicao: 'respondeu' },
   ],
   nao_fechou: [
     { ref: 'apos_entrada', dia: 0, hora: '', rotulo: 'Abertura', modo: 'ia', instrucao: 'Pergunte com carinho como foi a experiência da pessoa na consulta/reunião e se ficou alguma dúvida. Não fale de preço nem pressione.' },
@@ -219,7 +229,9 @@ function limparPasso(p, agenteId) {
   const textoFixo = String(p.textoFixo ?? p.texto_fixo ?? '').slice(0, 3000);
   if (modo === 'fixo' && !textoFixo.trim()) throw new Error(`O passo do dia ${dia} está no modo "texto fixo" mas sem texto.`);
   if (modo === 'ia' && !instrucao.trim()) throw new Error(`O passo do dia ${dia} precisa de uma instrução para a IA (ou use o modo "texto fixo").`);
-  return { ref, dia, hora, rotulo: String(p.rotulo || '').slice(0, 60), modo, instrucao, textoFixo, ativo: p.ativo !== false };
+  const produto = String(p.produto || '').slice(0, 160);
+  const condicao = p.condicao === 'respondeu' ? 'respondeu' : ''; // 'respondeu': so sai se o lead ja respondeu algo (ex.: pedir indicacao so de quem esta satisfeito)
+  return { ref, dia, hora, rotulo: String(p.rotulo || '').slice(0, 60), modo, instrucao, textoFixo, ativo: p.ativo !== false, produto, condicao };
 }
 
 export async function listar(tenantId) {
@@ -227,17 +239,17 @@ export async function listar(tenantId) {
   let passos = []; let arquivos = [];
   if (pool) {
     await tabelasProntas;
-    passos = (await pool.query('SELECT id, agente, ref, dia, hora, rotulo, modo, instrucao, texto_fixo, ativo FROM tribo_passos WHERE tenant_id = $1 ORDER BY agente, (ref = \'antes_consulta\'), CASE WHEN ref = \'antes_consulta\' THEN -dia ELSE dia END, hora NULLS FIRST, id', [tenantId])).rows;
+    passos = (await pool.query('SELECT id, agente, ref, dia, hora, rotulo, modo, instrucao, texto_fixo, ativo, produto, condicao FROM tribo_passos WHERE tenant_id = $1 ORDER BY agente, (ref = \'antes_consulta\'), CASE WHEN ref = \'antes_consulta\' THEN -dia ELSE dia END, hora NULLS FIRST, id', [tenantId])).rows;
     arquivos = (await pool.query('SELECT id, agente, passo_id, nome_arquivo, descricao, media_type, tamanho FROM tribo_arquivos WHERE tenant_id = $1 ORDER BY id', [tenantId])).rows;
   }
   const arq = (r) => ({ id: r.id, nome: r.nome_arquivo, descricao: r.descricao, tipo: r.media_type, tamanho: r.tamanho });
   return AGENTES.map((a) => ({
     id: a.id, ordem: a.ordem, emoji: a.emoji, setor: a.setor, funcao: a.funcao, etapas: a.etapas, proxima: a.proxima, fase: a.fase, disponivel: a.disponivel,
-    temCadencia: a.id === 'pos_agendamento' || a.id === 'nao_fechou',
+    temCadencia: ['pos_agendamento', 'nao_fechou', 'pos_venda'].includes(a.id),
     ...configCompleta(a, configs.get(a.id)),
     metricas: nums[a.id],
     passos: passos.filter((p) => p.agente === a.id).map((p) => ({
-      id: p.id, ref: p.ref, dia: p.dia, hora: p.hora || '', rotulo: p.rotulo, modo: p.modo, instrucao: p.instrucao, textoFixo: p.texto_fixo, ativo: p.ativo,
+      id: p.id, ref: p.ref, dia: p.dia, hora: p.hora || '', rotulo: p.rotulo, modo: p.modo, instrucao: p.instrucao, textoFixo: p.texto_fixo, ativo: p.ativo, produto: p.produto || '', condicao: p.condicao || '',
       arquivos: arquivos.filter((f) => f.passo_id === p.id).map(arq),
     })),
     arquivos: arquivos.filter((f) => f.agente === a.id && !f.passo_id).map(arq),
@@ -313,7 +325,7 @@ export async function conflitosAoLigar(tenantId, agenteId) {
 export async function salvarPassos(tenantId, agenteId, lista) {
   const def = POR_ID.get(agenteId);
   if (!def) throw new Error('Agente invalido.');
-  if (agenteId !== 'pos_agendamento' && agenteId !== 'nao_fechou') throw new Error('Só os agentes de follow-up têm cadência de passos.');
+  if (!['pos_agendamento', 'nao_fechou', 'pos_venda'].includes(agenteId)) throw new Error('Só os agentes de follow-up têm cadência de passos.');
   if (!pool) throw new Error('Precisa do Postgres configurado.');
   if (!Array.isArray(lista)) throw new Error('Lista de passos inválida.');
   if (lista.length > MAX_PASSOS) throw new Error(`No máximo ${MAX_PASSOS} passos por agente.`);
@@ -328,14 +340,14 @@ export async function salvarPassos(tenantId, agenteId, lista) {
     for (const p of limpos) {
       if (p.id && idsAtuais.has(p.id)) {
         await cli.query(
-          `UPDATE tribo_passos SET ref = $3, dia = $4, hora = $5, rotulo = $6, modo = $7, instrucao = $8, texto_fixo = $9, ativo = $10, atualizado_em = now() WHERE id = $1 AND tenant_id = $2`,
-          [p.id, tenantId, p.ref, p.dia, p.hora || null, p.rotulo, p.modo, p.instrucao, p.textoFixo, p.ativo],
+          `UPDATE tribo_passos SET ref = $3, dia = $4, hora = $5, rotulo = $6, modo = $7, instrucao = $8, texto_fixo = $9, ativo = $10, produto = $11, condicao = $12, atualizado_em = now() WHERE id = $1 AND tenant_id = $2`,
+          [p.id, tenantId, p.ref, p.dia, p.hora || null, p.rotulo, p.modo, p.instrucao, p.textoFixo, p.ativo, p.produto, p.condicao],
         );
         manter.add(p.id);
       } else {
         const { rows } = await cli.query(
-          `INSERT INTO tribo_passos (tenant_id, agente, ref, dia, hora, rotulo, modo, instrucao, texto_fixo, ativo) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-          [tenantId, agenteId, p.ref, p.dia, p.hora || null, p.rotulo, p.modo, p.instrucao, p.textoFixo, p.ativo],
+          `INSERT INTO tribo_passos (tenant_id, agente, ref, dia, hora, rotulo, modo, instrucao, texto_fixo, ativo, produto, condicao) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+          [tenantId, agenteId, p.ref, p.dia, p.hora || null, p.rotulo, p.modo, p.instrucao, p.textoFixo, p.ativo, p.produto, p.condicao],
         );
         manter.add(rows[0].id);
       }
@@ -480,8 +492,8 @@ export async function passosAtivos(tenantId, agenteId) {
   if (!pool) return [];
   await tabelasProntas;
   const { rows } = await pool.query(
-    `SELECT id, ref, dia, hora, rotulo, modo, instrucao, texto_fixo FROM tribo_passos WHERE tenant_id = $1 AND agente = $2 AND ativo = true ORDER BY id`, [tenantId, agenteId]);
-  return rows.map((p) => ({ id: p.id, ref: p.ref, dia: p.dia, hora: p.hora || '', rotulo: p.rotulo, modo: p.modo, instrucao: p.instrucao, textoFixo: p.texto_fixo }));
+    `SELECT id, ref, dia, hora, rotulo, modo, instrucao, texto_fixo, produto, condicao FROM tribo_passos WHERE tenant_id = $1 AND agente = $2 AND ativo = true ORDER BY id`, [tenantId, agenteId]);
+  return rows.map((p) => ({ id: p.id, ref: p.ref, dia: p.dia, hora: p.hora || '', rotulo: p.rotulo, modo: p.modo, instrucao: p.instrucao, textoFixo: p.texto_fixo, produto: p.produto || '', condicao: p.condicao || '' }));
 }
 
 export async function arquivosDoPasso(tenantId, passoId) {
