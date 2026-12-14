@@ -84,7 +84,7 @@ async function emLotes(itens, n, fn) {
   return saida;
 }
 
-export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, tenantId = Number(process.env.SONAR_DIGITAL_TENANT_ID || 1), agora = () => new Date(), escritaContas = process.env.SONAR_DIGITAL_ESCRITA_CONTAS || '', maxDiario = Number(process.env.SONAR_DIGITAL_ESCRITA_MAX || MAX_DIARIO_PADRAO), maxCriacoesHora = 6 } = {}) {
+export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, tenantId = Number(process.env.SONAR_DIGITAL_TENANT_ID || 1), agora = () => new Date(), escritaContas = process.env.SONAR_DIGITAL_ESCRITA_CONTAS || '', maxDiario = Number(process.env.SONAR_DIGITAL_ESCRITA_MAX || MAX_DIARIO_PADRAO), maxCriacoesHora = 6, hostsMidia = String(process.env.SONAR_DIGITAL_MIDIA_HOSTS || 'sonardigital.lumia-marketing.com').split(',').map((x) => x.trim()).filter(Boolean) } = {}) {
   const ESCRITA = new Set(String(escritaContas).split(',').map((x) => x.trim()).filter((x) => /^act_\d{3,20}$/.test(x)));
   const r = express.Router();
   const hash = (s) => crypto.createHash('sha256').update(String(s)).digest();
@@ -100,7 +100,9 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
     janela.push(t);
     next();
   });
-  r.use('/api/sonar-digital', express.json({ limit: '20kb' }));
+  // corpo pequeno em tudo; so a criacao aceita imagem em base64 (ate 10 MB => ~14 MB de texto)
+  const jsonPequeno = express.json({ limit: '20kb' }); const jsonGrande = express.json({ limit: '15mb' });
+  r.use('/api/sonar-digital', (req, res, next) => (req.path === '/api/sonar-digital/criar-campanha' || req.path === '/criar-campanha' ? jsonGrande : jsonPequeno)(req, res, next));
 
   let cacheContas = { em: 0, dados: null };
   async function contasDoTenant(forcar = false) {
@@ -330,12 +332,33 @@ export function criarRouter(deps, { chave = process.env.SONAR_DIGITAL_API_KEY, t
     }
   });
 
+  // ---- posts do Instagram da pagina (SO LEITURA) para usar como criativo ----
+  r.get('/api/sonar-digital/instagram', async (req, res) => {
+    const conta = String(req.query.conta || ''); const pagina = String(req.query.pagina || '').replace(/\D/g, '');
+    if (!/^act_\d{3,20}$/.test(conta) || !pagina) return res.status(400).json({ erro: 'Conta ou página inválida.' });
+    try {
+      const { mapa } = await contasDoTenant();
+      if (!mapa.has(conta)) return res.status(403).json({ erro: 'Essa conta não pertence a este dono.' });
+      if (!(await paginasAcessiveis(conta)).some((p) => p.id === pagina)) return res.status(403).json({ erro: 'O acesso conectado não alcança essa página.' });
+      res.json(await comCache(`ig|${conta}|${pagina}`, async () => {
+        const p = await deps.meta.lerDaConta(tenantId, conta, `/${pagina}`, { fields: 'instagram_business_account{id,username}' });
+        const ig = p.instagram_business_account; if (!ig?.id) return { instagram: null, posts: [], aviso: 'Essa página não tem uma conta do Instagram profissional ligada.' };
+        const m = await deps.meta.lerDaConta(tenantId, conta, `/${ig.id}/media`, { fields: 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp', limit: 24 });
+        const posts = (m.data || []).map((x) => ({ id: String(x.id), tipo: x.media_type, legenda: String(x.caption || '').replace(/\s+/g, ' ').trim().slice(0, 140), miniatura: String(x.thumbnail_url || (x.media_type === 'VIDEO' ? '' : x.media_url) || ''), link: String(x.permalink || ''), data: x.timestamp || null }));
+        return { instagram: { id: String(ig.id), usuario: String(ig.username || '') }, posts };
+      }));
+    } catch (err) {
+      console.error(`[sonar-digital] instagram ${conta}/${pagina}: ${String(err.message).slice(0, 160)}`);
+      res.status(502).json({ erro: 'Não consegui ler os posts do Instagram agora. A conexão pode não ter a permissão do Instagram.' });
+    }
+  });
+
   // ---- criar campanha PAUSADA (a unica escrita no Meta) ----
   const criacoes = new Map(); const criadasRecentes = [];
   r.post('/api/sonar-digital/criar-campanha', async (req, res) => {
     if (!ESCRITA.size) return res.status(403).json({ erro: 'A criação de campanhas está desligada na Lumia.' });
     let v;
-    try { v = validarCriacao(req.body, { maxDiario }); } catch (e) { return res.status(e.status || 400).json({ erro: e.message }); }
+    try { v = validarCriacao(req.body, { maxDiario, hostsMidia }); } catch (e) { return res.status(e.status || 400).json({ erro: e.message }); }
     if (!ESCRITA.has(v.conta)) return res.status(403).json({ erro: 'Esta conta não está liberada para criação de campanhas pelo Sonar Digital.' });
     const idem = String(req.get('x-idempotencia') || '');
     if (!/^[\w:.-]{8,80}$/.test(idem)) return res.status(400).json({ erro: 'Falta a chave de segurança do pedido.' });

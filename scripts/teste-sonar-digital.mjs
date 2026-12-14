@@ -274,3 +274,86 @@ test('criar: com controle rigido de idade (Advantage+ desligado) a idade vai exa
   zerarC(); await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: { ...PED, publico: { ...PED.publico, idadeMin: 35, idadeMax: 65 } }, idem: 'chave-teste-0041' });
   const a2 = escritas.find((e) => e.path.endsWith('/adsets')).body.targeting; assert.equal(a2.age_min, 25, 'minima do controle nunca passa de 25 com Advantage+'); assert.deepEqual(a2.age_range, [35, 65]);
 });
+
+// ======================= criativos novos e Instagram (fase 3c) =======================
+import { validarCriativo } from '../src/sonarDigitalCriar.js';
+let statusVideo = ['ready']; let apagadosMidia = [];
+const lerBase = depsC.meta.lerDaConta; const escreverBase = depsC.meta.escreverNaConta; const apagarBase = depsC.meta.apagarDaConta;
+depsC.meta.lerDaConta = async (t, c, path, q) => {
+  if (path === '/555') return { instagram_business_account: { id: 'ig1', username: 'clinica.teste' } };
+  if (path === '/ig1/media') return { data: [{ id: '1001', caption: 'Post   com\nquebra  ', media_type: 'IMAGE', media_url: 'https://x/i.jpg', permalink: 'https://instagram.com/p/a', timestamp: '2026-12-10T10:00:00+0000' }, { id: '1002', caption: 'Video', media_type: 'VIDEO', thumbnail_url: 'https://x/t.jpg', media_url: 'https://x/v.mp4', permalink: 'https://instagram.com/p/b' }] };
+  if (path === '/vid9' && q.fields === 'status') return { status: { video_status: statusVideo.length > 1 ? statusVideo.shift() : statusVideo[0] } };
+  if (path === '/vid9' && q.fields === 'picture') return { picture: 'https://x/capa-nova.jpg' };
+  return lerBase(t, c, path, q);
+};
+depsC.meta.escreverNaConta = async (t, c, path, body) => {
+  if (path.endsWith('/advideos')) { escritas.push({ path, body }); if (falharEm === '/advideos') throw new Error('video recusado'); return { id: 'vid9' }; }
+  if (path.endsWith('/adimages')) { escritas.push({ path, body }); return { images: { bytes: { hash: 'hash123', url: 'https://x/img' } } }; }
+  return escreverBase(t, c, path, body);
+};
+depsC.meta.apagarDaConta = async (t, c, id) => { apagadosMidia.push(id); return apagarBase(t, c, id); };
+const URL_OK = 'https://sonardigital.lumia-marketing.com/m/abc123/video.mp4';
+const PNG = Buffer.alloc(300, 1).toString('base64');
+
+test('criativo: validacao de cada tipo (host do link do video, imagem, instagram, formato antigo)', () => {
+  assert.deepEqual(validarCriativo({ videoId: '777' }), { tipo: 'video_conta', videoId: '777' });
+  assert.equal(validarCriativo({ criativo: { tipo: 'video_novo', fileUrl: URL_OK, nome: 'Meu video' } }).tipo, 'video_novo');
+  const ruim = (c, re) => assert.throws(() => validarCriativo({ criativo: c }), (e) => e.status === 400 && re.test(e.message));
+  ruim({ tipo: 'video_novo', fileUrl: 'https://evil.com/m/x/v.mp4' }, /endereço do Sonar/); ruim({ tipo: 'video_novo', fileUrl: 'http://sonardigital.lumia-marketing.com/m/x/v.mp4' }, /endereço do Sonar/);
+  ruim({ tipo: 'video_novo', fileUrl: 'https://sonardigital.lumia-marketing.com/api/x' }, /endereço do Sonar/); ruim({ tipo: 'video_novo', fileUrl: 'nao e url' }, /inválido/);
+  assert.equal(validarCriativo({ criativo: { tipo: 'imagem_nova', mime: 'image/png', base64: PNG } }).tipo, 'imagem_nova');
+  ruim({ tipo: 'imagem_nova', mime: 'image/gif', base64: PNG }, /Imagem inválida/); ruim({ tipo: 'imagem_nova', mime: 'image/png', base64: '!!!' }, /Imagem inválida/);
+  ruim({ tipo: 'imagem_nova', mime: 'image/png', base64: 'A'.repeat(14_500_000) }, /10 MB/);
+  assert.equal(validarCriativo({ criativo: { tipo: 'instagram', mediaId: '1001', instagramId: 'ig-1' } }).instagramId, '1');
+  ruim({ tipo: 'instagram', mediaId: '', instagramId: '1' }, /Instagram/); ruim({ tipo: 'outro' }, /Tipo de criativo/); assert.throws(() => validarCriativo({}), /Escolha o criativo/);
+});
+
+test('criativo VIDEO NOVO: envia por link, espera processar, usa a capa do video enviado e tudo PAUSED', async () => {
+  zerarC(); apagadosMidia = []; statusVideo = ['processing', 'ready'];
+  const v = validarCriacao({ ...PED, videoId: undefined, criativo: { tipo: 'video_novo', fileUrl: URL_OK, nome: 'Video novo' } });
+  const r = await criarCampanhaPausada({ ler: depsC.meta.lerDaConta.bind(null, 1), escrever: depsC.meta.escreverNaConta.bind(null, 1), apagar: depsC.meta.apagarDaConta.bind(null, 1), dormir: async () => {} }, v);
+  assert.equal(r.status, 'PAUSED'); assert.equal(r.videoEnviadoId, 'vid9');
+  const up = escritas.find((e) => e.path.endsWith('/advideos')).body; assert.equal(up.file_url, URL_OK);
+  const cr = escritas.filter((e) => e.path.endsWith('/adcreatives'))[0].body.object_story_spec.video_data; assert.equal(cr.video_id, 'vid9'); assert.equal(cr.image_url, 'https://x/capa-nova.jpg');
+  for (const e of escritas) assert.notEqual(e.body.status, 'ACTIVE');
+  assert.deepEqual(apagadosMidia, [], 'sucesso: nada e apagado');
+});
+
+test('criativo VIDEO NOVO: falha depois do envio apaga o video e a campanha; erro de processamento e timeout viram mensagem clara', async () => {
+  zerarC(); apagadosMidia = []; statusVideo = ['ready']; falharEm = '/ads';
+  const v = validarCriacao({ ...PED, videoId: undefined, criativo: { tipo: 'video_novo', fileUrl: URL_OK } });
+  const ops = { ler: depsC.meta.lerDaConta.bind(null, 1), escrever: depsC.meta.escreverNaConta.bind(null, 1), apagar: depsC.meta.apagarDaConta.bind(null, 1), dormir: async () => {} };
+  await assert.rejects(criarCampanhaPausada(ops, v), (e) => e.desfeito === true);
+  assert.ok(apagadosMidia.includes('vid9'), 'apagou o video enviado'); assert.ok(apagadosMidia.includes('id1'), 'apagou a campanha');
+  falharEm = null; statusVideo = ['error'];
+  await assert.rejects(criarCampanhaPausada(ops, v), /não conseguiu processar/);
+  statusVideo = ['processing']; await assert.rejects(criarCampanhaPausada({ ...ops, esperaVideoMs: 30 }, v), /demorou demais/);
+  statusVideo = ['ready'];
+});
+
+test('criativo IMAGEM NOVA: sobe a imagem, usa o hash em link_data com botao de WhatsApp', async () => {
+  zerarC(); const v = validarCriacao({ ...PED, videoId: undefined, criativo: { tipo: 'imagem_nova', mime: 'image/png', base64: PNG, nome: 'Arte 1' } });
+  const r = await criarCampanhaPausada({ ler: depsC.meta.lerDaConta.bind(null, 1), escrever: depsC.meta.escreverNaConta.bind(null, 1), apagar: depsC.meta.apagarDaConta.bind(null, 1) }, v);
+  assert.equal(r.imagemHash, 'hash123'); assert.equal(escritas.find((e) => e.path.endsWith('/adimages')).body.bytes, PNG);
+  const ld = escritas.filter((e) => e.path.endsWith('/adcreatives'))[0].body.object_story_spec.link_data;
+  assert.equal(ld.image_hash, 'hash123'); assert.equal(ld.call_to_action.type, 'WHATSAPP_MESSAGE'); assert.equal(ld.link, 'https://api.whatsapp.com/send'); assert.equal(ld.message, 'Texto A');
+  assert.equal(escritas.filter((e) => e.path.endsWith('/ads')).length, 2);
+});
+
+test('criativo POST DO INSTAGRAM: 1 anuncio com o proprio post, sem exigir textos, tudo PAUSED', async () => {
+  zerarC(); const v = validarCriacao({ ...PED, videoId: undefined, anuncios: [], criativo: { tipo: 'instagram', mediaId: '1001', instagramId: '77' } });
+  const r = await criarCampanhaPausada({ ler: depsC.meta.lerDaConta.bind(null, 1), escrever: depsC.meta.escreverNaConta.bind(null, 1), apagar: depsC.meta.apagarDaConta.bind(null, 1) }, v);
+  assert.equal(r.anuncios.length, 1); const cr = escritas.find((e) => e.path.endsWith('/adcreatives')).body;
+  assert.equal(cr.source_instagram_media_id, '1001'); assert.equal(cr.instagram_user_id, '77'); assert.equal(cr.object_id, '555'); assert.equal(cr.call_to_action.type, 'WHATSAPP_MESSAGE');
+  assert.equal(escritas.find((e) => e.path.endsWith('/ads')).body.status, 'PAUSED');
+});
+
+test('rota: link de video fora do Sonar e recusado antes de qualquer escrita; listagem de posts do Instagram so de pagina alcancada', async () => {
+  zerarC();
+  const r = await chamarC('/api/sonar-digital/criar-campanha', { metodo: 'POST', corpo: { ...PED, videoId: undefined, criativo: { tipo: 'video_novo', fileUrl: 'https://evil.com/m/a/b.mp4' } }, idem: 'chave-teste-0050' });
+  assert.equal(r.status, 400); assert.equal(escritas.length, 0);
+  const ig = await (await chamarC('/api/sonar-digital/instagram?conta=act_111&pagina=555')).json();
+  assert.equal(ig.instagram.usuario, 'clinica.teste'); assert.equal(ig.posts.length, 2); assert.equal(ig.posts[0].legenda, 'Post com quebra'); assert.equal(ig.posts[1].miniatura, 'https://x/t.jpg', 'video usa a miniatura, nao o arquivo');
+  assert.equal((await chamarC('/api/sonar-digital/instagram?conta=act_111&pagina=556')).status, 403, 'pagina sem a tarefa de anunciar');
+  assert.equal((await chamarC('/api/sonar-digital/instagram?conta=act_999&pagina=555')).status, 403); assert.equal((await chamarC('/api/sonar-digital/instagram?conta=x')).status, 400);
+});
