@@ -1912,5 +1912,13 @@
     "tipo": "funcao",
     "titulo": "Sonar Digital fase 5: Gestor IA e Relatórios",
     "conteudo": "Gestor IA: o dono escolhe conta e período, a IA (via Lumia) lê as campanhas e devolve até 6 observações priorizadas; cada ação sugerida (pausar, subir ou baixar orçamento em passos de 20%) é conferida no código contra as campanhas reais e os limites do dono (o número do orçamento vem do código, nunca da IA) e só vira ação pela mesma janela de aprovação da aba Campanhas; conta não liberada recebe só conselhos. A última análise fica guardada por espaço. Relatórios: texto em linguagem simples para o dono do negócio (resumo, o que foi bem, atenção, próximos passos) + números e tabela de campanhas, com botão de imprimir/salvar PDF. PORQUE: fechar o ciclo monitorar, sugerir, aprovar sem a IA nunca agir sozinha. PENDENTE: rodar análise automática diária e enviar relatório por WhatsApp (envio a terceiros exige aprovação do dono); Google Ads depende do developer token."
+  },
+  {
+    "chave": "sonar-digital:fase-5b-rotina-automatica",
+    "modulo": "sonar-digital",
+    "data": "2026-12-15",
+    "tipo": "funcao",
+    "titulo": "Sonar Digital 5b: análise diária e relatório semanal automáticos no WhatsApp do dono",
+    "conteudo": "Autorizado pelo dono em 2026-12-15. Em Configurações > Rotina automática, o dono liga (nasce DESLIGADA): análise diária (Gestor IA nas contas escolhidas, resumo e sugestões) e relatório semanal por conta, no horário e dia que escolher. PORQUE: acompanhar sem abrir o app. Regras: envia SÓ para o número/instância que o dono já configurou na aba Alertas (nunca terceiro), respeita a janela de horário dos alertas (sem madrugada), no máximo 5 contas, uma vez por dia/semana, até 3 tentativas por dia se o envio falhar, mensagens de até 1400 caracteres, e só lê/avisa (nunca altera campanha). Roda dentro do motor de alertas (ciclo de 10 min). Há botões de teste (análise e relatório) com limite de 1 a cada 5 minutos. PENDENTE: enviar relatório a clientes/terceiros (exige aprovação por destinatário); Conversions API e Google Ads dependem de credenciais do dono."
   }
 ]
