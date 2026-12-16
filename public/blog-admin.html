@@ -61,6 +61,18 @@ button.acao{padding:9px 18px;border-radius:999px;border:1px solid var(--ouro);ba
     enviar.onclick = async () => { try { await api('POST', `/api/blog-admin/perguntas/${q.id}/responder`, { resposta: ta.value, publicar: chk.checked }); carregar(); } catch (e) { msg.textContent = e.message; } };
     const ocultar = el('button', { className: 'sec', type: 'button', textContent: q.status === 'oculta' ? 'Restaurar' : 'Ocultar' });
     ocultar.onclick = async () => { await api('POST', `/api/blog-admin/perguntas/${q.id}/ocultar`, { oculta: q.status !== 'oculta' }); carregar(); };
+    if (q.contato && q.status === 'respondida') {
+      const rot = { pendente: 'aviso por WhatsApp aguardando (envia entre 8h e 20h)', enviado: 'aviso enviado por WhatsApp ' + data(q.aviso_em), sem_numero: 'o contato não é um telefone: responda por ele', sem_whatsapp: 'esse número não tem WhatsApp', falhou: 'não foi possível enviar o aviso' }[q.aviso_whats] || '';
+      if (rot) {
+        const linhaAviso = el('div', { className: 'quem', textContent: '📲 ' + rot });
+        if (['falhou', 'sem_whatsapp', 'enviado'].includes(q.aviso_whats)) {
+          const re = el('button', { className: 'sec', type: 'button', textContent: 'Reenviar aviso' });
+          re.onclick = async () => { try { await api('POST', `/api/blog-admin/perguntas/${q.id}/reenviar-aviso`); carregar(); } catch (e) { linhaAviso.textContent = e.message; } };
+          linhaAviso.append(' ', re);
+        }
+        c.append(linhaAviso);
+      }
+    }
     c.append(ta, el('div', { className: 'linha' }, el('label', {}, chk, ' Mostrar no blog'), enviar, ocultar, msg));
     return c;
   }

@@ -166,7 +166,7 @@
     const caixa = el('div', { className: 'modulo', id: 'pergunte' }); destino.append(caixa);
     const t = el('textarea', { rows: 3, placeholder: 'Qual é a sua dúvida sobre atendimento, CRM, anúncios ou follow-up?', maxLength: 600 });
     const nome = el('input', { type: 'text', placeholder: 'Seu nome (opcional)', maxLength: 60 });
-    const contato = el('input', { type: 'text', placeholder: 'WhatsApp ou e-mail (opcional, só se quiser retorno)', maxLength: 120 });
+    const contato = el('input', { type: 'text', placeholder: 'WhatsApp com DDD (opcional: avisamos quando responder)', maxLength: 120 });
     const aut = el('input', { type: 'checkbox' });
     const hp = el('input', { type: 'text', className: 'hp', tabIndex: -1, autocomplete: 'off', 'aria-hidden': 'true' });
     const msg = el('div');
@@ -186,7 +186,7 @@
     };
     caixa.append(el('h2', { textContent: '💬 Pergunte ao blog' }), el('p', { className: 'leg', textContent: 'Envie a sua dúvida. As respostas ficam públicas aqui (só com o seu primeiro nome) para ajudar outras pessoas.' }),
       t, el('div', { className: 'campos', style: 'margin-top:10px' }, nome, contato), hp,
-      el('label', { style: 'display:block;font-size:13px;color:var(--dim);margin:6px 0 10px' }, aut, ' Autorizo usar o contato apenas para retornar esta pergunta. '), b, msg);
+      el('label', { style: 'display:block;font-size:13px;color:var(--dim);margin:6px 0 10px' }, aut, ' Autorizo a Lumia a usar este contato apenas para me avisar, uma única vez, quando esta pergunta for respondida. '), b, msg);
   }
   async function listaPerguntas(destino) {
     const caixa = el('div', { className: 'modulo' }); destino.append(caixa);

@@ -1952,5 +1952,13 @@
     "tipo": "melhoria",
     "titulo": "Blog interativo e gamificado: nível/XP, quizzes, calculadoras, perguntas ao blog e destaque de Lumia + Oca Digital",
     "conteudo": "O blog (public/blog/, gerado por scripts/gerar-paginas-seo.mjs) ganhou: nível e insígnias do leitor (XP só no navegador dele; nível Especialista libera diagnóstico gratuito pelo WhatsApp), quiz por artigo, 4 ferramentas (custo das faltas, retorno do anúncio, perda fora do horário, gerador de mensagens de follow-up), diagnóstico de atendimento, busca e categorias, 'continue lendo', compartilhar e blocos de novidade Lumia + bônus Oca. Perguntas dos visitantes: tabela blog_perguntas (src/blog.js), rotas /api/publico/blog/perguntas (honeypot, limite 5/h por IP, contato opcional só com autorização, só o primeiro nome vira público) e painel do dono public/blog-admin.html (/api/blog-admin/*, só super_admin); pergunta nova aparece no sino do dono. Conteúdo de marketing da Lumia, por isso sem tenant_id. Pendente: pedir indexação no Search Console; não há aviso automático ao visitante quando a pergunta é respondida (resposta aparece no blog)."
+  },
+  {
+    "chave": "plataforma:blog-aviso-whatsapp-resposta",
+    "modulo": "plataforma",
+    "data": "2026-12-16",
+    "tipo": "funcao",
+    "titulo": "Blog avisa por WhatsApp quem deixou contato quando a pergunta é respondida",
+    "conteudo": "Ao responder uma pergunta no painel /blog-admin.html, quem deixou telefone (com autorização marcada) recebe UMA mensagem pelo WhatsApp da conta do dono com a pergunta e a resposta. Só entre 8h e 20h (Brasília; fora disso fica pendente e sai no ciclo de 5 min seguinte), até 3 tentativas, nunca repete. Contato que é e-mail vira 'sem_numero' (o dono responde por lá); número sem WhatsApp é marcado; o painel mostra o status e tem 'Reenviar aviso'. Código em src/blog.js (processarAvisos recebe a função de envio, então os testes usam WhatsApp falso) e rotas em src/server.js. Texto de autorização do formulário agora diz 'avisar uma única vez'. Pendente: nada além de acompanhar as primeiras perguntas reais."
   }
 ]

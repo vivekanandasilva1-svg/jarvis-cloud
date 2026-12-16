@@ -44,6 +44,7 @@ import * as lembretesConsulta from './lembretesConsulta.js';
 import * as funilFU from './funilFollowUp.js';
 import * as indicacoes from './indicacoes.js';
 import * as blog from './blog.js';
+import { pool } from './db.js';
 import * as resgate from './resgate.js';
 import * as orcAbertos from './orcAbertos.js';
 import * as retorno from './retorno.js';
@@ -474,8 +475,24 @@ async function exigirDonoDoBlog(req, res) {
 app.get('/api/blog-admin/perguntas', async (req, res) => {
   try { if (!(await exigirDonoDoBlog(req, res))) return; res.json({ perguntas: await blog.listarAdmin(req.query.status) }); } catch (err) { res.status(500).json({ erro: err.message }); }
 });
+// WhatsApp que manda o aviso "sua pergunta foi respondida": o da conta do dono (super_admin), nunca de cliente
+async function enviarAvisoDoBlog(numero, texto) {
+  const dono = await pool.query('SELECT id FROM tenants WHERE super_admin = true ORDER BY id LIMIT 1');
+  if (!dono.rows.length) throw new Error('conta do dono nao encontrada');
+  return evolutionApi.enviarMensagemTexto(dono.rows[0].id, numero, texto);
+}
+const processarAvisosDoBlog = () => blog.processarAvisos(enviarAvisoDoBlog, { ehSemWhatsapp: evolutionApi.ehNumeroSemWhatsapp }).catch((err) => console.error('Aviso do blog:', err.message));
+setInterval(processarAvisosDoBlog, 5 * 60 * 1000).unref?.();
 app.post('/api/blog-admin/perguntas/:id/responder', async (req, res) => {
-  try { if (!(await exigirDonoDoBlog(req, res))) return; res.json(await blog.responder(req.params.id, req.body?.resposta, req.body?.publicar)); } catch (err) { res.status(400).json({ erro: err.message }); }
+  try {
+    if (!(await exigirDonoDoBlog(req, res))) return;
+    const r = await blog.responder(req.params.id, req.body?.resposta, req.body?.publicar);
+    res.json(r);
+    processarAvisosDoBlog(); // se estiver no horario (8h-20h), o aviso ao visitante sai agora; senao, no proximo ciclo
+  } catch (err) { res.status(400).json({ erro: err.message }); }
+});
+app.post('/api/blog-admin/perguntas/:id/reenviar-aviso', async (req, res) => {
+  try { if (!(await exigirDonoDoBlog(req, res))) return; res.json(await blog.reenviarAviso(req.params.id)); processarAvisosDoBlog(); } catch (err) { res.status(400).json({ erro: err.message }); }
 });
 app.post('/api/blog-admin/perguntas/:id/ocultar', async (req, res) => {
   try { if (!(await exigirDonoDoBlog(req, res))) return; res.json(await blog.ocultar(req.params.id, req.body?.oculta !== false)); } catch (err) { res.status(400).json({ erro: err.message }); }

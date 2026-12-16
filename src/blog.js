@@ -23,6 +23,10 @@ async function garantirTabelas() {
       respondida_em TIMESTAMPTZ
     );
   `);
+  await pool.query(`ALTER TABLE blog_perguntas ADD COLUMN IF NOT EXISTS consentiu BOOLEAN NOT NULL DEFAULT false;`);
+  await pool.query(`ALTER TABLE blog_perguntas ADD COLUMN IF NOT EXISTS aviso_whats TEXT;`);
+  await pool.query(`ALTER TABLE blog_perguntas ADD COLUMN IF NOT EXISTS aviso_tentativas INT NOT NULL DEFAULT 0;`);
+  await pool.query(`ALTER TABLE blog_perguntas ADD COLUMN IF NOT EXISTS aviso_em TIMESTAMPTZ;`);
   await pool.query(`CREATE INDEX IF NOT EXISTS blog_perguntas_status_idx ON blog_perguntas (status, criado_em DESC);`);
 }
 export const tabelasProntas = garantirTabelas().catch((err) => console.error('Erro criando tabela do blog:', err.message));
@@ -55,8 +59,8 @@ export async function registrarPergunta(corpo, ip) {
   const dup = await pool.query(`SELECT id FROM blog_perguntas WHERE ip_hash=$1 AND pergunta=$2 LIMIT 1`, [ipHash, pergunta]);
   if (dup.rows.length) return { ok: true };
   const r = await pool.query(
-    `INSERT INTO blog_perguntas (nome, contato, pergunta, artigo, ip_hash) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-    [nome || null, contato || null, pergunta, artigo, ipHash]
+    `INSERT INTO blog_perguntas (nome, contato, pergunta, artigo, ip_hash, consentiu) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+    [nome || null, contato || null, pergunta, artigo, ipHash, !!contato && corpo.consentimento === true]
   );
   return { ok: true, id: r.rows[0].id };
 }
@@ -78,7 +82,7 @@ export async function listarAdmin(status) {
   await tabelasProntas;
   const filtro = ['nova', 'respondida', 'oculta'].includes(status) ? status : null;
   const r = await pool.query(
-    `SELECT id, nome, contato, pergunta, artigo, status, resposta, publicada, criado_em, respondida_em
+    `SELECT id, nome, contato, pergunta, artigo, status, resposta, publicada, criado_em, respondida_em, aviso_whats, aviso_em
        FROM blog_perguntas ${filtro ? 'WHERE status = $1' : ''} ORDER BY criado_em DESC LIMIT 200`,
     filtro ? [filtro] : []
   );
@@ -90,7 +94,9 @@ export async function responder(id, resposta, publicar) {
   const texto = limpa(resposta, 3000);
   if (texto.length < 3) throw new Error('Escreva a resposta.');
   const r = await pool.query(
-    `UPDATE blog_perguntas SET resposta=$2, publicada=$3, status='respondida', respondida_em=now() WHERE id=$1 RETURNING id`,
+    `UPDATE blog_perguntas SET resposta=$2, publicada=$3, status='respondida', respondida_em=now(),
+            aviso_whats = CASE WHEN aviso_whats IS NULL AND consentiu AND contato IS NOT NULL THEN 'pendente' ELSE aviso_whats END
+      WHERE id=$1 RETURNING id`,
     [Number(id), texto, publicar !== false]
   );
   if (!r.rows.length) throw new Error('Pergunta não encontrada.');
@@ -108,4 +114,55 @@ export async function pendentes() {
   await tabelasProntas;
   const r = await pool.query(`SELECT id, nome, pergunta, criado_em FROM blog_perguntas WHERE status='nova' ORDER BY criado_em DESC LIMIT 20`);
   return r.rows;
+}
+
+// ---------- aviso por WhatsApp a quem deixou contato (com autorizacao) ----------
+// Numero valido: so digitos, 10-11 (DDD + numero) ou 12-13 com 55. E-mail ou texto qualquer = "sem_numero"
+// (o dono ve isso no painel e responde por la). Uma mensagem unica por pergunta; nunca antes das 8h nem
+// depois das 20h (horario de Brasilia); ate 3 tentativas.
+export function normalizarNumero(contato) {
+  if (!contato || /@/.test(contato)) return null;
+  const d = String(contato).replace(/\D/g, '');
+  if (d.length >= 10 && d.length <= 11) return '55' + d;
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) return d;
+  return null;
+}
+const horaBR = () => Number(new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', hour12: false, timeZone: 'America/Sao_Paulo' }).format(new Date()));
+export const dentroDoHorarioDeAviso = (hora = horaBR()) => hora >= 8 && hora < 20;
+
+export function textoDoAviso(q) {
+  const nome = q.nome ? String(q.nome).split(/\s+/)[0] : '';
+  return `Olá${nome ? ', ' + nome : ''}! Aqui é da Lumia 😊 A sua pergunta no nosso blog foi respondida:\n\n“${q.pergunta}”\n\n${q.resposta}\n\nVeja outros artigos e ferramentas em lumia-marketing.com/blog/ . Se quiser conversar sobre o seu caso, é só responder esta mensagem. (Esta é uma mensagem única sobre a sua pergunta.)`;
+}
+
+// enviar(numero, texto) e injetado pelo servidor (WhatsApp da conta do dono) - assim o teste nunca manda mensagem real
+export async function processarAvisos(enviar, { forcarHorario = false, ehSemWhatsapp = () => false } = {}) {
+  if (!pool) return { enviados: 0 };
+  await tabelasProntas;
+  if (!forcarHorario && !dentroDoHorarioDeAviso()) return { enviados: 0, motivo: 'fora do horario' };
+  const r = await pool.query(`SELECT id, nome, contato, pergunta, resposta, aviso_tentativas FROM blog_perguntas
+                               WHERE aviso_whats = 'pendente' AND status = 'respondida' AND consentiu ORDER BY respondida_em LIMIT 10`);
+  let enviados = 0;
+  for (const q of r.rows) {
+    const numero = normalizarNumero(q.contato);
+    if (!numero) { await pool.query(`UPDATE blog_perguntas SET aviso_whats='sem_numero' WHERE id=$1`, [q.id]); continue; }
+    try {
+      await enviar(numero, textoDoAviso(q));
+      await pool.query(`UPDATE blog_perguntas SET aviso_whats='enviado', aviso_em=now() WHERE id=$1`, [q.id]);
+      enviados++;
+    } catch (err) {
+      if (ehSemWhatsapp(err)) { await pool.query(`UPDATE blog_perguntas SET aviso_whats='sem_whatsapp' WHERE id=$1`, [q.id]); continue; }
+      const t = q.aviso_tentativas + 1;
+      await pool.query(`UPDATE blog_perguntas SET aviso_tentativas=$2, aviso_whats=$3 WHERE id=$1`, [q.id, t, t >= 3 ? 'falhou' : 'pendente']);
+    }
+    await new Promise((ok) => setTimeout(ok, 1500)); // sem rajada
+  }
+  return { enviados };
+}
+
+export async function reenviarAviso(id) {
+  if (!pool) throw new Error('Banco indisponível.');
+  const r = await pool.query(`UPDATE blog_perguntas SET aviso_whats='pendente', aviso_tentativas=0 WHERE id=$1 AND status='respondida' AND consentiu AND contato IS NOT NULL RETURNING id`, [Number(id)]);
+  if (!r.rows.length) throw new Error('Esta pergunta não tem contato autorizado.');
+  return { ok: true };
 }

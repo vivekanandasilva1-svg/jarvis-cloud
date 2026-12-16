@@ -369,7 +369,7 @@ const cabeca = (titulo, desc, url, tipo, extraLd, bodyAttrs = '') => `<!doctype 
 <script type="application/ld+json">${JSON.stringify(extraLd)}</script>
 <style>${css}${cssArt}</style>
 <link rel="stylesheet" href="/blog/blog.css?v=2" />
-<script src="/blog/blog.js?v=2" defer></script>
+<script src="/blog/blog.js?v=3" defer></script>
 </head>
 <body ${bodyAttrs}>
 `;
