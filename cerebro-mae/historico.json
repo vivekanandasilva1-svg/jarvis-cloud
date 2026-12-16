@@ -1936,5 +1936,13 @@
     "tipo": "funcao",
     "titulo": "Blog da Lumia com o primeiro artigo (reduzir faltas em consultas) para trazer visitas do Google",
     "conteudo": "Criado /blog/ e o artigo 'Como reduzir faltas em consultas na clínica: 7 ações que funcionam' (dados estruturados Article e FAQPage, sem estatísticas inventadas, chamada para a Lumia). Os artigos ficam em scripts/gerar-paginas-seo.mjs (lista 'artigos'); rodar o script gera public/blog/*.html, sitemap.xml e robots.txt. Rota /blog/:slug no server.js. Search Console já verificado (tag no index.html) e sitemap enviado; pendente: pedir indexação do artigo e escrever 1 artigo por mês."
+  },
+  {
+    "chave": "plataforma:blog-artigos-2-a-4",
+    "modulo": "plataforma",
+    "data": "2026-12-15",
+    "tipo": "funcao",
+    "titulo": "Blog ganha mais 3 artigos (follow-up de orçamento, atendimento fora do horário, custo por lead)",
+    "conteudo": "Artigos adicionados à lista 'artigos' de scripts/gerar-paginas-seo.mjs (sem estatísticas inventadas; CTA para o WhatsApp com mensagem própria de cada artigo). Sitemap agora com 9 URLs. Pendente: o dono pedir a indexação dos 3 novos no Search Console; seguir com 1 artigo por mês."
   }
 ]
