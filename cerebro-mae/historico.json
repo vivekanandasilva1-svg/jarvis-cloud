@@ -1960,5 +1960,21 @@
     "tipo": "funcao",
     "titulo": "Blog avisa por WhatsApp quem deixou contato quando a pergunta é respondida",
     "conteudo": "Ao responder uma pergunta no painel /blog-admin.html, quem deixou telefone (com autorização marcada) recebe UMA mensagem pelo WhatsApp da conta do dono com a pergunta e a resposta. Só entre 8h e 20h (Brasília; fora disso fica pendente e sai no ciclo de 5 min seguinte), até 3 tentativas, nunca repete. Contato que é e-mail vira 'sem_numero' (o dono responde por lá); número sem WhatsApp é marcado; o painel mostra o status e tem 'Reenviar aviso'. Código em src/blog.js (processarAvisos recebe a função de envio, então os testes usam WhatsApp falso) e rotas em src/server.js. Texto de autorização do formulário agora diz 'avisar uma única vez'. Pendente: nada além de acompanhar as primeiras perguntas reais."
+  },
+  {
+    "chave": "mod:recepcao",
+    "hub": true,
+    "modulo": "recepcao",
+    "tipo": "contexto",
+    "titulo": "Módulo: Recepção Lumia (pré-atendimento e painel da recepção)",
+    "conteudo": "App separado (pasta recepcao-lumia, container recepcao-lumia na VPS, recepcao.lumia-marketing.com). Multi-clínica (Vitaly e outras), vários números de WhatsApp por clínica via Evolution (instâncias com prefixo rc-). Menu de assuntos no WhatsApp, painel com alerta visual e sonoro de paciente esperando e, na fase 3, agenda do Clinicorp com alerta de paciente que saiu sem retorno marcado."
+  },
+  {
+    "chave": "recepcao:fase-1",
+    "modulo": "recepcao",
+    "data": "2026-12-16",
+    "tipo": "funcao",
+    "titulo": "Recepção Lumia fase 1: pré-atendimento com menu, pausa e alerta de espera",
+    "conteudo": "Pedido do dono: app exclusivo da recepção que conecta quantos números forem necessários, mostra o menu 1 a 6 (financeiro, agendar, dúvida do agendamento, tratamento, urgência, outros) a quem fala, pausa o robô ao escolher e deixa a recepcionista assumir, com alerta visual e sonoro se o paciente ficar sem resposta no tempo programado (amarelo, vermelho com som; urgência soa na hora). PORQUE: ninguém pode ficar esperando. Regras: o robô só responde quem fala agora (mensagem com mais de 30 min é ignorada), nunca em grupos, falha do robô manda o paciente para a fila (falha segura), e a resposta da recepcionista pelo celular/WhatsApp Web zera a espera sozinha (o eco das mensagens do próprio robô é reconhecido pelo id). Isolamento por clínica, gestor configura e recepção só opera, o app só toca em instâncias rc- do Evolution. Testado de verdade: criar e apagar número no Evolution e alcance do webhook pela rede interna. PENDENTE: DNS recepcao.lumia-marketing.com e primeiro número real; fase 2 (PDF, imagem, vídeo e áudio por opção do menu); fase 3 (agenda do Clinicorp e alerta de saída sem retorno, testar primeiro só leitura)."
   }
 ]
