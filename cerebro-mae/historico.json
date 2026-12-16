@@ -1992,5 +1992,13 @@
     "tipo": "melhoria",
     "titulo": "Recepção Lumia: alertas em 3 níveis com som persistente e popup, controle por senha e robô que continua opcionalmente",
     "conteudo": "Alertas: amarelo, laranja e vermelho com tempos configuráveis, bip a partir do laranja e SOM PERSISTENTE (alarme contínuo) a partir do tempo escolhido; popup por cima do sistema e aviso do Windows/Mac quando outro programa está na frente (o navegador não consegue ficar por cima de outros programas sem a permissão de avisos; app de desktop seria o próximo passo). Ligar/desligar o alerta: só administrador/gestor; recepção precisa da senha de controle (validada no servidor, 5 tentativas por 10 min, tudo no histórico). Robô: saudação 'Olá, 😄 seja bem-vindo(a) à {clínica}, eu sou a recepcionista digital e vou agilizar seu atendimento.' com nome da clínica configurável e respostas 'Certo, já avisei a nossa recepcionista...'; por padrão para aí; opção de continuar respondendo (IA Haiku, instruções do gestor, regras fixas: sem orientação clínica, preço, horário ou agendamento inventado, nunca em urgência, sai quando a recepcionista responde, limite de respostas por conversa)."
+  },
+  {
+    "chave": "recepcao:gerenciador-clinicas",
+    "modulo": "recepcao",
+    "data": "2026-12-16",
+    "tipo": "funcao",
+    "titulo": "Recepção Lumia: gerenciador de clínicas completo e clínica Vitaly ligada ao Clinicorp",
+    "conteudo": "Em Clínicas (só administrador da plataforma): criar com usuário e senha escolhidos (ou gerada), editar nome, limite de números e ligação com o Clinicorp, trocar a senha do gestor (derruba sessões), ativar/desativar e apagar (digitando o nome; desconecta os números no WhatsApp e some com tudo da clínica). A clínica Vitaly Odontologia (usuário vitaly) já estava criada e foi ligada ao cliente 10 da Lumia (Clinicorp da Vitaly), com os status sugeridos gravados; sincronização DESLIGADA até o dono conferir categorias isentas (avaliação) e ligar. Consulta feita por clique usa a reserva do limite de 25 consultas/hora do Clinicorp (?manual=1 na porta da Lumia); a rotina automática não. A Vitaly acessa toda a integração (agenda do dia, retornos pendentes, configuração de status e categorias) mas não troca o cliente da Lumia (só o administrador)."
   }
 ]
