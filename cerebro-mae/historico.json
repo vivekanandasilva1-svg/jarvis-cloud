@@ -1976,5 +1976,21 @@
     "tipo": "funcao",
     "titulo": "Recepção Lumia fase 1: pré-atendimento com menu, pausa e alerta de espera",
     "conteudo": "Pedido do dono: app exclusivo da recepção que conecta quantos números forem necessários, mostra o menu 1 a 6 (financeiro, agendar, dúvida do agendamento, tratamento, urgência, outros) a quem fala, pausa o robô ao escolher e deixa a recepcionista assumir, com alerta visual e sonoro se o paciente ficar sem resposta no tempo programado (amarelo, vermelho com som; urgência soa na hora). PORQUE: ninguém pode ficar esperando. Regras: o robô só responde quem fala agora (mensagem com mais de 30 min é ignorada), nunca em grupos, falha do robô manda o paciente para a fila (falha segura), e a resposta da recepcionista pelo celular/WhatsApp Web zera a espera sozinha (o eco das mensagens do próprio robô é reconhecido pelo id). Isolamento por clínica, gestor configura e recepção só opera, o app só toca em instâncias rc- do Evolution. Testado de verdade: criar e apagar número no Evolution e alcance do webhook pela rede interna. PENDENTE: DNS recepcao.lumia-marketing.com e primeiro número real; fase 2 (PDF, imagem, vídeo e áudio por opção do menu); fase 3 (agenda do Clinicorp e alerta de saída sem retorno, testar primeiro só leitura)."
+  },
+  {
+    "chave": "recepcao:fase-3-agenda-clinicorp",
+    "modulo": "recepcao",
+    "data": "2026-12-16",
+    "tipo": "funcao",
+    "titulo": "Recepção Lumia fase 3: agenda do Clinicorp e alerta de paciente que saiu sem retorno marcado",
+    "conteudo": "Pedido do dono: o paciente em tratamento só sai da clínica com o próximo retorno marcado (exceto a última consulta). O app lê a agenda do dia no Clinicorp pela porta nova da Lumia (/api/recepcao-digital/agenda, só leitura, chave própria RECEPCAO_DIGITAL_API_KEY, só clientes liberados em RECEPCAO_DIGITAL_TENANTS; Vitaly = cliente 10) com UMA consulta que traz o dia e os agendamentos futuros, cache de 2 min e rotina automática que respeita a reserva do limite de 25 consultas por hora do Clinicorp. Status reais da Vitaly: 1-Confirmado, 2-Em espera, 3-Em atendimento, 4-Atendido, 5-Atrasado, 6-Ligar, 7-Prótese pendente, 8-Faltou. Regra: Atendido + nenhuma consulta de amanhã em diante = retorno pendente, com alerta sonoro/visual (cores, persistente, popup) próprio e tempos configuráveis; some sozinho quando o retorno aparece no Clinicorp; 'Última consulta' dispensa; pendências antigas expiram em 30 dias; quem chega hoje com pendência de outro dia é sinalizado. Só o administrador da plataforma liga a clínica a um cliente da Lumia. PENDENTE: fase 2 (arquivos nas opções do menu), relatório diário de quem saiu sem retorno, e o conhecido limite de que a Lumia e a Recepção dividem a mesma cota do Clinicorp."
+  },
+  {
+    "chave": "recepcao:alertas-e-robo",
+    "modulo": "recepcao",
+    "data": "2026-12-16",
+    "tipo": "melhoria",
+    "titulo": "Recepção Lumia: alertas em 3 níveis com som persistente e popup, controle por senha e robô que continua opcionalmente",
+    "conteudo": "Alertas: amarelo, laranja e vermelho com tempos configuráveis, bip a partir do laranja e SOM PERSISTENTE (alarme contínuo) a partir do tempo escolhido; popup por cima do sistema e aviso do Windows/Mac quando outro programa está na frente (o navegador não consegue ficar por cima de outros programas sem a permissão de avisos; app de desktop seria o próximo passo). Ligar/desligar o alerta: só administrador/gestor; recepção precisa da senha de controle (validada no servidor, 5 tentativas por 10 min, tudo no histórico). Robô: saudação 'Olá, 😄 seja bem-vindo(a) à {clínica}, eu sou a recepcionista digital e vou agilizar seu atendimento.' com nome da clínica configurável e respostas 'Certo, já avisei a nossa recepcionista...'; por padrão para aí; opção de continuar respondendo (IA Haiku, instruções do gestor, regras fixas: sem orientação clínica, preço, horário ou agendamento inventado, nunca em urgência, sai quando a recepcionista responde, limite de respostas por conversa)."
   }
 ]

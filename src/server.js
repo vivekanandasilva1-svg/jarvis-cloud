@@ -67,6 +67,7 @@ import * as cerebro from './cerebro.js';
 import { router as cerebroMcpRouter } from './cerebroMcp.js';
 import { router as ocaRouter } from './oca.js';
 import { router as sonarDigitalRouter } from './sonarDigital.js';
+import { router as recepcaoDigitalRouter } from './recepcaoDigital.js';
 
 const execAsync = promisify(exec);
 
@@ -139,6 +140,8 @@ app.use(cerebroMcpRouter);
 app.use(ocaRouter);
 // porta do app Sonar Digital Lumia (gestor de trafego): chave propria SONAR_DIGITAL_API_KEY, so leitura no Meta (ver sonarDigital.js)
 app.use(sonarDigitalRouter);
+// porta do app Recepcao Lumia (painel da recepcao): chave propria RECEPCAO_DIGITAL_API_KEY, so LEITURA da agenda do Clinicorp dos clientes liberados (ver recepcaoDigital.js)
+app.use(recepcaoDigitalRouter);
 
 app.use(async (req, res, next) => {
   if (!process.env.SESSION_SECRET) return next(); // sem auth configurada, roda aberto (dev local sem Postgres)
