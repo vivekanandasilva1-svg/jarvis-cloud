@@ -2092,5 +2092,13 @@
     "tipo": "melhoria",
     "titulo": "Oca: tutorial de Roteiros regravado para as clinicas (Yumi, novo PDF e aviso de roteiro pronto)",
     "conteudo": "Pedido do dono: atualizar os tutoriais da aba Tutoriais (voltados as CLINICAS, nao ao dono) porque o Oca mudou. O tutorial de Roteiros foi regravado (3:35, 13 capitulos): mostra o pedido, a Yumi trabalhando, o roteiro novo em PDF (gancho, linha do tempo, guia de gravacao), a avaliacao que ensina a Yumi e o aviso de roteiro pronto no WhatsApp. A apresentacao em video tambem cita a Yumi. Agenda Anual e IA Ads ficaram como estavam (a tela da clinica nao mudou) e o dono confirmou que estao ok. PORQUE: o tutorial antigo mostrava um fluxo que mudou; houve um mal-entendido inicial (fiz videos so para o dono) e foram descartados, nao publicados. Publicado no Oca com backup do banco e imagem de volta guardada. PENDENTE: nada alem de refazer se o dono pedir outra mudanca; a tela autenticada em producao nao foi conferida por mim."
+  },
+  {
+    "chave": "recepcao:fase-2-arquivos",
+    "modulo": "recepcao",
+    "data": "2026-12-16",
+    "tipo": "funcao",
+    "titulo": "Recepção Lumia fase 2: arquivos (PDF, imagem, vídeo e áudio) nas opções do menu",
+    "conteudo": "O gestor anexa até 5 arquivos a cada opção do menu (PDF 25 MB, imagem 10 MB, vídeo 30 MB, áudio 16 MB; cota de 500 MB por clínica) com legenda opcional, e o robô envia depois do texto 'Certo, já avisei a nossa recepcionista...', na ordem de envio (áudio vai como nota de voz). PORQUE: o dono quer que o atendimento automático já entregue o material (formas de pagamento, vídeo de implantes, etc.) enquanto a recepcionista não chega; os PDFs poderão ser ajustados depois. Regras: só o gestor anexa/remove (recepção só vê), tipo conferido pelos bytes do arquivo, upload por stream, cada clínica só vê os seus, arquivos presos a um id estável da opção (não à numeração), opção removida apaga os arquivos dela, clínica apagada apaga os arquivos do disco; se um arquivo falhar os outros seguem e a recepção continua sendo avisada. PENDENTE: teste com WhatsApp real (enviar PDF/áudio/vídeo para um paciente de teste) e, se o dono quiser, arquivos também na saudação."
   }
 ]
