@@ -137,7 +137,7 @@ ${p.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></
 <div class="mais"><a href="/conheca">Conhecer a Lumia completa</a>${outras}</div>
 </div></section>
 </main>
-<footer><div class="wrap"><a href="/conheca">Lumia</a><a href="/privacidade.html">Privacidade</a><a href="/">Entrar</a><div style="margin-top:8px">© ${new Date().getFullYear()} Lumia · lumia-marketing.com</div></div></footer>
+<footer><div class="wrap"><a href="/conheca">Lumia</a><a href="/blog/">Blog</a><a href="/privacidade.html">Privacidade</a><a href="/">Entrar</a><div style="margin-top:8px">© ${new Date().getFullYear()} Lumia · lumia-marketing.com</div></div></footer>
 <script>
 (()=>{const d=${JSON.stringify(p.dores.map((x) => x[1]))};const r=document.getElementById('resp');const cs=[...document.querySelectorAll('.chip')];
 cs.forEach((c)=>c.addEventListener('click',()=>{cs.forEach((x)=>x.setAttribute('aria-pressed',x===c?'true':'false'));r.innerHTML='';const b=document.createElement('b');b.textContent='Com a Lumia: ';r.append(b,document.createTextNode(d[Number(c.dataset.i)]));}));})();
@@ -148,8 +148,80 @@ cs.forEach((c)=>c.addEventListener('click',()=>{cs.forEach((x)=>x.setAttribute('
   fs.writeFileSync(path.join(raiz, `${p.slug}.html`), html, 'utf8');
 }
 
-const urls = ['conheca', ...paginas.map((p) => p.slug)];
+
+// ---------- blog ----------
+const artigos = [
+  {
+    slug: 'como-reduzir-faltas-em-consultas-na-clinica',
+    titulo: 'Como reduzir faltas em consultas na clínica: 7 ações que funcionam',
+    desc: 'Faltas em consulta custam caro para a clínica. Veja 7 ações práticas para reduzir o não comparecimento, com lembretes no WhatsApp, remarcação fácil e contato com quem faltou.',
+    data: '2026-12-15',
+    min: 5,
+    intro: 'Paciente que marca e não aparece deixa um horário vazio, atrasa a agenda do dia e é receita que não volta. A boa notícia é que boa parte das faltas é esquecimento ou imprevisto, e dá para reduzir com processo simples. Estas são 7 ações que qualquer clínica pode aplicar.',
+    secoes: [
+      ['1. Confirme a consulta antes do dia', ['Mande uma mensagem de confirmação 1 a 2 dias antes e outra poucas horas antes. Deixe claro o dia, o horário, o profissional e o endereço, e peça uma resposta curta como "1 para confirmar, 2 para remarcar".', 'Quem responde "confirmo" assume o compromisso. Quem não responde vira alvo de uma ligação ou de um segundo contato da recepção.']],
+      ['2. Facilite remarcar', ['Muita falta é de quem queria vir, mas surgiu um compromisso e ficou sem graça de avisar. Deixe explícito que remarcar é fácil, e responda rápido quando alguém pedir.', 'Se a pessoa precisa esperar até o dia seguinte para remarcar, ela tende a sumir. Atendimento no WhatsApp 24 horas resolve isso.']],
+      ['3. Use mensagens curtas e pessoais', ['Texto longo e frio é ignorado. Use o nome do paciente, o nome do profissional e uma frase simples. Evite parecer cobrança.']],
+      ['4. Tenha uma lista de espera', ['Quando alguém cancela com antecedência, o horário pode ser oferecido a quem está esperando. Assim a falta deixa de ser perda total.']],
+      ['5. Fale com quem faltou no mesmo dia', ['Entre em contato com o paciente que não veio ainda no dia da consulta, com tom acolhedor, e ofereça um novo horário. Quanto mais tempo passa, menor a chance de voltar.']],
+      ['6. Reforce o valor da consulta', ['Explique no agendamento por que a consulta importa e o que será feito, principalmente em tratamentos em etapas. Quem entende o motivo falta menos.']],
+      ['7. Meça sua taxa de faltas', ['Calcule: faltas no período dividido pelo total de consultas agendadas. Acompanhe por mês e por profissional. Sem medir, não dá para saber se as ações estão funcionando.']]
+    ],
+    lumia: 'Na Lumia, esse processo roda sozinho: ela guarda a consulta agendada no Clinicorp, manda lembretes antes do dia, atende no WhatsApp quando o paciente quer remarcar e retoma o contato com quem faltou, com intervalo e horário que você define. A sua equipe só entra quando a conversa pede uma pessoa.',
+    faq: [
+      ['Qual é uma taxa de faltas considerada boa?', 'Varia por especialidade e região, então compare principalmente com a sua própria clínica ao longo dos meses. O importante é medir e ver a taxa cair depois das ações.'],
+      ['Lembrete automático no WhatsApp funciona?', 'Em geral sim, porque a pessoa vê a mensagem rápido e pode responder na hora. O texto curto, com nome e horário, costuma funcionar melhor.']
+    ]
+  }
+];
+
+const cssArt = `.artigo{max-width:720px;margin:0 auto;padding:40px 20px}.artigo h1{font-size:clamp(28px,4.4vw,40px);line-height:1.15;margin:0 0 10px}.meta{color:var(--dim);font-size:14px;margin-bottom:22px}.artigo h2{text-align:left;font-size:22px;margin:30px 0 10px}.artigo p{color:#d6d4cd;margin:0 0 14px;font-size:17px}.caixa{border:1px solid var(--bo);border-radius:16px;padding:18px 20px;background:var(--fundo-2);margin:28px 0}.lista-art{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:16px}.lista-art a{display:block;background:var(--card);border:1px solid var(--borda);border-radius:16px;padding:18px;text-decoration:none}.lista-art a:hover{border-color:var(--ouro)}.lista-art small{color:var(--dim)}`;
+const topo = (zapMsg) => `<header><div class="wrap"><a class="marca" href="/conheca"><img src="/login-logo.png" alt="" />LUMIA</a><a class="btn btn-ouro" href="https://wa.me/${ZAP}?text=${encodeURIComponent(zapMsg)}" target="_blank" rel="noopener">Falar com a Lumia</a></div></header>`;
+const rodape = `<footer><div class="wrap"><a href="/conheca">Lumia</a><a href="/blog/">Blog</a><a href="/privacidade.html">Privacidade</a><a href="/">Entrar</a><div style="margin-top:8px">© ${new Date().getFullYear()} Lumia · lumia-marketing.com</div></div></footer>`;
+const cabeca = (titulo, desc, url, tipo, extraLd) => `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${esc(titulo)}</title>
+<meta name="description" content="${esc(desc)}" />
+<link rel="canonical" href="${url}" />
+<meta name="robots" content="index,follow,max-image-preview:large" />
+<meta property="og:type" content="${tipo}" /><meta property="og:site_name" content="Lumia" /><meta property="og:locale" content="pt_BR" />
+<meta property="og:title" content="${esc(titulo)}" /><meta property="og:description" content="${esc(desc)}" />
+<meta property="og:url" content="${url}" /><meta property="og:image" content="${SITE}/login-logo.png" />
+<meta name="theme-color" content="#1c1d20" /><link rel="icon" href="/icon.svg" />
+<script type="application/ld+json">${JSON.stringify(extraLd)}</script>
+<style>${css}${cssArt}</style>
+</head>
+<body>
+`;
+fs.mkdirSync(path.join(raiz, 'blog'), { recursive: true });
+for (const a of artigos) {
+  const url = `${SITE}/blog/${a.slug}`;
+  const ld = [
+    { '@context': 'https://schema.org', '@type': 'Article', headline: a.titulo, description: a.desc, datePublished: a.data, dateModified: a.data, inLanguage: 'pt-BR', mainEntityOfPage: url, author: { '@type': 'Organization', name: 'Lumia' }, publisher: { '@type': 'Organization', name: 'Lumia', logo: { '@type': 'ImageObject', url: `${SITE}/login-logo.png` } } },
+    { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: a.faq.map(([q, r]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: r } })) }
+  ];
+  const html = cabeca(`${a.titulo} | Lumia`, a.desc, url, 'article', ld) + topo('Olá! Li o artigo sobre faltas em consultas e quero conhecer a Lumia.') + `<main><article class="artigo">
+<h1>${esc(a.titulo)}</h1>
+<div class="meta">Por Lumia · ${a.data.split('-').reverse().join('/')} · ${a.min} min de leitura</div>
+<p>${esc(a.intro)}</p>
+${a.secoes.map(([h, ps]) => `<h2>${esc(h)}</h2>\n${ps.map((t) => `<p>${esc(t)}</p>`).join('\n')}`).join('\n')}
+<div class="caixa"><h2 style="margin-top:0">Como a Lumia ajuda</h2><p>${esc(a.lumia)}</p>
+<a class="btn btn-ouro" href="https://wa.me/${ZAP}?text=${encodeURIComponent('Olá! Quero reduzir as faltas na minha clínica com a Lumia.')}" target="_blank" rel="noopener">Quero ver a Lumia funcionando</a></div>
+<h2>Perguntas frequentes</h2>
+${a.faq.map(([q, r]) => `<details><summary>${esc(q)}</summary><p>${esc(r)}</p></details>`).join('\n')}
+<p style="margin-top:26px"><a href="/crm-para-clinicas" style="color:var(--oc)">Conheça o CRM para clínicas da Lumia →</a></p>
+</article></main>
+` + rodape + `\n</body>\n</html>\n`;
+  fs.writeFileSync(path.join(raiz, 'blog', `${a.slug}.html`), html, 'utf8');
+}
+const ldIdx = [{ '@context': 'https://schema.org', '@type': 'Blog', name: 'Blog da Lumia', url: `${SITE}/blog/`, inLanguage: 'pt-BR' }];
+fs.writeFileSync(path.join(raiz, 'blog', 'index.html'), cabeca('Blog da Lumia: atendimento, CRM e marketing para clínicas', 'Artigos práticos sobre atendimento no WhatsApp, CRM, follow-up e marketing para clínicas e empresas.', `${SITE}/blog/`, 'website', ldIdx) + topo('Olá! Quero conhecer a Lumia.') + `<main><div class="artigo"><h1>Blog da <span class="ouro">Lumia</span></h1><p>Conteúdo prático para clínicas e empresas que atendem pelo WhatsApp.</p><div class="lista-art">${artigos.map((a) => `<a href="/blog/${a.slug}"><b>${esc(a.titulo)}</b><br><small>${a.min} min de leitura</small></a>`).join('')}</div></div></main>\n` + rodape + `\n</body>\n</html>\n`, 'utf8');
+
+const urls = ['conheca', ...paginas.map((p) => p.slug), 'blog/', ...artigos.map((a) => `blog/${a.slug}`)];
 const hoje = new Date().toISOString().slice(0, 10);
 fs.writeFileSync(path.join(raiz, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${hoje}</lastmod></url>`).join('\n')}\n</urlset>\n`, 'utf8');
-fs.writeFileSync(path.join(raiz, 'robots.txt'), `User-agent: *\nAllow: /conheca\nAllow: /crm-para-clinicas\nAllow: /ia-para-whatsapp-de-clinicas\nAllow: /crm-para-empresas\nAllow: /privacidade.html\nDisallow: /api/\nDisallow: /indicacao/\nDisallow: /proposta\n\nSitemap: ${SITE}/sitemap.xml\n`, 'utf8');
+fs.writeFileSync(path.join(raiz, 'robots.txt'), `User-agent: *\nAllow: /conheca\nAllow: /crm-para-clinicas\nAllow: /ia-para-whatsapp-de-clinicas\nAllow: /crm-para-empresas\nAllow: /blog/\nAllow: /privacidade.html\nDisallow: /api/\nDisallow: /indicacao/\nDisallow: /proposta\n\nSitemap: ${SITE}/sitemap.xml\n`, 'utf8');
 console.log('ok', urls.length);

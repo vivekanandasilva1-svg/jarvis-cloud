@@ -3,6 +3,7 @@ Allow: /conheca
 Allow: /crm-para-clinicas
 Allow: /ia-para-whatsapp-de-clinicas
 Allow: /crm-para-empresas
+Allow: /blog/
 Allow: /privacidade.html
 Disallow: /api/
 Disallow: /indicacao/

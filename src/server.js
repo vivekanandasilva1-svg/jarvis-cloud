@@ -432,6 +432,7 @@ app.use(express.static(PUBLIC_DIR));
 // landing page publica de venda (public/conheca.html) com endereco curto
 app.get('/conheca', (req, res) => res.sendFile('conheca.html', { root: PUBLIC_DIR }));
 // paginas de venda por palavra-chave (SEO), geradas por scripts/gerar-paginas-seo.mjs
+app.get('/blog/:slug', (req, res, next) => (/^[a-z0-9-]+$/.test(req.params.slug) ? res.sendFile('blog/' + req.params.slug + '.html', { root: PUBLIC_DIR }, (e) => e && next()) : next()));
 for (const slug of ['crm-para-clinicas', 'ia-para-whatsapp-de-clinicas', 'crm-para-empresas']) {
   app.get('/' + slug, (req, res) => res.sendFile(slug + '.html', { root: PUBLIC_DIR }));
 }
