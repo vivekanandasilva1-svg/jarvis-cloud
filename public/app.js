@@ -6554,6 +6554,7 @@ async function sinoChamar(metodo, caminho, corpo) {
 
 function sinoExecutarAcao(item) {
   if (item.acao?.tipo === 'contato') sinoAbrirContato(item.acao.id);
+  if (item.acao?.tipo === 'link' && /^\/[a-z0-9-]+\.html$/.test(item.acao.url || '')) window.open(item.acao.url, '_blank');
 }
 
 function sinoCriarBotao(rotulo, titulo, aoClicar) {

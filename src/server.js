@@ -43,6 +43,7 @@ import * as followUpInteligente from './followUpInteligente.js';
 import * as lembretesConsulta from './lembretesConsulta.js';
 import * as funilFU from './funilFollowUp.js';
 import * as indicacoes from './indicacoes.js';
+import * as blog from './blog.js';
 import * as resgate from './resgate.js';
 import * as orcAbertos from './orcAbertos.js';
 import * as retorno from './retorno.js';
@@ -161,7 +162,9 @@ app.use(async (req, res, next) => {
     // e o proprio Vivekananda direto no navegador, e quem le o link e o cliente em potencial
     req.path.startsWith('/api/propostas') ||
     // formulario publico de indicacao (link da clinica, protegido por token longo + honeypot + limite por IP)
-    req.path.startsWith('/api/publico/indicacao/')
+    req.path.startsWith('/api/publico/indicacao/') ||
+    // perguntas e respostas do blog publico (marketing da Lumia): honeypot + limite por IP no proprio modulo
+    req.path.startsWith('/api/publico/blog/')
   ) return next();
 
   // /api/agenda/google/conectar e navegacao de pagina de verdade (o navegador redireciona pro
@@ -454,6 +457,28 @@ app.post('/api/publico/indicacao/:token', async (req, res) => {
   } catch (err) {
     res.status(400).json({ erro: err.message });
   }
+});
+
+// ---------- Blog publico: perguntas dos visitantes (public/blog/*) e painel do dono (public/blog-admin.html) ----------
+app.get('/api/publico/blog/perguntas', async (req, res) => {
+  try { res.json({ perguntas: await blog.listarPublicas() }); } catch (err) { res.status(500).json({ erro: 'Erro inesperado.' }); }
+});
+app.post('/api/publico/blog/perguntas', async (req, res) => {
+  try { res.json(await blog.registrarPergunta(req.body || {}, req.ip)); } catch (err) { res.status(400).json({ erro: err.message }); }
+});
+async function exigirDonoDoBlog(req, res) {
+  const tenant = await tenants.obterPorId(req.tenantId).catch(() => null);
+  if (!tenant?.super_admin || req.operadorId > 0) { res.status(403).json({ erro: 'Só o administrador responde o blog.' }); return false; }
+  return true;
+}
+app.get('/api/blog-admin/perguntas', async (req, res) => {
+  try { if (!(await exigirDonoDoBlog(req, res))) return; res.json({ perguntas: await blog.listarAdmin(req.query.status) }); } catch (err) { res.status(500).json({ erro: err.message }); }
+});
+app.post('/api/blog-admin/perguntas/:id/responder', async (req, res) => {
+  try { if (!(await exigirDonoDoBlog(req, res))) return; res.json(await blog.responder(req.params.id, req.body?.resposta, req.body?.publicar)); } catch (err) { res.status(400).json({ erro: err.message }); }
+});
+app.post('/api/blog-admin/perguntas/:id/ocultar', async (req, res) => {
+  try { if (!(await exigirDonoDoBlog(req, res))) return; res.json(await blog.ocultar(req.params.id, req.body?.oculta !== false)); } catch (err) { res.status(400).json({ erro: err.message }); }
 });
 
 // ---------- Proposta comercial (public/proposta.html) - link curto por id em vez de query string ----------
@@ -3947,6 +3972,15 @@ app.get('/api/notificacoes', async (req, res) => {
     for (const f of faltas) {
       const [, mes, dia] = (f.data || '').split('-');
       itens.push({ chave: `falta:${f.paciente}:${f.data}:${f.hora}`, tipo: 'falta', gravidade: 'normal', titulo: `❌ Falta: ${f.paciente || 'Paciente'}`, detalhe: `faltou em ${dia}/${mes} ${f.hora || ''} - vale tentar reagendar` });
+    }
+    // perguntas novas do blog publico: so o dono (super_admin) responde
+    if (!(req.operadorId > 0)) {
+      const donoDoBlog = await tenants.obterPorId(req.tenantId).catch(() => null);
+      if (donoDoBlog?.super_admin) {
+        for (const q of await blog.pendentes().catch(() => [])) {
+          itens.push({ chave: `blog:${q.id}`, tipo: 'blog', gravidade: 'normal', titulo: '❓ Pergunta nova no blog', detalhe: q.pergunta, acao: { tipo: 'link', url: '/blog-admin.html' }, quando: q.criado_em });
+        }
+      }
     }
     const lista = await notificacoesApp.sincronizar(req.tenantId, req.operadorId > 0 ? req.operadorId : 0, itens);
     const naoVistas = lista.filter((i) => !i.lida).length;

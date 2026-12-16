@@ -6,6 +6,7 @@ Allow: /crm-para-empresas
 Allow: /blog/
 Allow: /privacidade.html
 Disallow: /api/
+Disallow: /blog-admin.html
 Disallow: /indicacao/
 Disallow: /proposta
 

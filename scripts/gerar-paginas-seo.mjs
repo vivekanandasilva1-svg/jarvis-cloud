@@ -353,7 +353,7 @@ const artigos = [
 const cssArt = `.artigo{max-width:720px;margin:0 auto;padding:40px 20px}.artigo h1{font-size:clamp(28px,4.4vw,40px);line-height:1.15;margin:0 0 10px}.meta{color:var(--dim);font-size:14px;margin-bottom:22px}.artigo h2{text-align:left;font-size:22px;margin:30px 0 10px}.artigo p{color:#d6d4cd;margin:0 0 14px;font-size:17px}.caixa{border:1px solid var(--bo);border-radius:16px;padding:18px 20px;background:var(--fundo-2);margin:28px 0}.lista-art{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:16px}.lista-art a{display:block;background:var(--card);border:1px solid var(--borda);border-radius:16px;padding:18px;text-decoration:none}.lista-art a:hover{border-color:var(--ouro)}.lista-art small{color:var(--dim)}`;
 const topo = (zapMsg) => `<header><div class="wrap"><a class="marca" href="/conheca"><img src="/login-logo.png" alt="" />LUMIA</a><a class="btn btn-ouro" href="https://wa.me/${ZAP}?text=${encodeURIComponent(zapMsg)}" target="_blank" rel="noopener">Falar com a Lumia</a></div></header>`;
 const rodape = `<footer><div class="wrap"><a href="/conheca">Lumia</a><a href="/blog/">Blog</a><a href="/privacidade.html">Privacidade</a><a href="/">Entrar</a><div style="margin-top:8px">© ${new Date().getFullYear()} Lumia · lumia-marketing.com</div></div></footer>`;
-const cabeca = (titulo, desc, url, tipo, extraLd) => `<!doctype html>
+const cabeca = (titulo, desc, url, tipo, extraLd, bodyAttrs = '') => `<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8" />
@@ -368,9 +368,31 @@ const cabeca = (titulo, desc, url, tipo, extraLd) => `<!doctype html>
 <meta name="theme-color" content="#1c1d20" /><link rel="icon" href="/icon.svg" />
 <script type="application/ld+json">${JSON.stringify(extraLd)}</script>
 <style>${css}${cssArt}</style>
+<link rel="stylesheet" href="/blog/blog.css?v=2" />
+<script src="/blog/blog.js?v=2" defer></script>
 </head>
-<body>
+<body ${bodyAttrs}>
 `;
+
+const extrasArt = {
+  'como-reduzir-faltas-em-consultas-na-clinica': { cat: 'Agenda e faltas', ferramenta: 'faltas', quiz: [
+    { p: 'Quando enviar a confirmação da consulta?', ops: ['Só no dia, na hora da consulta', '1 a 2 dias antes e de novo poucas horas antes', 'Nunca, para não incomodar'], certa: 1, expl: 'Dois lembretes, com tempo para remarcar e outro perto do horário, funcionam melhor.' },
+    { p: 'O que fazer com quem faltou?', ops: ['Esquecer o paciente', 'Contato acolhedor no mesmo dia oferecendo novo horário', 'Cobrar de forma firme'], certa: 1, expl: 'Quanto mais tempo passa, menor a chance de a pessoa voltar.' }] },
+  'follow-up-de-orcamento-na-clinica': { cat: 'Vendas e orçamentos', ferramenta: 'followup', quiz: [
+    { p: 'Qual é a melhor cadência de follow-up?', ops: ['Uma mensagem só', 'Sequência curta, espaçada em dias, com conteúdo diferente', 'Várias mensagens por dia'], certa: 1, expl: 'Espaçar e variar o conteúdo evita parecer insistência.' },
+    { p: 'O que fazer quando o paciente responde?', ops: ['Continuar mandando a sequência', 'Parar o automático e seguir a conversa', 'Apagar o contato'], certa: 1, expl: 'A conversa passa a ser normal, e quem pede para parar nunca mais recebe.' }] },
+  'atendimento-whatsapp-clinica-fora-do-horario': { cat: 'Atendimento', ferramenta: 'horario', quiz: [
+    { p: 'O que costuma pesar mais no primeiro contato?', ops: ['Resposta rápida', 'Texto bem longo', 'Muitos emojis'], certa: 0, expl: 'O primeiro retorno costuma pesar mais do que o preço.' },
+    { p: 'Mensagens ativas (como follow-up) devem sair...', ops: ['A qualquer hora', 'Numa janela de horário razoável, evitando madrugada', 'Só de madrugada'], certa: 1, expl: 'Responder a quem chamou é diferente de abordar por iniciativa da clínica.' }] },
+  'custo-por-lead-clinica-como-medir-retorno-do-anuncio': { cat: 'Anúncios e resultados', ferramenta: 'cpl', quiz: [
+    { p: 'Custo por lead baixo significa anúncio bom?', ops: ['Sempre', 'Nem sempre: importa quantos agendam e fecham', 'Nunca'], certa: 1, expl: 'Um lead barato que não agenda pode sair mais caro no fim.' },
+    { p: 'Por que registrar a origem de cada lead?', ops: ['Para comparar quais campanhas realmente trazem pacientes', 'Para enfeitar o relatório', 'Não serve para nada'], certa: 0, expl: 'Sem a origem não dá para comparar o que funciona.' }] }
+};
+for (const a of artigos) Object.assign(a, extrasArt[a.slug] || { cat: 'Atendimento', quiz: [] });
+const promoHtml = `<section class="promo" aria-label="Novidades da Lumia">
+<div class="cx"><span class="tag">NOVIDADE</span><h3>Lumia: CRM com IA para clínicas e empresas</h3><p>Atende no WhatsApp e no Instagram 24h, agenda, faz follow-up e mostra de qual anúncio vem cada lead.</p><a class="btn-s" href="/conheca">Conhecer a Lumia</a></div>
+<div class="cx"><span class="tag">BÔNUS</span><h3>Oca Digital: roteiros, agenda anual e IA Ads</h3><p>Área exclusiva da sua clínica, com roteiros de vídeo prontos, datas e eventos do ano e uma IA para entender seus anúncios. Bônus para clientes da Lumia.</p><a class="btn-s" href="/conheca#bonus">Ver o bônus</a></div>
+</section>`;
 fs.mkdirSync(path.join(raiz, 'blog'), { recursive: true });
 for (const a of artigos) {
   const url = `${SITE}/blog/${a.slug}`;
@@ -378,25 +400,42 @@ for (const a of artigos) {
     { '@context': 'https://schema.org', '@type': 'Article', headline: a.titulo, description: a.desc, datePublished: a.data, dateModified: a.data, inLanguage: 'pt-BR', mainEntityOfPage: url, author: { '@type': 'Organization', name: 'Lumia' }, publisher: { '@type': 'Organization', name: 'Lumia', logo: { '@type': 'ImageObject', url: `${SITE}/login-logo.png` } } },
     { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: a.faq.map(([q, r]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: r } })) }
   ];
-  const html = cabeca(`${a.titulo} | Lumia`, a.desc, url, 'article', ld) + topo(`Olá! Li o artigo "${a.titulo}" e quero conhecer a Lumia.`) + `<main><article class="artigo">
+  const html = cabeca(`${a.titulo} | Lumia`, a.desc, url, 'article', ld, `data-pagina="artigo" data-slug="${a.slug}"`) + topo(`Olá! Li o artigo "${a.titulo}" e quero conhecer a Lumia.`) + `<main><article class="artigo">
 <h1>${esc(a.titulo)}</h1>
 <div class="meta">Por Lumia · ${a.data.split('-').reverse().join('/')} · ${a.min} min de leitura</div>
 <p>${esc(a.intro)}</p>
 ${a.secoes.map(([h, ps]) => `<h2>${esc(h)}</h2>\n${ps.map((t) => `<p>${esc(t)}</p>`).join('\n')}`).join('\n')}
+<span id="fim-artigo"></span>
 <div class="caixa"><h2 style="margin-top:0">Como a Lumia ajuda</h2><p>${esc(a.lumia)}</p>
 <a class="btn btn-ouro" href="https://wa.me/${ZAP}?text=${encodeURIComponent(a.zap || 'Olá! Quero conhecer a Lumia.')}" target="_blank" rel="noopener">Quero ver a Lumia funcionando</a></div>
 <h2>Perguntas frequentes</h2>
 ${a.faq.map(([q, r]) => `<details><summary>${esc(q)}</summary><p>${esc(r)}</p></details>`).join('\n')}
+<div id="blog-extras" data-ferramenta="${a.ferramenta || ''}" data-quiz="${esc(JSON.stringify(a.quiz || []))}"></div>
+${promoHtml}
 <p style="margin-top:26px"><a href="/crm-para-clinicas" style="color:var(--oc)">Conheça o CRM para clínicas da Lumia →</a></p>
 </article></main>
 ` + rodape + `\n</body>\n</html>\n`;
   fs.writeFileSync(path.join(raiz, 'blog', `${a.slug}.html`), html, 'utf8');
 }
 const ldIdx = [{ '@context': 'https://schema.org', '@type': 'Blog', name: 'Blog da Lumia', url: `${SITE}/blog/`, inLanguage: 'pt-BR' }];
-fs.writeFileSync(path.join(raiz, 'blog', 'index.html'), cabeca('Blog da Lumia: atendimento, CRM e marketing para clínicas', 'Artigos práticos sobre atendimento no WhatsApp, CRM, follow-up e marketing para clínicas e empresas.', `${SITE}/blog/`, 'website', ldIdx) + topo('Olá! Quero conhecer a Lumia.') + `<main><div class="artigo"><h1>Blog da <span class="ouro">Lumia</span></h1><p>Conteúdo prático para clínicas e empresas que atendem pelo WhatsApp.</p><div class="lista-art">${artigos.map((a) => `<a href="/blog/${a.slug}"><b>${esc(a.titulo)}</b><br><small>${a.min} min de leitura</small></a>`).join('')}</div></div></main>\n` + rodape + `\n</body>\n</html>\n`, 'utf8');
+const cats = ['todas', ...new Set(artigos.map((a) => a.cat))];
+const idxHtml = cabeca('Blog da Lumia: atendimento, CRM e marketing para clínicas', 'Artigos práticos, ferramentas e quizzes sobre atendimento no WhatsApp, CRM, follow-up e marketing para clínicas e empresas. Pergunte e ganhe nível lendo.', `${SITE}/blog/`, 'website', ldIdx, 'data-pagina="indice"') + topo('Olá! Quero conhecer a Lumia.') + `<main><div class="artigo" style="max-width:920px">
+<h1>Blog da <span class="ouro">Lumia</span></h1>
+<p>Conteúdo prático, ferramentas e quizzes para clínicas e empresas que atendem pelo WhatsApp. Leia, teste, pergunte e suba de nível.</p>
+${promoHtml}
+<div class="busca"><input id="blog-busca" type="search" placeholder="Buscar artigos..." aria-label="Buscar artigos" /></div>
+<div class="cats">${cats.map((c, k) => `<button class="cat" type="button" data-cat="${esc(c)}" aria-pressed="${k === 0}">${c === 'todas' ? 'Todas' : esc(c)}</button>`).join('')}</div>
+<div class="lista-art">${artigos.map((a) => `<a href="/blog/${a.slug}" data-slug="${a.slug}" data-cat="${esc(a.cat)}" data-txt="${esc((a.titulo + ' ' + a.desc + ' ' + a.cat).toLowerCase())}"><span class="cat-tag">${esc(a.cat)}</span><br><b>${esc(a.titulo)}</b><br><small>${a.min} min de leitura · ferramenta e quiz</small></a>`).join('')}</div>
+<p class="vazio escondido" id="blog-vazio">Nenhum artigo encontrado. Tente outra palavra ou pergunte abaixo.</p>
+<div id="blog-gamif"></div>
+<div id="blog-perguntas"></div>
+</div></main>
+` + rodape + `\n</body>\n</html>\n`;
+fs.writeFileSync(path.join(raiz, 'blog', 'index.html'), idxHtml, 'utf8');
+fs.writeFileSync(path.join(raiz, 'blog', 'artigos.json'), JSON.stringify(artigos.map((a) => ({ slug: a.slug, titulo: a.titulo, cat: a.cat, min: a.min, data: a.data }))), 'utf8');
 
 const urls = ['conheca', ...paginas.map((p) => p.slug), 'blog/', ...artigos.map((a) => `blog/${a.slug}`)];
 const hoje = new Date().toISOString().slice(0, 10);
 fs.writeFileSync(path.join(raiz, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc><lastmod>${hoje}</lastmod></url>`).join('\n')}\n</urlset>\n`, 'utf8');
-fs.writeFileSync(path.join(raiz, 'robots.txt'), `User-agent: *\nAllow: /conheca\nAllow: /crm-para-clinicas\nAllow: /ia-para-whatsapp-de-clinicas\nAllow: /crm-para-empresas\nAllow: /blog/\nAllow: /privacidade.html\nDisallow: /api/\nDisallow: /indicacao/\nDisallow: /proposta\n\nSitemap: ${SITE}/sitemap.xml\n`, 'utf8');
+fs.writeFileSync(path.join(raiz, 'robots.txt'), `User-agent: *\nAllow: /conheca\nAllow: /crm-para-clinicas\nAllow: /ia-para-whatsapp-de-clinicas\nAllow: /crm-para-empresas\nAllow: /blog/\nAllow: /privacidade.html\nDisallow: /api/\nDisallow: /blog-admin.html\nDisallow: /indicacao/\nDisallow: /proposta\n\nSitemap: ${SITE}/sitemap.xml\n`, 'utf8');
 console.log('ok', urls.length);

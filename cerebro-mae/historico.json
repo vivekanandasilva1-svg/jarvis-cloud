@@ -1944,5 +1944,13 @@
     "tipo": "funcao",
     "titulo": "Blog ganha mais 3 artigos (follow-up de orçamento, atendimento fora do horário, custo por lead)",
     "conteudo": "Artigos adicionados à lista 'artigos' de scripts/gerar-paginas-seo.mjs (sem estatísticas inventadas; CTA para o WhatsApp com mensagem própria de cada artigo). Sitemap agora com 9 URLs. Pendente: o dono pedir a indexação dos 3 novos no Search Console; seguir com 1 artigo por mês."
+  },
+  {
+    "chave": "plataforma:blog-interativo-gamificado",
+    "modulo": "plataforma",
+    "data": "2026-12-16",
+    "tipo": "melhoria",
+    "titulo": "Blog interativo e gamificado: nível/XP, quizzes, calculadoras, perguntas ao blog e destaque de Lumia + Oca Digital",
+    "conteudo": "O blog (public/blog/, gerado por scripts/gerar-paginas-seo.mjs) ganhou: nível e insígnias do leitor (XP só no navegador dele; nível Especialista libera diagnóstico gratuito pelo WhatsApp), quiz por artigo, 4 ferramentas (custo das faltas, retorno do anúncio, perda fora do horário, gerador de mensagens de follow-up), diagnóstico de atendimento, busca e categorias, 'continue lendo', compartilhar e blocos de novidade Lumia + bônus Oca. Perguntas dos visitantes: tabela blog_perguntas (src/blog.js), rotas /api/publico/blog/perguntas (honeypot, limite 5/h por IP, contato opcional só com autorização, só o primeiro nome vira público) e painel do dono public/blog-admin.html (/api/blog-admin/*, só super_admin); pergunta nova aparece no sino do dono. Conteúdo de marketing da Lumia, por isso sem tenant_id. Pendente: pedir indexação no Search Console; não há aviso automático ao visitante quando a pergunta é respondida (resposta aparece no blog)."
   }
 ]
