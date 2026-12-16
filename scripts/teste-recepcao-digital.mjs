@@ -39,3 +39,10 @@ test('limite do Clinicorp (429) vira aviso claro, sem derrubar nada', async () =
   const novo = express(); novo.use(criarRouter(deps, { chave: 'k-teste', tenants: '10', agora: () => new Date('2026-12-16T15:00:00Z') })); const s = await new Promise((ok) => { const x = novo.listen(0, '127.0.0.1', () => ok(x)); });
   falhar = true; const r = await fetch(`http://127.0.0.1:${s.address().port}/api/recepcao-digital/agenda?tenant=10&data=2026-12-15`, { headers: { Authorization: 'Bearer k-teste' } }); falhar = null; assert.equal(r.status, 429); assert.match((await r.json()).erro, /limite/); s.close();
 });
+
+test('clique de uma pessoa (manual=1) usa a via manual do Clinicorp; a rotina automatica usa a via automatica', async () => {
+  const usos = []; const marca = (nome) => ({ getAppointmentStatusList: async () => { usos.push(nome); return []; }, listProfessionals: async () => [], listAppointments: async () => { usos.push(nome); return []; } });
+  const app = express(); app.use(criarRouter({ clinicorp: marca('auto'), clinicorpManual: marca('manual') }, { chave: 'k-teste', tenants: '10', agora: () => new Date('2026-12-16T15:00:00Z') })); const s = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)); });
+  const h = { headers: { Authorization: 'Bearer k-teste' } }; const b = `http://127.0.0.1:${s.address().port}/api/recepcao-digital/agenda?tenant=10`;
+  await fetch(`${b}&data=2026-12-14`, h); await fetch(`${b}&data=2026-12-15&manual=1`, h); s.close(); assert.ok(usos.includes('auto') && usos.includes('manual'));
+});

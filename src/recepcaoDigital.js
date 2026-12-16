@@ -40,11 +40,12 @@ export function criarRouter(deps, { chave = process.env.RECEPCAO_DIGITAL_API_KEY
   r.get('/api/recepcao-digital/agenda', async (req, res) => {
     const t = tenantDoPedido(req, res); if (t === null) return; const data = String(req.query.data || hojeSP(agora())); if (!dataOk(data)) return res.status(400).json({ erro: 'Data inválida.' });
     try {
+      const clin = req.query.manual === '1' && deps.clinicorpManual ? deps.clinicorpManual : deps.clinicorp; // clique de uma pessoa usa a reserva de consultas; a rotina automatica nao
       const catalogo = await comCache(`cat|${t}`, CACHE_CATALOGO_MS, async () => {
-        const [status, profs] = await Promise.all([deps.clinicorp.getAppointmentStatusList(t), deps.clinicorp.listProfessionals(t)]);
+        const [status, profs] = await Promise.all([clin.getAppointmentStatusList(t), clin.listProfessionals(t)]);
         return { status: status.map((s) => ({ id: String(s.id), nome: String(s.Description || '').slice(0, 40) })), profs: new Map((Array.isArray(profs) ? profs : profs?.list || []).map((p) => [String(p.id ?? p.PersonId), String(p.name || p.Name || '').slice(0, 60)])) };
       });
-      const lista = await comCache(`ag|${t}|${data}`, CACHE_AGENDA_MS, () => deps.clinicorp.listAppointments(t, { from: data, to: mais(data, DIAS_FUTURO) }));
+      const lista = await comCache(`ag|${t}|${data}`, CACHE_AGENDA_MS, () => clin.listAppointments(t, { from: data, to: mais(data, DIAS_FUTURO) }));
       const todos = lista.map((a) => normalizarAgendamento(a, catalogo.profs)).filter(Boolean);
       res.json({ data, status: catalogo.status, agenda: todos.filter((a) => a.data === data), futuros: todos.filter((a) => a.data > data).map((a) => ({ p: a.pacienteId, d: a.data })), geradoEm: new Date().toISOString() });
     } catch (err) { falha(res, err, 'Não consegui ler a agenda do Clinicorp agora.'); }
@@ -58,7 +59,7 @@ const interno = express.Router();
 interno.use(async (req, res, next) => {
   if (!req.path.startsWith('/api/recepcao-digital')) return next();
   try {
-    if (!roteadorReal) { const clin = await import('./clinicorp.js'); roteadorReal = criarRouter({ clinicorp: { getAppointmentStatusList: (t) => clin.comoAutomatico(() => clin.getAppointmentStatusList(t)), listProfessionals: (t) => clin.comoAutomatico(() => clin.listProfessionals(t)), listAppointments: (t, o) => clin.comoAutomatico(() => clin.listAppointments(t, o)) } }); }
+    if (!roteadorReal) { const clin = await import('./clinicorp.js'); roteadorReal = criarRouter({ clinicorpManual: { getAppointmentStatusList: (t) => clin.getAppointmentStatusList(t), listProfessionals: (t) => clin.listProfessionals(t), listAppointments: (t, o) => clin.listAppointments(t, o) }, clinicorp: { getAppointmentStatusList: (t) => clin.comoAutomatico(() => clin.getAppointmentStatusList(t)), listProfessionals: (t) => clin.comoAutomatico(() => clin.listProfessionals(t)), listAppointments: (t, o) => clin.comoAutomatico(() => clin.listAppointments(t, o)) } }); }
     roteadorReal(req, res, next);
   } catch (err) { console.error(`[recepcao-digital] falha ao iniciar: ${err.message}`); res.status(500).json({ erro: 'Integração indisponível.' }); }
 });
