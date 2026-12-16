@@ -1920,5 +1920,13 @@
     "tipo": "funcao",
     "titulo": "Sonar Digital 5b: análise diária e relatório semanal automáticos no WhatsApp do dono",
     "conteudo": "Autorizado pelo dono em 2026-12-15. Em Configurações > Rotina automática, o dono liga (nasce DESLIGADA): análise diária (Gestor IA nas contas escolhidas, resumo e sugestões) e relatório semanal por conta, no horário e dia que escolher. PORQUE: acompanhar sem abrir o app. Regras: envia SÓ para o número/instância que o dono já configurou na aba Alertas (nunca terceiro), respeita a janela de horário dos alertas (sem madrugada), no máximo 5 contas, uma vez por dia/semana, até 3 tentativas por dia se o envio falhar, mensagens de até 1400 caracteres, e só lê/avisa (nunca altera campanha). Roda dentro do motor de alertas (ciclo de 10 min). Há botões de teste (análise e relatório) com limite de 1 a cada 5 minutos. PENDENTE: enviar relatório a clientes/terceiros (exige aprovação por destinatário); Conversions API e Google Ads dependem de credenciais do dono."
+  },
+  {
+    "chave": "plataforma:seo-pagina-de-vendas-bonus-oca",
+    "modulo": "plataforma",
+    "data": "2026-12-15",
+    "tipo": "melhoria",
+    "titulo": "Página de vendas enxuta, preparada para o Google, com bônus Oca Digital e 3 páginas por palavra-chave",
+    "conteudo": "A /conheca perdeu as seções que cansavam (funções, cérebro, antes/depois, como funciona, segurança, prova e garantia) e ficou com hero, jornada, 'testar' interativo, bônus Oca, planos, FAQ e CTA. Novo bloco gamificado 'Bônus: acesso à Oca Digital' (botão desbloqueia 4 benefícios: Roteiros, Agenda Anual, IA Ads, Tutoriais) e linha de bônus em todos os planos. SEO: title/description/canonical/Open Graph, JSON-LD (SoftwareApplication e FAQPage), robots.txt e sitemap.xml; 3 páginas novas geradas por scripts/gerar-paginas-seo.mjs: /crm-para-clinicas, /ia-para-whatsapp-de-clinicas e /crm-para-empresas (mini-jogo 'qual seu maior problema'). Pendente: cadastrar lumia-marketing.com no Google Search Console por DNS e enviar o sitemap; posição no Google leva semanas e não é garantida; Google Ads é opcional e envolve dinheiro."
   }
 ]

@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /conheca
+Allow: /crm-para-clinicas
+Allow: /ia-para-whatsapp-de-clinicas
+Allow: /crm-para-empresas
+Allow: /privacidade.html
+Disallow: /api/
+Disallow: /indicacao/
+Disallow: /proposta
+
+Sitemap: https://lumia-marketing.com/sitemap.xml
