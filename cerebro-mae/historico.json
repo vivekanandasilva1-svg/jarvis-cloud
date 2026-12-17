@@ -2124,5 +2124,13 @@
     "tipo": "funcao",
     "titulo": "Recepção Lumia: aba Ligações visual e alerta sonoro de ligação perdida",
     "conteudo": "Nova aba Ligações: período (hoje, ontem, 7/30 dias ou datas livres, até 93 dias) com anel da taxa de atendimento, rosca de resultados, KPIs (recebidas, feitas, perdidas, sem retorno, tempo total/médio/maior, vídeo) com comparativo com o período anterior, gráfico por hora e por dia, cartões por número conectado, faixas de duração, ranking de quem mais ligou e tabela completa com filtros e busca. Perdida/recusada sem retorno (ninguém ligou de volta nem escreveu) vira alerta no Painel com o mesmo som/popup/aviso do Windows dos atendimentos (níveis pelos tempos configurados), botão Já retornei; sai sozinha quando alguém retorna. Histórico anterior a 17/12 NÃO existe: o Evolution não guarda registro de ligações. PENDENTE: validar com ligações reais (feitas pelo celular podem não chegar)."
+  },
+  {
+    "chave": "recepcao:encerramento-automatico",
+    "modulo": "recepcao",
+    "data": "2026-12-17",
+    "tipo": "funcao",
+    "titulo": "Recepção Digital Lumia: encerramento automático de atendimento parado",
+    "conteudo": "Em Tempos e alertas o gestor liga (desligado por padrão) o encerramento por inatividade: tempo em minutos ou horas (padrão 2h, mín 10 min, máx 72h), mensagem editável e IA opcional. Regra fixa decide; só encerra se a recepção já falou e a ÚLTIMA fala foi dela, dentro do horário de atendimento e conversa com menos de 24h. Nunca encerra: paciente esperando, urgência, conversa silenciada, última fala em áudio/vídeo. Se a última mensagem da recepção tem pergunta, a IA (Haiku) dá segunda opinião e só encerra se disser CONCLUIDO; na dúvida ou falha da IA não encerra e marca 'Recepção, confira' no painel, rechecando após o mesmo tempo. Depois do encerramento 'ok/obrigado' não reabre o menu (24h); pedido novo reabre saudação e menu de motivos. Quando a recepção humana está atendendo a IA não interfere. Painel e relatório contam encerradas automaticamente. PENDENTE: validar com conversa real."
   }
 ]
