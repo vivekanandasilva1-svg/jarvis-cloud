@@ -2100,5 +2100,13 @@
     "tipo": "funcao",
     "titulo": "Recepção Lumia fase 2: arquivos (PDF, imagem, vídeo e áudio) nas opções do menu",
     "conteudo": "O gestor anexa até 5 arquivos a cada opção do menu (PDF 25 MB, imagem 10 MB, vídeo 30 MB, áudio 16 MB; cota de 500 MB por clínica) com legenda opcional, e o robô envia depois do texto 'Certo, já avisei a nossa recepcionista...', na ordem de envio (áudio vai como nota de voz). PORQUE: o dono quer que o atendimento automático já entregue o material (formas de pagamento, vídeo de implantes, etc.) enquanto a recepcionista não chega; os PDFs poderão ser ajustados depois. Regras: só o gestor anexa/remove (recepção só vê), tipo conferido pelos bytes do arquivo, upload por stream, cada clínica só vê os seus, arquivos presos a um id estável da opção (não à numeração), opção removida apaga os arquivos dela, clínica apagada apaga os arquivos do disco; se um arquivo falhar os outros seguem e a recepção continua sendo avisada. PENDENTE: teste com WhatsApp real (enviar PDF/áudio/vídeo para um paciente de teste) e, se o dono quiser, arquivos também na saudação."
+  },
+  {
+    "chave": "recepcao:relatorio-do-dia",
+    "modulo": "recepcao",
+    "data": "2026-12-17",
+    "tipo": "funcao",
+    "titulo": "Recepção Lumia: relatório do dia por data (fechado às 00h), nota gamificada e PDF A4",
+    "conteudo": "Nova aba Relatório: escolhe ano, mês e dia (calendário com marcação dos dias com registro) e vê como o dia terminou. WhatsApp: tempo médio/mediana/maior de resposta, atendidos, quantos demoraram em cada nível de alerta (rosca), pedidos por hora, sem resposta às 00h (com quem, assunto e quanto esperou) e quantos depois do expediente (padrão 18h, configurável em Tempos e alertas). Agenda do Clinicorp: agendados, atendidos, faltaram, saíram com retorno, quem saiu SEM próximo agendamento (paciente, procedimento = categoria do Clinicorp, profissional, horário, telefone) e quem finalizou o tratamento. Gamificado: nota 0-100 em anel (ouro/prata/bronze/atenção), estrelas, 6 conquistas (resposta relâmpago, sem alerta vermelho, zero esquecidos, ninguém sem resposta, dia cheio, tratamento concluído) e anéis de % (respostas no prazo, atendidos, retorno marcado). Dia passado é FECHADO às 00h e congelado (relatorios_dia); o dia de hoje é ao vivo. PDF A4 gerado no servidor (pdfkit) com o mesmo visual. Base de dados nova: tabela esperas (início e fim de cada espera) e retrato diário da agenda; o histórico começa no dia em que foi ligado (dias anteriores não existem). Limite conhecido: o Clinicorp devolve só a categoria do agendamento (Tratamento, Cirurgia...), os procedimentos detalhados vêm em branco. PENDENTE: enviar o relatório do dia por WhatsApp/e-mail ao gestor (precisa aprovação do dono)."
   }
 ]
