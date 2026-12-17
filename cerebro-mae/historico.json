@@ -2116,5 +2116,13 @@
     "tipo": "melhoria",
     "titulo": "Recepção Lumia: monitor de ligações do WhatsApp, relatório de dia passado atualizado e PDF sem sobreposição",
     "conteudo": "1) Relatório de dia fechado continua congelado às 00h, mas ao abrir mostra o que mudou depois: quem estava sem retorno e já foi resolvido (com data), quem ainda está pendente, e ligações perdidas já retornadas (camada de leitura, nada é regravado). 2) PDF: tabelas com altura de linha dinâmica (texto quebra e a linha cresce) para nunca sobrepor texto; coluna Situação hoje. 3) Ligações: evento CALL do Evolution (offer/accept/reject/timeout/terminate) + aviso de chamada perdida da conversa, tabela ligacoes por número conectado; relatório traz recebidas, feitas, perdidas, recusadas, duração total/média/maior, taxa de atendimento, por número, por hora, quem mais ligou, perdidas sem retorno (ninguém ligou de volta nem escreveu) e lista completa com filtro; também no PDF. Webhook CALL religado nos números já conectados na subida do app. LIMITE: o WhatsApp só informa ao aparelho vinculado o que ele próprio expõe; ligações feitas pelo celular e quem atendeu podem não aparecer em todos os casos. PENDENTE: validar com ligações reais; alerta sonoro de ligação perdida; relatório por WhatsApp ao gestor."
+  },
+  {
+    "chave": "recepcao:aba-ligacoes",
+    "modulo": "recepcao",
+    "data": "2026-12-17",
+    "tipo": "funcao",
+    "titulo": "Recepção Lumia: aba Ligações visual e alerta sonoro de ligação perdida",
+    "conteudo": "Nova aba Ligações: período (hoje, ontem, 7/30 dias ou datas livres, até 93 dias) com anel da taxa de atendimento, rosca de resultados, KPIs (recebidas, feitas, perdidas, sem retorno, tempo total/médio/maior, vídeo) com comparativo com o período anterior, gráfico por hora e por dia, cartões por número conectado, faixas de duração, ranking de quem mais ligou e tabela completa com filtros e busca. Perdida/recusada sem retorno (ninguém ligou de volta nem escreveu) vira alerta no Painel com o mesmo som/popup/aviso do Windows dos atendimentos (níveis pelos tempos configurados), botão Já retornei; sai sozinha quando alguém retorna. Histórico anterior a 17/12 NÃO existe: o Evolution não guarda registro de ligações. PENDENTE: validar com ligações reais (feitas pelo celular podem não chegar)."
   }
 ]
