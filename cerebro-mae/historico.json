@@ -2148,5 +2148,21 @@
     "tipo": "correcao",
     "titulo": "Recepção Digital Lumia: checkup de consistência (agenda, ligações, conquistas, painel)",
     "conteudo": "Corrigido: (1) Agenda misturava 'saíram sem retorno' (alerta) com quem ainda está na agenda sem retorno, mostrando 9 sem listar; agora são dois números e a lista de nomes aparece. (2) Painel só alertava retorno pendente do dia: pendências dos últimos 3 dias agora aparecem como lembrete sem som. (3) Ligações: o código interno @lid do WhatsApp era guardado como telefone; agora só vira telefone se houver conversa com o contato, senão mostra 'Número oculto'. (4) Relatório de dia fechado passa a incluir ligações que chegaram atrasadas. (5) Conquistas de nota (Nota de Ouro, Dia Perfeito, Sequência) exigem 3+ pedidos de WhatsApp no dia; apuração de 17/12 refeita. Observação: categorias isentas da Vitaly incluem '(sem categoria)', então atendidos sem categoria não geram alerta de retorno; decisão do dono se mantém."
+  },
+  {
+    "chave": "recepcao:desfazer-retorno",
+    "modulo": "recepcao",
+    "data": "2026-12-18",
+    "tipo": "melhoria",
+    "titulo": "Desfazer clique sem querer (Já marquei, Última consulta, Ligação retornada)",
+    "conteudo": "Cliques errados da recepção em retornos e ligações agora podem ser desfeitos: aviso de 12 s com botão Desfazer e lista 'Tratados nas últimas 24h' na Agenda. O que o Clinicorp resolveu sozinho não desfaz (o retorno existe de fato). Pendente: desfazer do botão 'Atendida' das conversas."
+  },
+  {
+    "chave": "recepcao:resgate-retroativo",
+    "modulo": "recepcao",
+    "data": "2026-12-18",
+    "tipo": "funcao",
+    "titulo": "Resgate de pacientes: retroativo de 6 meses que saíram sem próxima consulta",
+    "conteudo": "Nova aba Resgate: lê o histórico do Clinicorp em blocos de 31 dias (endpoint de leitura /api/recepcao-digital/historico, cache 30 min, 8 consultas por varredura porque o Clinicorp limita 25/hora) e lista quem teve a última visita atendida sem consulta futura. Separa Tratamento/manutenção de Avaliação/sem categoria (costumam ser consulta única). Atualiza sozinho 1x/dia após 05h; some quem marcou no Clinicorp; reabre quem volta e sai de novo; Já marquei/Não precisa com Desfazer. Sem alerta sonoro e sem mensagem automática ao paciente. Teste na Vitaly: 1.200 sem retorno, 280 em tratamento/manutenção/campanha. Pendente: campanha de resgate por WhatsApp (só com aprovação do dono)."
   }
 ]

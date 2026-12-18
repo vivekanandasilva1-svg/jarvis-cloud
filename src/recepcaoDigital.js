@@ -6,6 +6,7 @@
 //   - nada sai alem do necessario: id/nome/telefone do paciente, horario, profissional, status. Nenhum dado financeiro
 //   GET /api/recepcao-digital/agenda?tenant=10&data=AAAA-MM-DD   - agenda do dia + catalogo de status
 //     (a resposta tambem traz "futuros": quem tem consulta marcada de amanha em diante, so ids e datas)
+//   GET /api/recepcao-digital/historico?tenant=10&de=AAAA-MM-DD&ate=AAAA-MM-DD - atendimentos de um periodo passado (ate 31 dias)
 import express from 'express';
 import crypto from 'node:crypto';
 
@@ -49,6 +50,17 @@ export function criarRouter(deps, { chave = process.env.RECEPCAO_DIGITAL_API_KEY
       const todos = lista.map((a) => normalizarAgendamento(a, catalogo.profs)).filter(Boolean);
       res.json({ data, status: catalogo.status, agenda: todos.filter((a) => a.data === data), futuros: todos.filter((a) => a.data > data).map((a) => ({ p: a.pacienteId, d: a.data })), geradoEm: new Date().toISOString() });
     } catch (err) { falha(res, err, 'Não consegui ler a agenda do Clinicorp agora.'); }
+  });
+  // HISTORICO (so leitura): atendimentos de um periodo passado (ate 31 dias por chamada), para a lista de "pacientes para resgatar" da Recepcao.
+  // Uma consulta ao Clinicorp por chamada (cache de 30 min). So o necessario: paciente, telefone, data, dentista, status, categoria.
+  r.get('/api/recepcao-digital/historico', async (req, res) => {
+    const t = tenantDoPedido(req, res); if (t === null) return; const de = String(req.query.de || ''); const ate = String(req.query.ate || '');
+    if (!dataOk(de) || !dataOk(ate) || de > ate || (Date.parse(ate) - Date.parse(de)) / 86400000 > 31 || ate > hojeSP(agora())) return res.status(400).json({ erro: 'Período inválido (máximo 31 dias, sem datas futuras).' });
+    try {
+      const catalogo = await comCache(`prof|${t}`, CACHE_CATALOGO_MS, async () => ({ profs: new Map((await (async () => { const p = await deps.clinicorp.listProfessionals(t); return Array.isArray(p) ? p : p?.list || []; })()).map((p) => [String(p.id ?? p.PersonId), String(p.name || p.Name || '').slice(0, 60)])) }));
+      const lista = await comCache(`hist|${t}|${de}|${ate}`, 30 * 60000, () => deps.clinicorp.listAppointments(t, { from: de, to: ate }));
+      res.json({ de, ate, agenda: lista.map((a) => normalizarAgendamento(a, catalogo.profs)).filter(Boolean), geradoEm: new Date().toISOString() });
+    } catch (err) { falha(res, err, 'Não consegui ler o histórico do Clinicorp agora.'); }
   });
   return r;
 }
