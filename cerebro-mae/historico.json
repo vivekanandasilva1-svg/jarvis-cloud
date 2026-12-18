@@ -2140,5 +2140,13 @@
     "tipo": "funcao",
     "titulo": "Recepção Digital Lumia: conquistas e metas com medalhas somativas",
     "conteudo": "Aba Conquistas com 10 conquistas (Responda de Excelência, Relâmpago, Sem Alerta Vermelho, Zero Ligações Esquecidas, Retorno de Ouro, Resgatadora, Dia Cheio, Nota de Ouro, Dia Perfeito, Sequência de Fogo), 3 níveis cada (bronze/prata/ouro por dias acumulados; sequência por dias seguidos). Cada dia batido soma 1 medalha; a apuração roda sobre o relatório do dia JÁ FECHADO (00h), contagem começou em 17/12 (ontem). Custo zero de IA: só regras sobre dados existentes. Parabéns saem por WhatsApp (texto fixo, 1 vez por dia por pessoa, só 8h-19h, só últimos 3 dias) para quem tem celular cadastrado em Equipe (gestor cadastra), enviado pelo número conectado da clínica. Medalha é da EQUIPE da clínica: o app não sabe qual recepcionista respondeu pelo WhatsApp. Dia de hoje aparece como provisório. PENDENTE: cadastrar celulares na Equipe da Vitaly; metas configuráveis em Tempos e alertas; confirmar com mensagem real."
+  },
+  {
+    "chave": "recepcao:checkup-consistencia-1",
+    "modulo": "recepcao",
+    "data": "2026-12-18",
+    "tipo": "correcao",
+    "titulo": "Recepção Digital Lumia: checkup de consistência (agenda, ligações, conquistas, painel)",
+    "conteudo": "Corrigido: (1) Agenda misturava 'saíram sem retorno' (alerta) com quem ainda está na agenda sem retorno, mostrando 9 sem listar; agora são dois números e a lista de nomes aparece. (2) Painel só alertava retorno pendente do dia: pendências dos últimos 3 dias agora aparecem como lembrete sem som. (3) Ligações: o código interno @lid do WhatsApp era guardado como telefone; agora só vira telefone se houver conversa com o contato, senão mostra 'Número oculto'. (4) Relatório de dia fechado passa a incluir ligações que chegaram atrasadas. (5) Conquistas de nota (Nota de Ouro, Dia Perfeito, Sequência) exigem 3+ pedidos de WhatsApp no dia; apuração de 17/12 refeita. Observação: categorias isentas da Vitaly incluem '(sem categoria)', então atendidos sem categoria não geram alerta de retorno; decisão do dono se mantém."
   }
 ]
