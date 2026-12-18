@@ -2132,5 +2132,13 @@
     "tipo": "funcao",
     "titulo": "Recepção Digital Lumia: encerramento automático de atendimento parado",
     "conteudo": "Em Tempos e alertas o gestor liga (desligado por padrão) o encerramento por inatividade: tempo em minutos ou horas (padrão 2h, mín 10 min, máx 72h), mensagem editável e IA opcional. Regra fixa decide; só encerra se a recepção já falou e a ÚLTIMA fala foi dela, dentro do horário de atendimento e conversa com menos de 24h. Nunca encerra: paciente esperando, urgência, conversa silenciada, última fala em áudio/vídeo. Se a última mensagem da recepção tem pergunta, a IA (Haiku) dá segunda opinião e só encerra se disser CONCLUIDO; na dúvida ou falha da IA não encerra e marca 'Recepção, confira' no painel, rechecando após o mesmo tempo. Depois do encerramento 'ok/obrigado' não reabre o menu (24h); pedido novo reabre saudação e menu de motivos. Quando a recepção humana está atendendo a IA não interfere. Painel e relatório contam encerradas automaticamente. PENDENTE: validar com conversa real."
+  },
+  {
+    "chave": "recepcao:conquistas-e-metas",
+    "modulo": "recepcao",
+    "data": "2026-12-18",
+    "tipo": "funcao",
+    "titulo": "Recepção Digital Lumia: conquistas e metas com medalhas somativas",
+    "conteudo": "Aba Conquistas com 10 conquistas (Responda de Excelência, Relâmpago, Sem Alerta Vermelho, Zero Ligações Esquecidas, Retorno de Ouro, Resgatadora, Dia Cheio, Nota de Ouro, Dia Perfeito, Sequência de Fogo), 3 níveis cada (bronze/prata/ouro por dias acumulados; sequência por dias seguidos). Cada dia batido soma 1 medalha; a apuração roda sobre o relatório do dia JÁ FECHADO (00h), contagem começou em 17/12 (ontem). Custo zero de IA: só regras sobre dados existentes. Parabéns saem por WhatsApp (texto fixo, 1 vez por dia por pessoa, só 8h-19h, só últimos 3 dias) para quem tem celular cadastrado em Equipe (gestor cadastra), enviado pelo número conectado da clínica. Medalha é da EQUIPE da clínica: o app não sabe qual recepcionista respondeu pelo WhatsApp. Dia de hoje aparece como provisório. PENDENTE: cadastrar celulares na Equipe da Vitaly; metas configuráveis em Tempos e alertas; confirmar com mensagem real."
   }
 ]
