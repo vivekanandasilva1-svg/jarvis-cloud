@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="icon" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=20261214b" />
+  <link rel="stylesheet" href="style.css?v=20261220a" />
 </head>
 <body>
   <div id="loginScreen" class="login-screen">
@@ -258,6 +258,34 @@
             </div>
             <p class="saldo-aviso">É uma estimativa: o app desconta o custo de cada resposta da IA do valor que você informa. A Anthropic não permite consultar o saldo exato — depois de recarregar, informe o novo valor aqui.</p>
             <p class="saldo-msg" id="saldoMsg"></p>
+          </div>
+        </div>
+        <div class="saldo-wrap vid-wrap" id="vidWrap" hidden>
+          <button type="button" class="saldo-chip" id="vidChip" title="Saldo estimado dos vídeos gerados (API do Google: vídeo, música e imagem)">
+            <span class="saldo-dot"></span><span id="vidChipTexto">Vídeos</span>
+          </button>
+          <div class="saldo-painel" id="vidPainel" hidden>
+            <div class="sino-painel-topo"><strong>Saldo dos vídeos (Google)</strong><span id="vidNivel"></span></div>
+            <div class="saldo-valor" id="vidValor">--</div>
+            <p class="saldo-detalhe" id="vidDetalhe"></p>
+            <div class="saldo-uso" id="vidUso"></div>
+            <a class="saldo-recarregar" href="https://aistudio.google.com/usage" target="_blank" rel="noopener noreferrer">Ver faturamento no Google ↗</a>
+            <label class="saldo-label" for="vidInput">Quanto você separou para vídeos agora (US$)</label>
+            <input type="text" id="vidInput" inputmode="decimal" placeholder="ex.: 50,00" autocomplete="off">
+            <label class="saldo-label" for="vidLimite">Avisar no WhatsApp quando ficar abaixo de (US$)</label>
+            <input type="text" id="vidLimite" inputmode="decimal" placeholder="ex.: 5" autocomplete="off">
+            <label class="saldo-label" for="vidVeo">Preço do Veo por segundo (US$) — o Google não publica mais na tabela; veja no seu faturamento</label>
+            <input type="text" id="vidVeo" inputmode="decimal" placeholder="ex.: 0,40" autocomplete="off">
+            <button type="button" class="saldo-salvar" id="vidSalvar">Salvar saldo</button>
+            <div class="saldo-extra">
+              <strong>Adicionar recarga</strong>
+              <input type="text" id="vidRecargaValor" inputmode="decimal" placeholder="valor US$ (ex.: 20)" autocomplete="off">
+              <button type="button" class="saldo-salvar" id="vidRecarga">+ Recarga</button>
+              <div class="saldo-uso" id="vidHistorico"></div>
+            </div>
+            <p class="saldo-aviso">Estimativa: cada vídeo, música ou imagem gerado desconta o custo (segundos × preço do modelo). O Google não permite consultar o saldo exato, então confira de vez em quando e informe o valor real acima. Scripts de geração reportam o gasto com o token abaixo.</p>
+            <button type="button" class="saldo-salvar" id="vidToken">Mostrar token dos scripts</button>
+            <p class="saldo-msg" id="vidMsg"></p>
           </div>
         </div>
         <select class="visao-sel" id="visaoNumero" title="Número de WhatsApp que você está vendo (CRM, Conversas, Contatos e Disparos)" hidden></select>
@@ -2546,7 +2574,7 @@
   </div>
   <script src="fundo-lumia.js?v=20261210f"></script>
   <script src="fundo-avatar.js?v=20261214c"></script>
-  <script src="app.js?v=20261213d"></script>
+  <script src="app.js?v=20261220a"></script>
   <script src="tribo.js?v=20261214b"></script>
   <script src="copiar-nome.js?v=20261123a"></script>
   <script src="rolagem.js?v=20261123b"></script>

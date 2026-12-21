@@ -4651,3 +4651,4 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 }
 @media (max-width: 720px) { .cenario-avatar { background-image: url('escritorio-fundo-m.webp'); } }
 @media (prefers-reduced-motion: reduce) { .cenario-avatar { animation: none; transform: scale(1.04); } }
+.vid-wrap { margin-left: 8px; }

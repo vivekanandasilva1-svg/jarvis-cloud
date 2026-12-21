@@ -63,6 +63,7 @@ import { iniciarSchedulerSecretaria } from './secretaria.js';
 import { iniciarCerebroMae } from './cerebroMae.js';
 import { ehErroDeCredito, creditoEsgotado, registrarFalhaCredito } from './alertaCreditos.js';
 import * as saldoIA from './saldoIA.js';
+import * as saldoVideos from './saldoVideos.js';
 import * as cerebro from './cerebro.js';
 import { router as cerebroMcpRouter } from './cerebroMcp.js';
 import { router as ocaRouter } from './oca.js';
@@ -156,6 +157,8 @@ app.use(async (req, res, next) => {
     req.path === '/api/instagram/callback' ||
     // servico externo reportando gasto de IA (protegido pelo proprio token x-uso-token, conferido no handler)
     req.path === '/api/saldo-ia/uso-externo' ||
+    // scripts de geracao de video reportando gasto (protegido pelo x-uso-token, conferido no handler)
+    req.path === '/api/saldo-videos/uso' ||
     // EventSource nativo do browser nao manda headers customizados - a senha vai por query
     // string aqui, e o proprio handler da rota confere ela antes de abrir o stream
     req.path === '/api/crm/eventos' ||
@@ -3080,6 +3083,52 @@ app.post('/api/relatorios/enviar-agora/:tipo', async (req, res) => {
 });
 
 // ---------- Gerador de Relatorios (aba dedicada, relatorio HTML com IA + temas de cor) ----------
+
+// ---------- Saldo dos videos (API do Google: video, musica, imagem - estimativa, ver saldoVideos.js) ----------
+app.get('/api/saldo-videos', exigirSaldoIa, async (req, res) => {
+  try {
+    res.json(await saldoVideos.obterSituacao());
+  } catch (err) {
+    res.status(500).json({ erro: err.message });
+  }
+});
+
+app.post('/api/saldo-videos', exigirSaldoIa, async (req, res) => {
+  const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(String(v).replace(',', '.')));
+  const saldoUsd = num(req.body?.saldoUsd);
+  const limiteAlertaUsd = num(req.body?.limiteAlertaUsd);
+  const veoUsdSegundo = num(req.body?.veoUsdSegundo);
+  if ([saldoUsd, limiteAlertaUsd, veoUsdSegundo].some((v) => v !== undefined && (!Number.isFinite(v) || v < 0 || v > 1e6))) {
+    return res.status(400).json({ erro: 'valores invalidos (use numeros em dolar, ex.: 25 ou 12,50)' });
+  }
+  try {
+    res.json(await saldoVideos.definirSaldo({ saldoUsd, limiteAlertaUsd, veoUsdSegundo }));
+  } catch (err) {
+    res.status(500).json({ erro: err.message });
+  }
+});
+
+app.post('/api/saldo-videos/recarga', exigirSaldoIa, async (req, res) => {
+  try {
+    res.json(await saldoVideos.registrarRecarga({ valorUsd: String(req.body?.valorUsd ?? '').replace(',', '.') }));
+  } catch (err) {
+    res.status(400).json({ erro: err.message });
+  }
+});
+
+// cada geracao feita fora do app (body: modelo, quantidade, custoUsd?, projeto, descricao, tenantId?);
+// com { resumo: true, projeto } manda no WhatsApp o resumo do lote
+app.post('/api/saldo-videos/uso', async (req, res) => {
+  if (!saldoVideos.tokenUsoValido(req.header('x-uso-token'))) return res.status(401).json({ erro: 'token invalido' });
+  try {
+    if (req.body?.resumo) return res.json(await saldoVideos.avisarResumoProjeto({ projeto: req.body.projeto }));
+    res.json(await saldoVideos.registrarGeracao(req.body || {}));
+  } catch (err) {
+    res.status(400).json({ erro: err.message });
+  }
+});
+
+app.get('/api/saldo-videos/token-uso', exigirSaldoIa, (req, res) => res.json({ token: saldoVideos.tokenUso() }));
 
 // ---------- Saldo da IA (creditos da Anthropic - estimativa, ver saldoIA.js; so o super_admin) ----------
 app.get('/api/saldo-ia', exigirSaldoIa, async (req, res) => {

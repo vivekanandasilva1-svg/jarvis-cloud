@@ -6863,10 +6863,111 @@ async function registrarMovimentoSaldo(rota, corpo, botao, aviso) {
 saldoRecarga.addEventListener('click', () => registrarMovimentoSaldo('recarga', { valorUsd: saldoMovValor.value.trim() }, saldoRecarga, 'Recarga registrada'));
 saldoGastoExterno.addEventListener('click', () => registrarMovimentoSaldo('gasto-externo', { valorUsd: saldoMovValor.value.trim(), descricao: saldoMovDesc.value.trim() }, saldoGastoExterno, 'Gasto externo registrado'));
 
+// ---------- Saldo dos videos (API do Google - estimativa, ver src/saldoVideos.js) ----------
+const vidWrap = document.getElementById('vidWrap');
+const vidChip = document.getElementById('vidChip');
+const vidChipTexto = document.getElementById('vidChipTexto');
+const vidPainel = document.getElementById('vidPainel');
+const vidMsg = document.getElementById('vidMsg');
+const vidInput = document.getElementById('vidInput');
+const vidLimite = document.getElementById('vidLimite');
+const vidRecargaValor = document.getElementById('vidRecargaValor');
+let vidIniciado = false;
+
+function vidLinha(alvo, rotulo, valor) {
+  const l = document.createElement('div');
+  l.className = 'linha';
+  const a = document.createElement('span');
+  a.textContent = rotulo;
+  const b = document.createElement('strong');
+  b.textContent = valor;
+  l.append(a, b);
+  alvo.appendChild(l);
+}
+
+function renderVideos(d) {
+  vidChip.className = `saldo-chip ${d.nivel}`;
+  vidPainel.classList.toggle('critico', d.nivel === 'baixo' || d.nivel === 'zerado');
+  document.getElementById('vidNivel').textContent = NIVEL_TEXTO[d.nivel] || '';
+  const detalhe = document.getElementById('vidDetalhe');
+  if (!d.configurado) {
+    vidChipTexto.textContent = 'Vídeos';
+    document.getElementById('vidValor').textContent = '--';
+    detalhe.textContent = 'Informe abaixo quanto você separou para gerar vídeos, músicas e imagens no Google. O app desconta cada geração e avisa antes de acabar.';
+  } else {
+    vidChipTexto.textContent = d.nivel === 'zerado' ? 'Vídeos sem saldo' : `Vídeos ${usd(d.saldoUsd)}`;
+    document.getElementById('vidValor').textContent = `~${usd(d.saldoUsd)}`;
+    detalhe.textContent = `Gasto hoje: ${usd(d.gastoHojeUsd)} · no mês: ${usd(d.gastoMesUsd)} (${d.geracoesMes} geração(ões))`;
+  }
+  const uso = document.getElementById('vidUso');
+  uso.textContent = '';
+  for (const r of d.porProjeto || []) vidLinha(uso, `${r.projeto} · ${r.geracoes} geração(ões)`, usd(r.custoUsd));
+  const hist = document.getElementById('vidHistorico');
+  hist.textContent = '';
+  const ROT = { conferencia: 'Conferência', recarga: 'Recarga' };
+  for (const a of d.ajustes || []) {
+    const valor = a.tipo === 'recarga' ? `+${usd(a.valorUsd)}` : (a.valorUsd > 0 ? `−${usd(a.valorUsd)}` : `+${usd(-a.valorUsd)}`);
+    vidLinha(hist, `${new Date(a.em).toLocaleDateString('pt-BR')} · ${ROT[a.tipo] || a.tipo}`, valor);
+  }
+  const vidVeo = document.getElementById('vidVeo');
+  if (document.activeElement !== vidVeo) vidVeo.value = d.veoUsdSegundo === null || d.veoUsdSegundo === undefined ? '' : String(d.veoUsdSegundo).replace('.', ',');
+  if (document.activeElement !== vidLimite) vidLimite.value = String(d.limiteAlertaUsd).replace('.', ',');
+}
+
+async function atualizarVideos() {
+  if (appWindow.hidden || !verSaldoIa) { vidWrap.hidden = true; return; }
+  try {
+    const res = await fetch('/api/saldo-videos', { headers: { 'x-app-password': appPassword } });
+    if (!res.ok) return;
+    const d = await res.json();
+    if (d.configurado === false && d.nivel === undefined) return;
+    vidWrap.hidden = false;
+    renderVideos(d);
+  } catch { /* tenta de novo no proximo ciclo */ }
+}
+
+async function enviarVideos(rota, corpo, botao, aviso) {
+  vidMsg.textContent = 'Salvando...';
+  botao.disabled = true;
+  try {
+    const res = await fetch(`/api/saldo-videos${rota}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-app-password': appPassword }, body: JSON.stringify(corpo) });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.erro || 'erro ao salvar');
+    vidInput.value = '';
+    vidRecargaValor.value = '';
+    renderVideos(d);
+    vidMsg.textContent = 'Salvo.';
+    marcarSalvo(botao, aviso);
+  } catch (err) {
+    vidMsg.textContent = err.message;
+  } finally {
+    botao.disabled = false;
+  }
+}
+
+vidChip.addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  vidPainel.hidden = !vidPainel.hidden;
+  if (!vidPainel.hidden) { vidMsg.textContent = ''; atualizarVideos(); }
+});
+vidPainel.addEventListener('click', (ev) => ev.stopPropagation());
+document.addEventListener('click', () => { vidPainel.hidden = true; });
+document.getElementById('vidSalvar').addEventListener('click', (ev) => enviarVideos('', { saldoUsd: vidInput.value.trim(), limiteAlertaUsd: vidLimite.value.trim(), veoUsdSegundo: document.getElementById('vidVeo').value.trim() }, ev.currentTarget, 'Saldo dos vídeos atualizado'));
+document.getElementById('vidRecarga').addEventListener('click', (ev) => enviarVideos('/recarga', { valorUsd: vidRecargaValor.value.trim() }, ev.currentTarget, 'Recarga registrada'));
+document.getElementById('vidToken').addEventListener('click', async () => {
+  try {
+    const res = await fetch('/api/saldo-videos/token-uso', { headers: { 'x-app-password': appPassword } });
+    const d = await res.json();
+    vidMsg.textContent = `Token (envie no cabeçalho x-uso-token para POST /api/saldo-videos/uso): ${d.token}`;
+  } catch (err) { vidMsg.textContent = err.message; }
+});
+
 function iniciarSino() {
   atualizarSino();
   atualizarSaldo();
+  atualizarVideos();
   if (!saldoIniciado) { saldoIniciado = true; setInterval(atualizarSaldo, 60000); }
+  if (!vidIniciado) { vidIniciado = true; setInterval(atualizarVideos, 60000); }
   if (sinoIniciado) return;
   sinoIniciado = true;
   setInterval(atualizarSino, 30000);

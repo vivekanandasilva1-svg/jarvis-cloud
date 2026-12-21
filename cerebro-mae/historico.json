@@ -2164,5 +2164,13 @@
     "tipo": "funcao",
     "titulo": "Resgate de pacientes: retroativo de 6 meses que saíram sem próxima consulta",
     "conteudo": "Nova aba Resgate: lê o histórico do Clinicorp em blocos de 31 dias (endpoint de leitura /api/recepcao-digital/historico, cache 30 min, 8 consultas por varredura porque o Clinicorp limita 25/hora) e lista quem teve a última visita atendida sem consulta futura. Separa Tratamento/manutenção de Avaliação/sem categoria (costumam ser consulta única). Atualiza sozinho 1x/dia após 05h; some quem marcou no Clinicorp; reabre quem volta e sai de novo; Já marquei/Não precisa com Desfazer. Sem alerta sonoro e sem mensagem automática ao paciente. Teste na Vitaly: 1.200 sem retorno, 280 em tratamento/manutenção/campanha. Pendente: campanha de resgate por WhatsApp (só com aprovação do dono)."
+  },
+  {
+    "chave": "lumia:saldo-dos-videos",
+    "modulo": "lumia",
+    "data": "2026-12-20",
+    "tipo": "funcao",
+    "titulo": "Controle do saldo dos vídeos gerados (Google: Omni, Lyria, imagens e Veo)",
+    "conteudo": "Botão 'Vídeos' ao lado do saldo da IA (só super_admin ou conta com ver_saldo_ia): saldo estimado em US$, gasto de hoje/mês, gasto por projeto, recarga, conferência com o faturamento do Google e alerta no WhatsApp quando cair abaixo do limite (sem usar IA). Cada geração desconta segundos x preço do modelo; scripts de geração reportam via POST /api/saldo-videos/uso com o token x-uso-token (derivado do SESSION_SECRET) e mandam resumo do lote no WhatsApp. Preços oficiais: Omni 720p 0,07/s (360p 0,023, 1080p 0,104, 4K 0,209), Lyria e imagens na tabela. O Veo saiu da tabela oficial do Google (Veo 3.1 Preview desligado, Omni é o substituto): o preço por segundo do Veo é informado no painel, não inventado. É estimativa: o Google não expõe o saldo real. PENDENTE: ligar os scripts de geração do PC ao endpoint de uso e informar o saldo inicial."
   }
 ]
