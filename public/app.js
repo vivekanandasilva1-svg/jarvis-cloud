@@ -6963,6 +6963,9 @@ document.getElementById('vidToken').addEventListener('click', async () => {
 });
 
 function iniciarSino() {
+  const blogChip = document.getElementById('blogChip');
+  blogChip.hidden = !souSuperAdmin; // gestao do blog: so o administrador
+  blogChip.onclick = () => window.open('/blog-admin.html', '_blank'); // aba nova herda a sessao desta
   atualizarSino();
   atualizarSaldo();
   atualizarVideos();

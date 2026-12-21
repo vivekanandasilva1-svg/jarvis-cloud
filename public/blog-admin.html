@@ -23,7 +23,7 @@ button.acao{padding:9px 18px;border-radius:999px;border:1px solid var(--ouro);ba
   <h1>Perguntas do blog</h1>
   <p class="sub">Responda aqui. As respostas marcadas como públicas aparecem em lumia-marketing.com/blog/ com só o primeiro nome do visitante.</p>
   <div class="abas" id="abas">
-    <button data-s="nova" class="on">Novas</button><button data-s="respondida">Respondidas</button><button data-s="oculta">Ocultas</button>
+    <button data-s="nova" class="on">Novas</button><button data-s="respondida">Respondidas</button><button data-s="oculta">Ocultas</button><button data-s="paginas">📄 Páginas e artigos</button>
   </div>
   <div id="lista"><p class="aviso">Carregando...</p></div>
 </div>
@@ -40,7 +40,28 @@ button.acao{padding:9px 18px;border-radius:999px;border:1px solid var(--ouro);ba
   };
   const el = (tag, props = {}, ...filhos) => { const e = Object.assign(document.createElement(tag), props); filhos.forEach((f) => e.append(f)); return e; };
   const data = (v) => v ? new Date(v).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  const PAGINAS = [
+    ['Página principal (vendas)', '/conheca.html', 'Apresentação da Lumia para clínicas e empresas'],
+    ['CRM para clínicas', '/crm-para-clinicas.html', 'Página de captação (SEO)'],
+    ['CRM para empresas', '/crm-para-empresas.html', 'Página de captação (SEO)'],
+    ['IA para WhatsApp de clínicas', '/ia-para-whatsapp-de-clinicas.html', 'Página de captação (SEO)'],
+    ['Gerador de propostas', '/gerador-propostas.html', 'Ferramenta pública'],
+    ['Proposta comercial', '/proposta.html', 'Proposta Acelerador de Clínicas & LumIA'],
+    ['Formulário de indicação / pesquisa', '/indicacao.html', 'Link da clínica para pacientes indicarem e opinarem'],
+    ['Política de privacidade', '/privacidade.html', 'Texto legal'],
+  ];
+  async function paginas() {
+    const bloco = (titulo, itens) => el('div', { className: 'q' }, el('div', { className: 'quem', textContent: titulo }), ...itens.map(([nome, url, desc]) => el('div', { className: 'linha' }, el('a', { href: url, target: '_blank', rel: 'noopener', style: 'color:var(--oc);font-weight:700', textContent: nome }), el('span', { className: 'quem', textContent: location.origin + url + (desc ? ' · ' + desc : '') }))));
+    let artigos = [];
+    try { artigos = await (await fetch('/blog/artigos.json', { cache: 'no-store' })).json(); } catch (e) { /* sem lista */ }
+    lista.replaceChildren(
+      el('p', { className: 'aviso', textContent: 'Para editar o texto de uma página ou artigo, peça pelo Claude Code: as páginas ficam no código do app e a alteração é publicada em seguida.' }),
+      bloco('Blog', [['Blog (página inicial)', '/blog/', 'Lista de artigos + perguntas dos visitantes'], ...artigos.map((a) => [a.titulo, '/blog/' + a.slug, `${a.cat} · ${a.min} min · ${a.data}`])]),
+      bloco('Páginas do site', PAGINAS),
+    );
+  }
   async function carregar() {
+    if (status === 'paginas') return paginas();
     lista.replaceChildren(el('p', { className: 'aviso', textContent: 'Carregando...' }));
     if (!senha) { lista.replaceChildren(el('p', { className: 'aviso', textContent: 'Entre na Lumia (lumia-marketing.com) e abra esta página pelo aviso do sino 🔔.' })); return; }
     try {
