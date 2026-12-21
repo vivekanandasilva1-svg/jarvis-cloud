@@ -2204,5 +2204,13 @@
     "tipo": "correcao",
     "titulo": "Medidor do Google em reais, com gasto exato por tokens e gastos do próprio servidor",
     "conteudo": "A conta do Google AI Studio (billing 01158B-9DD621-05147F) é cobrada em REAIS e tem saldo de crédito pré-pago; o medidor estava em dólar e partiu de US$ 29,99 enquanto o real era R$ 21,96 (R$ 30 adicionados em 20/12), porque os scripts de vídeo não reportavam. Agora: saldo em R$ (video_saldo.saldo_brl), cada gasto nasce em US$ (tabela de preços ou usageMetadata exato em tokens) e converte pela cotação do dia (awesomeapi, cache 6h) x fator de ajuste de impostos calibrável; a conferência registra a diferença em R$. Também passam a ser contados os gastos do PRÓPRIO servidor no Google, antes invisíveis: voz (TTS), transcrição de áudio, imagem (comum e Yumi 4K) e embeddings do Cérebro (módulo na lista de uso). Scripts do PC usam scripts/video-gasto.py (token em ~/.lumia-video-token). LIMITES: o Google não oferece API do saldo pré-pago, então a fidelidade vem de contar tudo e conferir o saldo na página de faturamento; preço do gemini-flash-latest é estimado; Veo não está na tabela oficial (preço informado no painel). PENDENTE: conferir o saldo em alguns dias e calibrar o fator."
+  },
+  {
+    "chave": "auto-atendimento:avisos-de-lead-ao-dono",
+    "modulo": "auto-atendimento",
+    "data": "2026-12-21",
+    "tipo": "funcao",
+    "titulo": "Avisos de lead por WhatsApp para o dono (novo lead, quer agendar, agendamento, interesse genuíno)",
+    "conteudo": "Novo módulo src/avisoLeads.js, por conta e desligado por padrão: manda ao dono um aviso curto no WhatsApp quando entra lead novo no funil (hook em crm.registrarMensagem, só mensagem recente), quando a IA marca agendamento (resumo do agendamento) e quando a IA usa a ferramenta avisar_dono_do_lead (quer_agendar / interesse genuíno, com resumo de 2-3 frases). Sai pelo mesmo canal dos relatórios diários de campanha (instância do relatório ads_metricas, senão a ativa) para os destinatários cadastrados em Relatórios. Anti-repetição: novo lead 1x, quer agendar 12h, interesse 24h (não repete se já avisou que quer agendar/agendou). Ligado na conta admin. Pendente: tela para ligar/desligar por tipo (hoje via configuração direta) e liberar para clientes."
   }
 ]

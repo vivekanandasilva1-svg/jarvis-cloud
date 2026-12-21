@@ -18,6 +18,7 @@ import { transcrever } from './whisper.js';
 import { synthesizeSpeechKokoro } from './kokoro.js';
 import { synthesizeSpeechLumia } from './vozLumia.js';
 import * as lembretesConsulta from './lembretesConsulta.js';
+import * as avisoLeads from './avisoLeads.js';
 import { moedaPorExtenso } from './numeroPorExtenso.js';
 import { creditoRestabelecido } from './alertaCreditos.js';
 import { tabelasProntas as tenantsProntos } from './tenants.js';
@@ -168,6 +169,7 @@ export async function obterConfig(tenantId) {
     respostaEsperaSegundos: rows[0].resposta_espera_segundos || 0,
     horaInicio: rows[0].hora_inicio || null,
     horaFim: rows[0].hora_fim || null,
+    avisoLeads: await avisoLeads.obterConfig(tenantId).catch(() => ({ ativo: false })), // avisos de lead ao dono por WhatsApp (ver avisoLeads.js)
   };
 }
 
@@ -349,6 +351,20 @@ function toolCriarAgendamento({ agendarClinicorp, agendarAgendaInterna, agendame
   };
 }
 
+// so existe para contas que ligaram os avisos de lead (avisoLeads.js): a IA avisa o dono por WhatsApp, 1x por motivo, com um resumo curto
+const TOOL_AVISAR_DONO = {
+  name: 'avisar_dono_do_lead',
+  description: 'Avisa o dono por WhatsApp, com um resumo curto, que este lead merece atencao. Use UMA vez por motivo: "quer_agendar" assim que o lead demonstrar vontade de marcar a reuniao (mesmo antes de marcar de fato); "interesse" quando demonstrar interesse genuino (pediu o video, perguntou como contratar, passou numeros da clinica, disse que faz sentido, quer saber valores para fechar). NAO use para curioso sem clinica, pergunta solta, fornecedor ou cliente atual. O aviso do agendamento ja sai sozinho quando voce marca. Esta ferramenta nao envia nada ao lead.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      motivo: { type: 'string', enum: ['quer_agendar', 'interesse'], description: 'Por que esta avisando o dono' },
+      resumo: { type: 'string', description: 'Resumo de 2 a 3 frases: nome, clinica/cidade, principal dor, numeros que o lead passou e o proximo passo combinado' },
+    },
+    required: ['motivo', 'resumo'],
+  },
+};
+
 function toolEnviarArquivo(listaDisponiveis) {
   return {
     name: 'enviar_arquivo_referencia',
@@ -385,6 +401,7 @@ export function montarTools(config, listaArquivos) {
   }
   TOOLS.push(TOOL_CRIAR_ALERTA_RETORNO);
   TOOLS.push(toolEnviarArquivo(listaArquivos));
+  if (config.avisoLeads?.ativo && (config.avisoLeads.querAgendar || config.avisoLeads.interesse)) TOOLS.push(TOOL_AVISAR_DONO);
   return TOOLS;
 }
 
@@ -522,6 +539,11 @@ const resumoAg = (a) => `${a.data.split('-').reverse().join('/')} as ${a.de}${a.
 
 // resposta da IA que AFIRMA que o agendamento/pre-agendamento foi feito (usada pela rede de seguranca em processarMensagem)
 const AFIRMA_AGENDAMENTO = /(deixei|registrei|anotei|reservei|fiz|fechei)\b[^.!?\n]{0,40}(pr[eé]-?agend|agend|hor[aá]rio)|(ficou|est[aá]|foi|ficam|fica)\s+(pr[eé]-?)?agendad|(pr[eé]-?agendamento|agendamento)\s+(est[aá]\s+|foi\s+|ficou\s+)?(feito|confirmad|marcad|registrad|realizad)|seu\s+(pr[eé]-?)?agendamento\s+(para|de|em)/i;
+
+async function nomeDoContato(tenantId, contexto) {
+  const { rows } = await pool.query('SELECT nome FROM crm_contatos WHERE tenant_id = $1 AND numero = $2 AND instancia = $3', [tenantId, contexto.numero, contexto.instancia]);
+  return rows[0]?.nome || null;
+}
 
 export async function runTool(name, input, contexto) {
   const tenantId = contexto.tenantId;
@@ -866,6 +888,10 @@ export async function runTool(name, input, contexto) {
       // VERDADE, ou "Pre-agendado" se so ficou o pre-agendamento do Clinicorp (agendamento
       // direto desligado) sem nenhum agendamento real em paralelo. Best-effort, nunca deve
       // quebrar a resposta pro contato se o CRM falhar.
+      if (resultado.clinicorp?.preAgendamento || resultado.clinicorp?.ok || resultado.agendaInterna?.ok) {
+        nomeDoContato(tenantId, contexto).then((nome) => avisoLeads.avisar(tenantId, 'agendamento', { nome: nome || input.pacienteNome, numero: contexto.numero, instancia: contexto.instancia, quando: input.inicio, resumo: input.resumo }))
+          .catch((err) => console.error('Erro avisando agendamento ao dono:', err.message));
+      }
       if (resultado.clinicorp?.preAgendamento) {
         const { medico, data, de, ate, paciente, telefone, resumo } = resultado.clinicorp;
         crm.marcarPreAgendado(tenantId, contexto.numero, contexto.instancia, { medico, data, de, ate, paciente, telefone, resumo }).catch((err) => console.error('Erro movendo card no CRM:', err.message));
@@ -874,6 +900,13 @@ export async function runTool(name, input, contexto) {
       }
 
       return resultado;
+    }
+
+    if (name === 'avisar_dono_do_lead') {
+      if (!['quer_agendar', 'interesse'].includes(input.motivo)) return { erro: 'motivo invalido' };
+      const nome = await nomeDoContato(tenantId, contexto);
+      const r = await avisoLeads.avisar(tenantId, input.motivo, { nome, numero: contexto.numero, instancia: contexto.instancia, resumo: input.resumo });
+      return { ok: true, avisado: r.enviado, observacao: r.enviado ? 'Dono avisado.' : 'Nao precisou avisar de novo (ja avisado ou aviso desligado). Siga a conversa normalmente.' };
     }
 
     if (name === 'criar_alerta_retorno') {

@@ -7,6 +7,7 @@ import * as funilFU from './funilFollowUp.js';
 import { EventEmitter } from 'node:events';
 import { pool } from './db.js';
 import * as evolutionApi from './evolutionApi.js';
+import * as avisoLeads from './avisoLeads.js';
 import { tabelasProntas as tenantsProntos, listarOperadores, operadoresPorNumero, gravarOperadorDoNumero } from './tenants.js';
 
 // avisa quem estiver ouvindo (endpoint SSE em server.js) sempre que uma mensagem nova entra ou
@@ -330,6 +331,8 @@ export async function registrarMensagem(tenantId, { numero, instancia, direcao, 
   // lead novo: descobre de onde veio (anuncio / regra de texto) ANTES de distribuir, pra regra por campanha funcionar
   if (rows[0]?.novo && direcao === 'entrada') await registrarOrigemLead(tenantId, rows[0].id, { texto, anuncio: origemAnuncio }).catch((err) => console.error('Erro registrando origem do lead:', err.message));
   if (rows[0]?.novo && direcao === 'entrada') await distribuirLeadNovo(tenantId, rows[0].id).catch((err) => console.error('Erro distribuindo lead novo:', err.message));
+  // aviso ao dono (so contas que ligaram em Avisos de lead): lead que ACABOU de chegar - mensagens velhas (importacao de historico) nao avisam
+  if (rows[0]?.novo && direcao === 'entrada' && Date.now() - ts.getTime() < 10 * 60 * 1000) avisoLeads.avisar(tenantId, 'novo_lead', { nome: nomeFinal, numero, instancia, primeiraMensagem: texto || (tipo !== 'text' ? `[${tipo}]` : '') }).catch(() => {});
 
   eventosCrm.emit('mensagem', { tenantId, contatoId: rows[0]?.id, numero, instancia, mensagem: msgRows[0] });
 
