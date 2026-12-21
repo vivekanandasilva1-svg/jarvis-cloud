@@ -170,6 +170,7 @@ export async function verificarTenant(tenantId, { dryRun = false } = {}) {
   try {
     const tokens = await tenantConfig.obterMetaAdsTokens(tenantId);
     const monitorados = await idsMonitorados(tenantId).catch(() => new Set()); // vazio = todas as contas; com escolha, so elas
+    const apelidosBM = await tenantConfig.obterApelidosBM(tenantId).catch(() => ({}));
     const vistas = new Set();
     const achados = []; // { conta, cliente, alertas }
     let analisadas = 0;
@@ -183,7 +184,7 @@ export async function verificarTenant(tenantId, { dryRun = false } = {}) {
         try {
           const r = await analisarConta(tk.token, c);
           if (r.ativa) analisadas++;
-          achados.push({ conta: c, cliente: r.cliente, alertas: r.alertas, ativa: r.ativa });
+          achados.push({ conta: c, cliente: tenantConfig.aplicarApelidoBM(apelidosBM, r.cliente), alertas: r.alertas, ativa: r.ativa });
         } catch (err) { console.error('[metaSaude] conta', c.id, err.message); }
       }
     }

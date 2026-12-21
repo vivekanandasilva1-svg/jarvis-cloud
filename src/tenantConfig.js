@@ -39,6 +39,7 @@ async function garantirTabelas() {
   // conta continua conectada e utilizavel pelo chat/ferramentas, so fica de fora do que os
   // geradores de relatorio (relatoriosProgramados.js) incluem
   await pool.query(`ALTER TABLE tenant_config ADD COLUMN IF NOT EXISTS meta_ads_contas_desativadas JSONB NOT NULL DEFAULT '[]'::jsonb;`);
+  await pool.query(`ALTER TABLE tenant_config ADD COLUMN IF NOT EXISTS meta_ads_apelidos_bm JSONB NOT NULL DEFAULT '{}'::jsonb;`);
   // Gerador de Propostas (public/gerador-propostas.html): "branded" usa a marca fixa do
   // Vivekananda (o tenant so preenche os dados do cliente dele); "white_label" deixa o tenant
   // configurar a propria marca (nome, subtitulo, logo, dominio) pras propostas que ele manda.
@@ -202,6 +203,40 @@ export async function definirContaMetaAdsAtiva(tenantId, accountId, ativa) {
      ON CONFLICT (tenant_id) DO UPDATE SET meta_ads_contas_desativadas = $2::jsonb, atualizado_em = now()`,
     [tenantId, JSON.stringify(proximas)],
   );
+}
+
+// ---------- Meta Ads: apelido para o nome do BM ----------
+// O Meta devolve o nome juridico do Business Manager (ex: "CENTRO DE REABILITACAO E IMPLANTES LTDA"), dificil de
+// reconhecer. O apelido vale so dentro da Lumia (relatorios, alertas, listas); o Meta continua igual.
+// Guardado como { "NOME ORIGINAL DO BM": "Apelido" }.
+const chaveBM = (n) => String(n || '').trim().toLowerCase();
+export async function obterApelidosBM(tenantId) {
+  if (!pool) return {};
+  await tabelasProntas;
+  const { rows } = await pool.query('SELECT meta_ads_apelidos_bm FROM tenant_config WHERE tenant_id = $1', [tenantId]);
+  return rows[0]?.meta_ads_apelidos_bm || {};
+}
+// apelido vazio = remove o apelido (volta a mostrar o nome do Meta)
+export async function definirApelidoBM(tenantId, nomeOriginal, apelido) {
+  if (!pool) throw new Error('Precisa do Postgres configurado.');
+  await tabelasProntas;
+  const original = String(nomeOriginal || '').trim();
+  if (!original) throw new Error('Informe o nome do BM como aparece no Meta.');
+  const novo = String(apelido || '').trim().slice(0, 80);
+  const atuais = await obterApelidosBM(tenantId);
+  const proximos = Object.fromEntries(Object.entries(atuais).filter(([k]) => chaveBM(k) !== chaveBM(original)));
+  if (novo) proximos[original] = novo;
+  await pool.query(
+    `INSERT INTO tenant_config (tenant_id, meta_ads_apelidos_bm, atualizado_em) VALUES ($1, $2::jsonb, now())
+     ON CONFLICT (tenant_id) DO UPDATE SET meta_ads_apelidos_bm = $2::jsonb, atualizado_em = now()`,
+    [tenantId, JSON.stringify(proximos)],
+  );
+  return proximos;
+}
+export function aplicarApelidoBM(apelidos, nome) {
+  if (!nome) return nome;
+  const achou = Object.entries(apelidos || {}).find(([k]) => chaveBM(k) === chaveBM(nome));
+  return achou ? achou[1] : nome;
 }
 
 // ---------- Trello (quadro pessoal do proprio tenant) ----------

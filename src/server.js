@@ -467,6 +467,14 @@ app.post('/api/publico/indicacao/:token', async (req, res) => {
   }
 });
 
+// apelido do BM do Meta (so dentro da Lumia): GET lista, PUT {nome, apelido} define (apelido vazio remove)
+app.get('/api/meta-ads/apelidos-bm', async (req, res) => {
+  try { res.json({ apelidos: await tenantConfig.obterApelidosBM(req.tenantId) }); } catch (err) { res.status(500).json({ erro: err.message }); }
+});
+app.put('/api/meta-ads/apelidos-bm', async (req, res) => {
+  try { res.json({ apelidos: await tenantConfig.definirApelidoBM(req.tenantId, req.body?.nome, req.body?.apelido) }); } catch (err) { res.status(400).json({ erro: err.message }); }
+});
+
 // ---------- Blog publico: perguntas dos visitantes (public/blog/*) e painel do dono (public/blog-admin.html) ----------
 app.get('/api/publico/blog/perguntas', async (req, res) => {
   try { res.json({ perguntas: await blog.listarPublicas() }); } catch (err) { res.status(500).json({ erro: 'Erro inesperado.' }); }

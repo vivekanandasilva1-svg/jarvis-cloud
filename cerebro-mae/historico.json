@@ -2220,5 +2220,13 @@
     "tipo": "melhoria",
     "titulo": "Controle dos avisos de lead (liga/desliga) e prova social no prompt comercial",
     "conteudo": "Na aba Auto Atendimento, caixa 'Avisos de lead no seu WhatsApp': interruptor geral e um por tipo (lead novo, quer agendar, agendamento feito, interesse genuíno), cada um grava na hora (GET/POST /api/avisos-leads, isolado por conta). O prompt comercial da conta admin ganhou autoridade fornecida pelo dono (mais de R$ 20 milhões faturados com clientes, clínicas escaladas de menos de R$ 100 mil para média de R$ 450 mil/mês, métodos Lançamento Meteórico e Fórmula 360, clientes Vitaly, Vamos Sorrir RJ e Sorria Rio RJ) com regra de usar uma prova por mensagem e nunca como garantia. Pendente: dono conferir o texto das provas."
+  },
+  {
+    "chave": "meta:apelido-do-bm",
+    "modulo": "ads",
+    "data": "2026-12-21",
+    "tipo": "funcao",
+    "titulo": "Apelido para o nome do BM do Meta (só dentro da Lumia)",
+    "conteudo": "O Meta devolve o nome jurídico do Business Manager (ex.: 'CENTRO DE REABILITACAO E IMPLANTES LTDA' = BM da White Clinic Maceió), difícil de reconhecer nos relatórios de 07h/18h e nos alertas. Agora cada cliente pode ter um apelido por BM (tenant_config.meta_ads_apelidos_bm; API GET/PUT /api/meta-ads/apelidos-bm; tenantConfig.definirApelidoBM). O apelido vale em listAdAccountsDetalhado (business_name; o original fica em business_name_meta) e nos alertas do metaSaude; o Meta não é alterado e o apelido vazio desfaz. Já aplicado ao tenant do dono: o BM acima aparece como 'White Clinic Maceió'. Pendente: tela na aba Integrações para o usuário criar apelidos sozinho (hoje só por API/pedido); alertas já abertos mantêm o nome antigo até serem resolvidos."
   }
 ]

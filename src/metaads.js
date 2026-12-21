@@ -157,6 +157,7 @@ export async function listAdAccountsDetalhado(tenantId, { apenasAtivas = false }
   const sets = await tokenSets(tenantId);
   if (sets.length === 0) throw new Error('Esse cliente nao tem nenhuma conta de anuncio (Meta Ads) conectada.');
 
+  const apelidosBM = await tenantConfig.obterApelidosBM(tenantId).catch(() => ({}));
   const all = [];
   const falhas = [];
   const vistas = new Set(); // a mesma conta de anuncio pode ser vista por mais de um token: conta uma vez so (vale o primeiro token)
@@ -177,6 +178,8 @@ export async function listAdAccountsDetalhado(tenantId, { apenasAtivas = false }
           accountTokenCache.set(chaveCache(tenantId, acc.id), set.token);
           all.push({
             ...acc,
+            business_name: tenantConfig.aplicarApelidoBM(apelidosBM, acc.business_name), // apelido so na Lumia
+            business_name_meta: acc.business_name || null,
             empresa: set.label,
             amountSpentReais: Number(acc.amount_spent || 0) / 100,
             ...calcularSaldo(acc),
