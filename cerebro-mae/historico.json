@@ -2188,5 +2188,13 @@
     "tipo": "correcao",
     "titulo": "Saldo da IA: soma buscas na web, gasto do Recepção e previsão de fechamento",
     "conteudo": "As conferências de 17/12 e 21/12 mostraram o app achando US$ 1,45 a 1,62 A MAIS que o Console (25-30% do gasto sem contar). Causas achadas: (1) a busca na web da Anthropic (Sonar e Oca) cobra US$ 10 por 1.000 buscas além dos tokens e o cálculo somava só tokens: agora soma usage.server_tool_use.web_search_requests e guarda buscas_web em ia_uso; (2) o app Recepção Digital usa a MESMA chave e o gasto dele não passava pelo contador: agora cada resposta reporta o usage para POST /api/saldo-ia/uso-externo (módulo 'recepcao', token x-uso-token na env LUMIA_USO_TOKEN do Recepção). Também: preços de fable-5-2, fable-5 e opus-5, e faixa cara do Haiku 5.5 acima de 100 mil tokens de prompt (tabela de preços conferida em 2026-12-21). Painel passou a mostrar data prevista de esgotamento, gasto do mês, previsão de fechamento do mês e buscas na web. LIMITE: o saldo continua sendo estimativa (a Anthropic não expõe saldo); só chaves de Admin API dão custo exato. PENDENTE: conferir o saldo no Console nos próximos dias para medir se a diferença caiu."
+  },
+  {
+    "chave": "auto-atendimento:lumia-comercial-admin",
+    "modulo": "auto-atendimento",
+    "data": "2026-12-21",
+    "tipo": "funcao",
+    "titulo": "Lumia comercial na conta admin: atende leads de clínicas e leva à reunião com o dono",
+    "conteudo": "Conta admin (tenant 1, instância Vivekananda) configurada para vender os serviços do Vivekananda: prompt comercial (diagnóstico, dor→solução, simulação financeira honesta sem prometer resultado, vídeo só com permissão, fechamento em reunião de 30 min com o dono, quebra de objeções, transparência de ser IA), agenda interna sem Clinicorp, 2 vídeos como arquivos de referência (Lumia tribo de agentes; Oca Digital como bônus), follow-up de 5 tentativas (1/3/7/15/30 dias, vídeos nas tentativas 2 e 3) e tarefas do Funil Follow Up Dia 0-5. IA e follow-up ativados; os 16 contatos que já estavam em atendimento ficaram com a IA pausada para não atropelar conversas humanas. Backup do prompt antigo (Vitaly) em Arquivos Gerados. Pendente: tabela de preços (a IA não passa valores), validação com lead real, horários de reunião (padrão seg-sex 9h-12h e 14h-18h)."
   }
 ]
