@@ -266,25 +266,27 @@
             <span class="saldo-dot"></span><span id="vidChipTexto">Vídeos</span>
           </button>
           <div class="saldo-painel" id="vidPainel" hidden>
-            <div class="sino-painel-topo"><strong>Saldo dos vídeos (Google)</strong><span id="vidNivel"></span></div>
+            <div class="sino-painel-topo"><strong>Saldo do Google (vídeos, voz e imagens)</strong><span id="vidNivel"></span></div>
             <div class="saldo-valor" id="vidValor">--</div>
             <p class="saldo-detalhe" id="vidDetalhe"></p>
             <div class="saldo-uso" id="vidUso"></div>
-            <a class="saldo-recarregar" href="https://aistudio.google.com/usage" target="_blank" rel="noopener noreferrer">Ver faturamento no Google ↗</a>
-            <label class="saldo-label" for="vidInput">Quanto você separou para vídeos agora (US$)</label>
-            <input type="text" id="vidInput" inputmode="decimal" placeholder="ex.: 50,00" autocomplete="off">
-            <label class="saldo-label" for="vidLimite">Avisar no WhatsApp quando ficar abaixo de (US$)</label>
+            <a class="saldo-recarregar" href="https://aistudio.google.com/billing?billing=01158B-9DD621-05147F" target="_blank" rel="noopener noreferrer">Ver faturamento no Google ↗</a>
+            <label class="saldo-label" for="vidInput">Saldo de crédito agora (R$) — copie de Faturamento no Google AI Studio</label>
+            <input type="text" id="vidInput" inputmode="decimal" placeholder="ex.: 21,96" autocomplete="off">
+            <label class="saldo-label" for="vidLimite">Avisar no WhatsApp quando ficar abaixo de (R$)</label>
             <input type="text" id="vidLimite" inputmode="decimal" placeholder="ex.: 5" autocomplete="off">
             <label class="saldo-label" for="vidVeo">Preço do Veo por segundo (US$) — o Google não publica mais na tabela; veja no seu faturamento</label>
             <input type="text" id="vidVeo" inputmode="decimal" placeholder="ex.: 0,40" autocomplete="off">
+            <label class="saldo-label" for="vidFator">Ajuste de impostos/IOF (1 = sem ajuste; use depois de conferir o saldo)</label>
+            <input type="text" id="vidFator" inputmode="decimal" placeholder="ex.: 1,00" autocomplete="off">
             <button type="button" class="saldo-salvar" id="vidSalvar">Salvar saldo</button>
             <div class="saldo-extra">
               <strong>Adicionar recarga</strong>
-              <input type="text" id="vidRecargaValor" inputmode="decimal" placeholder="valor US$ (ex.: 20)" autocomplete="off">
+              <input type="text" id="vidRecargaValor" inputmode="decimal" placeholder="valor R$ (ex.: 30)" autocomplete="off">
               <button type="button" class="saldo-salvar" id="vidRecarga">+ Recarga</button>
               <div class="saldo-uso" id="vidHistorico"></div>
             </div>
-            <p class="saldo-aviso">Estimativa: cada vídeo, música ou imagem gerado desconta o custo (segundos × preço do modelo). O Google não permite consultar o saldo exato, então confira de vez em quando e informe o valor real acima. Scripts de geração reportam o gasto com o token abaixo.</p>
+            <p class="saldo-aviso">O Google cobra esta conta em reais. Cada vídeo, música, imagem, voz ou transcrição desconta o custo (tokens ou segundos × preço em dólar × cotação do dia). O Google não permite consultar o saldo por programa: confira o saldo na página de faturamento e informe o valor real acima; a diferença fica registrada. Scripts de geração reportam o gasto com o token abaixo.</p>
             <button type="button" class="saldo-salvar" id="vidToken">Mostrar token dos scripts</button>
             <p class="saldo-msg" id="vidMsg"></p>
           </div>
@@ -2575,7 +2577,7 @@
   </div>
   <script src="fundo-lumia.js?v=20261210f"></script>
   <script src="fundo-avatar.js?v=20261214c"></script>
-  <script src="app.js?v=20261221b"></script>
+  <script src="app.js?v=20261221c"></script>
   <script src="tribo.js?v=20261214b"></script>
   <script src="copiar-nome.js?v=20261123a"></script>
   <script src="rolagem.js?v=20261123b"></script>

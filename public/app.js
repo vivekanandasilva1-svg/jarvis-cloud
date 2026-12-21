@@ -6891,33 +6891,41 @@ function vidLinha(alvo, rotulo, valor) {
   alvo.appendChild(l);
 }
 
+const brlFmt = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 function renderVideos(d) {
   vidChip.className = `saldo-chip ${d.nivel}`;
   vidPainel.classList.toggle('critico', d.nivel === 'baixo' || d.nivel === 'zerado');
   document.getElementById('vidNivel').textContent = NIVEL_TEXTO[d.nivel] || '';
   const detalhe = document.getElementById('vidDetalhe');
   if (!d.configurado) {
-    vidChipTexto.textContent = 'Vídeos';
+    vidChipTexto.textContent = 'Google';
     document.getElementById('vidValor').textContent = '--';
-    detalhe.textContent = 'Informe abaixo quanto você separou para gerar vídeos, músicas e imagens no Google. O app desconta cada geração e avisa antes de acabar.';
+    detalhe.textContent = 'Informe abaixo o saldo de crédito que aparece em Faturamento no Google AI Studio. O app desconta cada geração (vídeo, voz, imagem) e avisa antes de acabar.';
   } else {
-    vidChipTexto.textContent = d.nivel === 'zerado' ? 'Vídeos sem saldo' : `Vídeos ${usd(d.saldoUsd)}`;
-    document.getElementById('vidValor').textContent = `~${usd(d.saldoUsd)}`;
-    detalhe.textContent = `Gasto hoje: ${usd(d.gastoHojeUsd)} · no mês: ${usd(d.gastoMesUsd)} (${d.geracoesMes} geração(ões))`;
+    vidChipTexto.textContent = d.nivel === 'zerado' ? 'Google sem saldo' : `Google ${brlFmt(d.saldoBrl)}`;
+    document.getElementById('vidValor').textContent = `~${brlFmt(d.saldoBrl)}`;
+    const partes = [`Gasto hoje: ${brlFmt(d.gastoHojeBrl)}`, `no mês: ${brlFmt(d.gastoMesBrl)} (${d.geracoesMes} uso(s))`];
+    if (d.diasRestantes !== null) partes.push(`dá para ~${d.diasRestantes < 1 ? 'menos de 1 dia' : `${Math.floor(d.diasRestantes)} dia(s)`} neste ritmo${d.previsao?.esgotaEm ? ` (acaba por ${new Date(d.previsao.esgotaEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })})` : ''}`);
+    detalhe.textContent = partes.join(' · ');
   }
   const uso = document.getElementById('vidUso');
   uso.textContent = '';
-  for (const r of d.porProjeto || []) vidLinha(uso, `${r.projeto} · ${r.geracoes} geração(ões)`, usd(r.custoUsd));
+  vidLinha(uso, 'Dólar usado (automático) × ajuste', `R$ ${Number(d.cotacao).toFixed(4).replace('.', ',')} × ${String(d.fatorBrl).replace('.', ',')}`);
+  if (d.ultimaConferencia) vidLinha(uso, `Última conferência (${new Date(d.ultimaConferencia.em).toLocaleDateString('pt-BR')}): app achava ${brlFmt(d.ultimaConferencia.estimadoBrl)}, real ${brlFmt(d.ultimaConferencia.realBrl)}`, d.ultimaConferencia.diferencaBrl > 0 ? `−${brlFmt(d.ultimaConferencia.diferencaBrl)} fora do app` : 'sem diferença');
+  for (const r of d.porProjeto || []) vidLinha(uso, `${r.projeto} · ${r.geracoes} uso(s)`, brlFmt(r.custoBrl));
   const hist = document.getElementById('vidHistorico');
   hist.textContent = '';
   const ROT = { conferencia: 'Conferência', recarga: 'Recarga' };
   for (const a of d.ajustes || []) {
-    const valor = a.tipo === 'recarga' ? `+${usd(a.valorUsd)}` : (a.valorUsd > 0 ? `−${usd(a.valorUsd)}` : `+${usd(-a.valorUsd)}`);
+    const v = a.valorBrl === null ? 0 : a.valorBrl;
+    const valor = a.tipo === 'recarga' ? `+${brlFmt(v)}` : (v > 0 ? `−${brlFmt(v)}` : `+${brlFmt(-v)}`);
     vidLinha(hist, `${new Date(a.em).toLocaleDateString('pt-BR')} · ${ROT[a.tipo] || a.tipo}`, valor);
   }
   const vidVeo = document.getElementById('vidVeo');
   if (document.activeElement !== vidVeo) vidVeo.value = d.veoUsdSegundo === null || d.veoUsdSegundo === undefined ? '' : String(d.veoUsdSegundo).replace('.', ',');
-  if (document.activeElement !== vidLimite) vidLimite.value = String(d.limiteAlertaUsd).replace('.', ',');
+  const vidFator = document.getElementById('vidFator');
+  if (document.activeElement !== vidFator) vidFator.value = String(d.fatorBrl).replace('.', ',');
+  if (document.activeElement !== vidLimite) vidLimite.value = String(d.limiteAlertaBrl).replace('.', ',');
 }
 
 async function atualizarVideos() {
@@ -6958,8 +6966,8 @@ vidChip.addEventListener('click', (ev) => {
 });
 vidPainel.addEventListener('click', (ev) => ev.stopPropagation());
 document.addEventListener('click', () => { vidPainel.hidden = true; });
-document.getElementById('vidSalvar').addEventListener('click', (ev) => enviarVideos('', { saldoUsd: vidInput.value.trim(), limiteAlertaUsd: vidLimite.value.trim(), veoUsdSegundo: document.getElementById('vidVeo').value.trim() }, ev.currentTarget, 'Saldo dos vídeos atualizado'));
-document.getElementById('vidRecarga').addEventListener('click', (ev) => enviarVideos('/recarga', { valorUsd: vidRecargaValor.value.trim() }, ev.currentTarget, 'Recarga registrada'));
+document.getElementById('vidSalvar').addEventListener('click', (ev) => enviarVideos('', { saldoBrl: vidInput.value.trim(), limiteAlertaBrl: vidLimite.value.trim(), veoUsdSegundo: document.getElementById('vidVeo').value.trim(), fatorBrl: document.getElementById('vidFator').value.trim() }, ev.currentTarget, 'Saldo dos vídeos atualizado'));
+document.getElementById('vidRecarga').addEventListener('click', (ev) => enviarVideos('/recarga', { valorBrl: vidRecargaValor.value.trim() }, ev.currentTarget, 'Recarga registrada'));
 document.getElementById('vidToken').addEventListener('click', async () => {
   try {
     const res = await fetch('/api/saldo-videos/token-uso', { headers: { 'x-app-password': appPassword } });

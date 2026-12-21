@@ -12,6 +12,7 @@
 //
 // Se o Gemini falhar (cota, fora do ar), a memoria e salva do mesmo jeito sem embedding e a
 // busca cai pra texto simples (ILIKE) - o Cerebro nunca para de funcionar por causa disso.
+import { registrarUsoGemini } from './saldoVideos.js';
 import crypto from 'node:crypto';
 import { pool } from './db.js';
 import { tabelasProntas as tenantsProntos } from './tenants.js';
@@ -146,6 +147,7 @@ async function gerarEmbedding(texto, taskType) {
       return null;
     }
     const data = await res.json();
+    registrarUsoGemini(MODELO_EMBEDDING, { promptTokenCount: Math.ceil(Math.min(texto.length, 8000) / 4) }, { modulo: 'cerebro' }); // a API de embedding nao devolve o uso: estima 1 token por 4 letras
     const valores = data?.embedding?.values;
     // com dimensao reduzida (768 em vez de 3072) o Gemini NAO devolve o vetor normalizado -
     // normaliza aqui uma vez e a similaridade vira um produto escalar simples depois

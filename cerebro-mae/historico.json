@@ -2196,5 +2196,13 @@
     "tipo": "funcao",
     "titulo": "Lumia comercial na conta admin: atende leads de clínicas e leva à reunião com o dono",
     "conteudo": "Conta admin (tenant 1, instância Vivekananda) configurada para vender os serviços do Vivekananda: prompt comercial (diagnóstico, dor→solução, simulação financeira honesta sem prometer resultado, vídeo só com permissão, fechamento em reunião de 30 min com o dono, quebra de objeções, transparência de ser IA), agenda interna sem Clinicorp, 2 vídeos como arquivos de referência (Lumia tribo de agentes; Oca Digital como bônus), follow-up de 5 tentativas (1/3/7/15/30 dias, vídeos nas tentativas 2 e 3) e tarefas do Funil Follow Up Dia 0-5. IA e follow-up ativados; os 16 contatos que já estavam em atendimento ficaram com a IA pausada para não atropelar conversas humanas. Backup do prompt antigo (Vitaly) em Arquivos Gerados. Pendente: tabela de preços (a IA não passa valores), validação com lead real, horários de reunião (padrão seg-sex 9h-12h e 14h-18h)."
+  },
+  {
+    "chave": "lumia:saldo-google-em-reais-e-gastos-do-servidor",
+    "modulo": "lumia",
+    "data": "2026-12-21",
+    "tipo": "correcao",
+    "titulo": "Medidor do Google em reais, com gasto exato por tokens e gastos do próprio servidor",
+    "conteudo": "A conta do Google AI Studio (billing 01158B-9DD621-05147F) é cobrada em REAIS e tem saldo de crédito pré-pago; o medidor estava em dólar e partiu de US$ 29,99 enquanto o real era R$ 21,96 (R$ 30 adicionados em 20/12), porque os scripts de vídeo não reportavam. Agora: saldo em R$ (video_saldo.saldo_brl), cada gasto nasce em US$ (tabela de preços ou usageMetadata exato em tokens) e converte pela cotação do dia (awesomeapi, cache 6h) x fator de ajuste de impostos calibrável; a conferência registra a diferença em R$. Também passam a ser contados os gastos do PRÓPRIO servidor no Google, antes invisíveis: voz (TTS), transcrição de áudio, imagem (comum e Yumi 4K) e embeddings do Cérebro (módulo na lista de uso). Scripts do PC usam scripts/video-gasto.py (token em ~/.lumia-video-token). LIMITES: o Google não oferece API do saldo pré-pago, então a fidelidade vem de contar tudo e conferir o saldo na página de faturamento; preço do gemini-flash-latest é estimado; Veo não está na tabela oficial (preço informado no painel). PENDENTE: conferir o saldo em alguns dias e calibrar o fator."
   }
 ]

@@ -3115,14 +3115,15 @@ app.get('/api/saldo-videos', exigirSaldoIa, async (req, res) => {
 
 app.post('/api/saldo-videos', exigirSaldoIa, async (req, res) => {
   const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(String(v).replace(',', '.')));
-  const saldoUsd = num(req.body?.saldoUsd);
-  const limiteAlertaUsd = num(req.body?.limiteAlertaUsd);
+  const saldoBrl = num(req.body?.saldoBrl);
+  const limiteAlertaBrl = num(req.body?.limiteAlertaBrl);
   const veoUsdSegundo = num(req.body?.veoUsdSegundo);
-  if ([saldoUsd, limiteAlertaUsd, veoUsdSegundo].some((v) => v !== undefined && (!Number.isFinite(v) || v < 0 || v > 1e6))) {
-    return res.status(400).json({ erro: 'valores invalidos (use numeros em dolar, ex.: 25 ou 12,50)' });
+  const fatorBrl = num(req.body?.fatorBrl);
+  if ([saldoBrl, limiteAlertaBrl, veoUsdSegundo, fatorBrl].some((v) => v !== undefined && (!Number.isFinite(v) || v < 0 || v > 1e6))) {
+    return res.status(400).json({ erro: 'valores invalidos (use numeros, ex.: 25 ou 12,50)' });
   }
   try {
-    res.json(await saldoVideos.definirSaldo({ saldoUsd, limiteAlertaUsd, veoUsdSegundo }));
+    res.json(await saldoVideos.definirSaldo({ saldoBrl, limiteAlertaBrl, veoUsdSegundo, fatorBrl }));
   } catch (err) {
     res.status(500).json({ erro: err.message });
   }
@@ -3130,13 +3131,13 @@ app.post('/api/saldo-videos', exigirSaldoIa, async (req, res) => {
 
 app.post('/api/saldo-videos/recarga', exigirSaldoIa, async (req, res) => {
   try {
-    res.json(await saldoVideos.registrarRecarga({ valorUsd: String(req.body?.valorUsd ?? '').replace(',', '.') }));
+    res.json(await saldoVideos.registrarRecarga({ valorBrl: String(req.body?.valorBrl ?? '').replace(',', '.') }));
   } catch (err) {
     res.status(400).json({ erro: err.message });
   }
 });
 
-// cada geracao feita fora do app (body: modelo, quantidade, custoUsd?, projeto, descricao, tenantId?);
+// cada geracao feita fora do app (body: modelo, quantidade, custoUsd?, usageMetadata?, projeto, descricao, tenantId?);
 // com { resumo: true, projeto } manda no WhatsApp o resumo do lote
 app.post('/api/saldo-videos/uso', async (req, res) => {
   if (!saldoVideos.tokenUsoValido(req.header('x-uso-token'))) return res.status(401).json({ erro: 'token invalido' });

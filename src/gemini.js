@@ -1,4 +1,5 @@
 import { alinharTextoComAudio } from './audioAlign.js';
+import { registrarUsoGemini } from './saldoVideos.js';
 
 const API_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MODELO_TTS = 'gemini-2.5-flash-preview-tts';
@@ -113,6 +114,7 @@ export async function synthesizeSpeechWithTimestamps(text) {
   if (!res.ok) throw await erroGemini(res, 'Gemini TTS erro');
 
   const data = await res.json();
+  registrarUsoGemini(MODELO_TTS, data.usageMetadata, { modulo: 'voz' });
   const part = data.candidates?.[0]?.content?.parts?.[0];
   const base64Pcm = part?.inlineData?.data;
   if (!base64Pcm) throw new Error('Gemini TTS nao devolveu audio');
@@ -150,6 +152,7 @@ export async function transcribeAudio(buffer, mimeType = 'audio/webm') {
   if (!res.ok) throw await erroGemini(res, 'Gemini erro');
 
   const data = await res.json();
+  registrarUsoGemini(MODELO_TRANSCRICAO, data.usageMetadata, { modulo: 'transcricao' });
   const texto = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
   return texto.trim();
 }
@@ -170,6 +173,7 @@ export async function generateImageGemini(description) {
   if (!res.ok) throw await erroGemini(res, 'Gemini geracao de imagem erro');
 
   const data = await res.json();
+  registrarUsoGemini(MODELO_IMAGEM, data.usageMetadata, { modulo: 'imagem' });
   const parts = data.candidates?.[0]?.content?.parts || [];
   const imagem = parts.find((p) => p.inlineData?.data);
   if (!imagem) throw new Error('Gemini nao devolveu nenhuma imagem');
@@ -195,6 +199,7 @@ export async function gerarImagemAlta({ prompt, proporcao = '1:1', tamanho = '4K
     }), { tentativas: 1, timeoutMs: 100000 });
     if (!res.ok) { ultimoErro = await erroGemini(res, 'Gemini imagem (Yumi)'); if (alta && [400, 404, 429].includes(res.status)) continue; throw ultimoErro; } // modelo 4K indisponivel (ou sem cota/faturamento nesta chave): tenta o proximo; so o comum e definitivo
     const data = await res.json();
+    registrarUsoGemini(modelo, data.usageMetadata, { modulo: 'imagem-yumi' });
     const img = (data.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data);
     if (!img) { ultimoErro = new Error('Gemini nao devolveu nenhuma imagem'); continue; }
     return { base64: img.inlineData.data, mimetype: img.inlineData.mimeType || 'image/png', modelo };
