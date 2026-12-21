@@ -299,7 +299,9 @@ export async function verificarLembretes() {
       `SELECT l.tenant_id, l.id, l.titulo, l.texto, l.setor, l.tipo, l.dias, l.dia_mes, to_char(l.data,'YYYY-MM-DD') AS data,
               l.hora, l.especial, l.ativo, to_char(l.ultimo_envio,'YYYY-MM-DD') AS ultimo_envio
        FROM gestao_lembretes l JOIN tenants t ON t.id = l.tenant_id
-       WHERE l.ativo AND t.ativo AND l.hora <= $1 AND (l.ultimo_envio IS NULL OR l.ultimo_envio < $2::date)`,
+       WHERE l.ativo AND t.ativo AND l.hora <= $1 AND (l.ultimo_envio IS NULL OR l.ultimo_envio < $2::date)
+         -- lembrete criado depois do horario de hoje so comeca no proximo dia (evita rajada ao criar a tarde)
+         AND l.criado_em <= (($2::date + l.hora::time) AT TIME ZONE 'America/Maceio')`,
       [hora, dia],
     );
     for (const l of rows) {
