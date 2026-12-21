@@ -60,6 +60,7 @@ import * as gestao from './gestao.js';
 import * as gestaoStore from './gestaoStore.js';
 import * as gestaoIa from './gestaoIa.js';
 import * as gestaoRotina from './gestaoRotina.js';
+import * as gestaoLembretes from './gestaoLembretes.js';
 import { iniciarSchedulerSecretaria } from './secretaria.js';
 import { iniciarCerebroMae } from './cerebroMae.js';
 import { ehErroDeCredito, creditoEsgotado, registrarFalhaCredito } from './alertaCreditos.js';
@@ -2913,9 +2914,20 @@ app.put('/api/gestao/lancamentos', async (req, res) => {
 
 // rotina do gestor: checklist diario por setor, dia de cada setor, CRCs, metas em faixas, resultados do
 // Comercial e o painel geral. Mesma logica do app (gestaoRotina.js), gravando no Postgres por tenant.
-app.all(/^\/api\/gestao\/(dias|checklist\/[a-z]+(\/itens)?|comercial(\/(lancamento|crcs|metas))?|painel)$/, async (req, res) => {
+// lembretes do gestor no WhatsApp (so para o numero do proprio gestor, 07h-21h)
+app.all(/^\/api\/gestao\/lembretes(\/(numero|\d+(\/testar)?))?$/, async (req, res) => {
   try {
     const caminho = req.path.slice('/api/gestao/'.length);
+    const r = await gestaoLembretes.rotear(req.tenantId, req.method, caminho, req.body);
+    if (r === undefined) return res.status(405).json({ erro: 'Metodo nao permitido.' });
+    res.json(r);
+  } catch (err) { gestaoErro(res, err); }
+});
+
+app.all(/^\/api\/gestao\/(.+)$/, async (req, res, next) => {
+  const caminho = req.path.slice('/api/gestao/'.length);
+  if (!gestaoRotina.ROTA_ROTINA_RE.test(caminho)) return next();
+  try {
     const r = await gestaoRotina.rotearRotina(rotinaGestao, req.tenantId, req.method, caminho, req.query, req.body);
     if (r === undefined) return res.status(405).json({ erro: 'Metodo nao permitido.' });
     if (caminho === 'painel') r.indicadoresSemana = await gestao.resumoSemanalManual(req.tenantId).catch(() => ({}));
@@ -4622,6 +4634,7 @@ async function checarRetornosVencidos() {
   }
 }
 setInterval(checarRetornosVencidos, 60 * 1000).unref();
+setInterval(() => gestaoLembretes.verificarLembretes(), 60 * 1000).unref();
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {

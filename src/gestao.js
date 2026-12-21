@@ -309,6 +309,9 @@ const DEFS = {
       confirmados: { rotulo: 'Confirmados nos próximos 7 dias', formato: 'percentual', meta: 80, melhor: 'maior', auto: true },
       esperaMedia: { rotulo: 'Tempo médio de espera (min)', formato: 'numero', meta: 15, melhor: 'menor', dica: 'Quanto o paciente esperou, em média, depois do horário marcado.' },
       cadastrosIncompletos: { rotulo: 'Cadastros incompletos', formato: 'numero', meta: 0, melhor: 'menor', dica: 'Pacientes sem telefone, e-mail ou documento.' },
+      saidaSemAgendamento: { rotulo: 'Saíram sem o próximo agendamento', formato: 'numero', meta: 0, melhor: 'menor', dica: 'Pacientes atendidos na semana que foram embora sem a próxima consulta marcada (sem contar quem finalizou).' },
+      respostaWhatsapp: { rotulo: 'Tempo médio de resposta no WhatsApp (min)', formato: 'numero', meta: 5, melhor: 'menor', dica: 'Quanto o paciente espera, em média, pela primeira resposta da recepção.' },
+      alertasRetorno2026: { rotulo: 'Pacientes de 2026 com alerta de retorno', formato: 'percentual', meta: 100, melhor: 'maior', dica: 'Percentual dos pacientes de 2026 que já estão com o alerta de retorno no sistema.' },
     },
     perguntas: [
       'Quais horários da próxima semana ainda têm buracos na agenda e o que fazer para preenchê-los?',
@@ -334,8 +337,12 @@ const DEFS = {
     nome: 'Laboratório protético',
     indicadores: {
       emProducao: { rotulo: 'Trabalhos em produção', formato: 'numero', meta: null, melhor: 'maior', dica: 'Trabalhos que estão no laboratório agora.' },
-      atrasados: { rotulo: 'Trabalhos atrasados', formato: 'numero', meta: 0, melhor: 'menor', dica: 'Passaram do prazo combinado.' },
+      atrasados: { rotulo: 'Trabalhos atrasados ou acumulados', formato: 'numero', meta: 0, melhor: 'menor', dica: 'Passaram do prazo ou estão parados em alguma etapa.' },
       refazer: { rotulo: 'Trabalhos para refazer', formato: 'numero', meta: 0, melhor: 'menor', dica: 'Devolvidos por ajuste ou erro.' },
+      taxaRetrabalho: { rotulo: 'Taxa de retrabalho', formato: 'percentual', meta: 5, melhor: 'menor', dica: 'Trabalhos refeitos ÷ trabalhos entregues na semana.' },
+      gastoExterno: { rotulo: 'Gasto com laboratório externo (R$)', formato: 'reais', meta: null, melhor: 'menor', dica: 'Valor da semana com o laboratório de fora.' },
+      enviadosExterno: { rotulo: 'Trabalhos enviados ao laboratório externo', formato: 'numero', meta: null, melhor: 'menor', dica: 'Quantos foram para fora na semana (o ideal é fazer no laboratório próprio).' },
+      envioMesmoDia: { rotulo: 'Trabalhos que subiram no mesmo dia', formato: 'percentual', meta: 100, melhor: 'maior', dica: 'Percentual dos trabalhos que as ASB/TSB enviaram ao laboratório no dia em que o dentista concluiu a etapa.' },
       prazoMedio: { rotulo: 'Prazo médio de entrega (dias)', formato: 'numero', meta: 7, melhor: 'menor' },
       pacientesEsperando: { rotulo: 'Pacientes esperando prótese', formato: 'numero', meta: 0, melhor: 'menor' },
     },

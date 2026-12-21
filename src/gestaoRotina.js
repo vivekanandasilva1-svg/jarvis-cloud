@@ -16,20 +16,93 @@ export const SETORES_ROTINA = [
 ];
 export const DIAS_NOME = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
+// checklist padrao de cada setor (a clinica pode editar no app; o salvo substitui o padrao)
 export const CHECKLIST_PADRAO = {
   vendas: [
-    { id: 'v1', texto: 'Leads das CRCs: quantidade de leads, agendamentos, comparecimentos, faltas e ligações' },
-    { id: 'v2', texto: 'As faltas já foram reagendadas?' },
-    { id: 'v3', texto: 'As CRCs estão colocando descrição e informações importantes na ficha do lead?' },
-    { id: 'v4', texto: 'Acompanhamento no setor: preencher o quadro com as metas e enviar as métricas do dia no WhatsApp' },
-    { id: 'v5', texto: 'Conferir a meta diária de cada CRC (ligações, agendamentos e comparecimentos)' },
-    { id: 'v6', texto: 'IA: está respondendo bem? Precisa de ajuste? Como estão os resultados?' },
+    { id: 'v1', texto: 'Leads das CRCs: leads, agendamentos, comparecimentos, faltas e ligações do dia (lançar no app)' },
+    { id: 'v2', texto: 'Faltas já reagendadas?' },
+    { id: 'v3', texto: 'CRCs registrando descrição e informações importantes na ficha do lead' },
+    { id: 'v4', texto: 'CRCs respeitando a ordem da rotina de atendimento' },
+    { id: 'v5', texto: 'CRCs ligando e enviando os conteúdos dos funis de acompanhamento dos agendados' },
+    { id: 'v6', texto: 'Vídeos de confirmação do avaliador postados até 14h e enviados a todos até 16h30' },
+    { id: 'v7', texto: 'Meta Ads: investimento, leads, custo por lead e agendamentos de cada campanha' },
+    { id: 'v8', texto: 'Metas de agendamento, comparecimento e vendas: realizado × meta e projeção do mês' },
+    { id: 'v9', texto: 'CRC de follow-up 2: blocos de horário cumpridos e checklist do fim do dia (indicações, retornos + 10 atrasados, ~5 parciais, ~5 com +60 dias, aniversariantes)' },
+    { id: 'v10', texto: 'Campanha de resgate do mês: lista contatada e mensagens do dia 0, 7 e 14 em dia' },
+    { id: 'v11', texto: 'Descontos e condições dentro da política comercial (exceção só com o diretor)' },
+    { id: 'v12', texto: 'IA da Lumia respondendo bem? Precisa de ajuste?' },
   ],
-  recepcao: [],
-  asbs: [],
-  laboratorio: [],
-  financeiro: [],
+  recepcao: [
+    { id: 'r1', texto: 'Rotina da concierge cumprida (acolhimento, tour, ficha de passagem)' },
+    { id: 'r2', texto: 'WhatsApp: conversas sem resposta e tempo de resposta aos pacientes' },
+    { id: 'r3', texto: 'Todos os atendidos saíram com o próximo agendamento (exceto quem finalizou)' },
+    { id: 'r4', texto: 'Alertas de retorno: pacientes de 2026 atualizados e andamento dos antigos' },
+    { id: 'r5', texto: 'Confirmações de amanhã feitas e faltas de hoje remarcadas' },
+    { id: 'r6', texto: 'Protocolos com 6 meses de cirurgia conferidos com o financeiro (70% pago) antes da fase protética' },
+    { id: 'r7', texto: 'Cadastros completos (telefone, documento e e-mail)' },
+  ],
+  asbs: [
+    { id: 'a1', texto: 'Trabalhos subindo para o laboratório na hora em que o dentista conclui a etapa' },
+    { id: 'a2', texto: 'Grupo da prótese criado para cada paciente que começou prótese, com as etapas registradas' },
+    { id: 'a3', texto: 'Esterilização em dia, sem atraso de material' },
+    { id: 'a4', texto: 'Estoque: itens em falta ou abaixo do mínimo' },
+    { id: 'a5', texto: 'Consultórios organizados e conferidos' },
+  ],
+  laboratorio: [
+    { id: 'l1', texto: 'Retrabalho da semana: trabalhos refeitos e o motivo' },
+    { id: 'l2', texto: 'Etapas realizadas por dentista (protocolo e implante unitário) lançadas no app' },
+    { id: 'l3', texto: 'Controle protético: trabalhos atrasados ou acumulados em alguma etapa' },
+    { id: 'l4', texto: 'Gasto com laboratório externo × produção do laboratório próprio' },
+    { id: 'l5', texto: 'Todos os trabalhos concluídos subiram pelas ASB/TSB no mesmo dia' },
+    { id: 'l6', texto: 'Trabalhos mandados ao laboratório externo sem necessidade: cobrar e registrar' },
+    { id: 'l7', texto: 'Pacientes esperando prótese avisados do prazo' },
+  ],
+  financeiro: [
+    { id: 'f1', texto: 'Recebido × vendido da semana' },
+    { id: 'f2', texto: 'Inadimplência: boletos vencidos, 30 maiores devedores e régua de cobrança' },
+    { id: 'f3', texto: 'Contas dos próximos 7 dias cobertas pelo caixa' },
+    { id: 'f4', texto: 'Fase protética só agendada com 70% pago; atrasados com a próxima fase suspensa' },
+    { id: 'f5', texto: 'Exceções comerciais da semana aprovadas pelo diretor e registradas' },
+    { id: 'f6', texto: 'Fluxo de caixa da semana atualizado' },
+  ],
 };
+
+// ---------- CRC de follow-up 2 (resgate da base) ----------
+export const FRENTES_FU2 = [
+  { id: 'indicacao', rotulo: 'Indicações', metaPadrao: 25000 },
+  { id: 'parciais', rotulo: 'Orçamentos parcialmente em aberto', metaPadrao: 40000 },
+  { id: 'retornos', rotulo: 'Alertas de retorno', metaPadrao: 20000 },
+  { id: 'mais60', rotulo: 'Orçamentos com mais de 60 dias', metaPadrao: 60000 },
+];
+export const CAMPANHAS_FU2 = {
+  1: { nome: 'Ano Novo, Sorriso Novo', lista: 'Orçamentos antigos sem fechamento (prioridade: os do 2º semestre)', condicao: 'Manter o valor do orçamento antigo sem reajuste (até 10% se precisar)', validade: 'até 31/01' },
+  2: { nome: 'Sorriso de Carnaval', lista: 'Fizeram clareamento há mais de 1 ano + orçaram clareamento e não fecharam', condicao: 'Até 15% no clareamento', validade: 'até a semana anterior ao carnaval' },
+  3: { nome: 'Apoio: aniversário da clínica', lista: 'Orçamentos parciais e antigos dentro da campanha principal', condicao: 'A da campanha principal', validade: 'datas da campanha principal', apoio: true },
+  4: { nome: 'Adeus Dentadura', lista: 'Usam prótese móvel feita na clínica → implante', condicao: 'Até 10% + parcelamento estendido', validade: 'até 30/04' },
+  5: { nome: 'Espaço Vazio', lista: 'Fizeram extração e não colocaram implante', condicao: 'Até 10% no implante unitário', validade: 'até 31/05' },
+  6: { nome: 'Apoio: campanha de junho', lista: 'Listas definidas com a campanha principal', condicao: 'A da campanha principal', validade: 'datas da campanha principal', apoio: true },
+  7: { nome: 'Termine o que Começou', lista: 'Tratamentos iniciados e não concluídos / orçamento parcial', condicao: 'Valor original + até 10% para concluir', validade: 'até 31/07' },
+  8: { nome: 'Sorriso do Pai', lista: 'Homens com prótese móvel, orçamento aberto ou tratamento não concluído', condicao: 'Até 10%', validade: 'até o Dia dos Pais' },
+  9: { nome: 'Apoio: campanha de setembro', lista: 'Listas definidas com a campanha principal', condicao: 'A da campanha principal', validade: 'datas da campanha principal', apoio: true },
+  10: { nome: 'Lista VIP Black', lista: 'Orçamentos abertos do ano → aquecimento para o Black', condicao: 'Sem desconto: acesso antecipado e prioridade na agenda', validade: 'inscrição até 31/10' },
+  11: { nome: 'Apoio: Black Implantes', lista: 'Toda a Lista VIP montada em outubro', condicao: 'A da campanha principal', validade: 'datas do Black', apoio: true },
+  12: { nome: 'Sorriso Completo', lista: 'Fizeram protocolo em um arco → oferecer o outro arco', condicao: 'Até 10% ou parcelamento estendido no 2º arco', validade: 'até 23/12' },
+};
+export const CAMPOS_CAMPANHA = [
+  { id: 'lista', rotulo: 'Pacientes na lista' },
+  { id: 'contatados', rotulo: 'Contatados' },
+  { id: 'agendados', rotulo: 'Agendaram' },
+  { id: 'compareceram', rotulo: 'Compareceram' },
+  { id: 'fecharam', rotulo: 'Fecharam' },
+  { id: 'faturamento', rotulo: 'Faturamento (R$)' },
+];
+const CRC_FU2 = 'fu2'; // marcador na tabela de lancamentos diarios (setor vendas)
+
+// ---------- Laboratorio: etapas por dentista ----------
+export const ETAPAS_LAB = [
+  { id: 'protocolo', rotulo: 'Etapas de protocolo' },
+  { id: 'unitario', rotulo: 'Etapas de implante unitário' },
+];
 
 export const INDICADORES_COMERCIAL = {
   individual: [
@@ -337,7 +410,144 @@ export function criarRotina(repo, { hoje = hojeMaceio } = {}) {
     };
   }
 
-  return { dias, salvarDia, itens, salvarItens, checklist, marcar, crcs, salvarCrcs, metas, salvarMeta, lancar, comercial, painel };
+  // ---------- CRC de follow-up 2: faturamento por frente (lancado por semana) + campanha do mes ----------
+  const segundaDe = (iso) => somarDias(iso, -((diaSemanaDe(iso) + 6) % 7));
+  async function metasFu2(t) {
+    const salvo = (await repo.obterConfig(t, 'fu2_metas', {})) || {};
+    return Object.fromEntries(FRENTES_FU2.map((f) => [f.id, Number.isFinite(salvo[f.id]) ? salvo[f.id] : f.metaPadrao]));
+  }
+  async function salvarMetaFu2(t, { frente, valor }) {
+    if (!FRENTES_FU2.some((f) => f.id === frente)) throw new Error('Frente inválida.');
+    const v = Number(valor);
+    if (!Number.isFinite(v) || v < 0 || v > 1e8) throw new Error('Meta inválida.');
+    const salvo = (await repo.obterConfig(t, 'fu2_metas', {})) || {};
+    salvo[frente] = v;
+    await repo.salvarConfig(t, 'fu2_metas', salvo);
+    return metasFu2(t);
+  }
+  async function lancarFu2(t, { semana, frente, valor }) {
+    if (!FRENTES_FU2.some((f) => f.id === frente)) throw new Error('Frente inválida.');
+    const seg = segundaDe(checarDia(semana || hoje()));
+    let v = null;
+    if (valor !== null && valor !== undefined && valor !== '') {
+      v = Number(valor);
+      if (!Number.isFinite(v) || v < 0 || v > 1e8) throw new Error('Valor inválido.');
+    }
+    await repo.salvarDiario(t, 'vendas', seg, CRC_FU2, `fat_${frente}`, v);
+  }
+  async function salvarCampanha(t, { mes, campo, valor, texto }) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes || '')) throw new Error('Mês inválido.');
+    const todas = (await repo.obterConfig(t, 'fu2_campanhas', {})) || {};
+    const c = { ...(todas[mes] || {}) };
+    if (campo === 'objecao' || campo === 'nota') {
+      const s = String(texto || '').trim();
+      if (s.length > 300) throw new Error('Texto com mais de 300 caracteres.');
+      c[campo] = s;
+    } else {
+      if (!CAMPOS_CAMPANHA.some((x) => x.id === campo)) throw new Error('Campo inválido.');
+      if (valor === null || valor === undefined || valor === '') delete c[campo];
+      else {
+        const v = Number(valor);
+        if (!Number.isFinite(v) || v < 0 || v > 1e8) throw new Error('Valor inválido.');
+        c[campo] = v;
+      }
+    }
+    todas[mes] = c;
+    await repo.salvarConfig(t, 'fu2_campanhas', todas);
+    return c;
+  }
+  async function followup2(t, diaIso) {
+    const d = checarDia(diaIso || hoje());
+    const seg = segundaDe(d);
+    const de = `${d.slice(0, 8)}01`;
+    const fimMes = ultimoDiaDoMes(d);
+    const [ms, linhas, camps] = await Promise.all([metasFu2(t), repo.diarioDoPeriodo(t, 'vendas', somarDias(de, -6), fimMes), repo.obterConfig(t, 'fu2_campanhas', {})]);
+    const porSemana = {};
+    for (const l of linhas) if (l.crc === CRC_FU2) (porSemana[l.dia] ||= {})[l.indicador.replace(/^fat_/, '')] = Number(l.valor);
+    // semanas do mes: as que tem a segunda-feira dentro do mes (a 1a semana pode comecar no mes anterior)
+    const semanas = [];
+    for (let s = segundaDe(de); s <= fimMes; s = somarDias(s, 7)) if (somarDias(s, 6) >= de) semanas.push(s);
+    const semanasDoMes = semanas.filter((s) => s >= de); // cada semana conta no mes da sua segunda-feira
+    const totalMes = (f) => semanasDoMes.reduce((x, s) => x + (porSemana[s]?.[f] ?? 0), 0);
+    const nSem = semanasDoMes.length || 4;
+    const frentes = FRENTES_FU2.map((f) => {
+      const semanaV = porSemana[seg]?.[f.id] ?? null;
+      const metaSemana = Math.round(ms[f.id] / nSem);
+      const mes = totalMes(f.id);
+      return { ...f, meta: ms[f.id], metaSemana, semana: semanaV, mes, pctMes: ms[f.id] ? Math.round((mes / ms[f.id]) * 100) : null, pctSemana: semanaV !== null && metaSemana ? Math.round((semanaV / metaSemana) * 100) : null };
+    });
+    const metaTotal = frentes.reduce((x, f) => x + f.meta, 0);
+    const mesTotal = frentes.reduce((x, f) => x + f.mes, 0);
+    const semanaTotal = frentes.some((f) => f.semana !== null) ? frentes.reduce((x, f) => x + (f.semana || 0), 0) : null;
+    const mesNum = Number(d.slice(5, 7));
+    const chaveMes = d.slice(0, 7);
+    const historico = Object.entries(camps || {}).filter(([k]) => k <= chaveMes).sort(([a], [b]) => b.localeCompare(a)).slice(0, 12)
+      .map(([k, v]) => ({ mes: k, campanha: CAMPANHAS_FU2[Number(k.slice(5))]?.nome || '', ...v }));
+    return {
+      dia: d, hoje: hoje(), semana: seg, semanas: semanasDoMes.map((s) => ({ segunda: s, total: FRENTES_FU2.reduce((x, f) => x + (porSemana[s]?.[f.id] ?? 0), 0), lancada: !!porSemana[s] })),
+      frentes, total: { meta: metaTotal, metaSemana: Math.round(metaTotal / nSem), mes: mesTotal, semana: semanaTotal, pctMes: metaTotal ? Math.round((mesTotal / metaTotal) * 100) : null },
+      campanha: { mes: chaveMes, ...CAMPANHAS_FU2[mesNum], resultados: (camps || {})[chaveMes] || {}, proxima: { mes: mesNum === 12 ? 1 : mesNum + 1, ...CAMPANHAS_FU2[mesNum === 12 ? 1 : mesNum + 1] } },
+      camposCampanha: CAMPOS_CAMPANHA, historico, metaCampanha: { contatados: 100, agendam: 20, fecham: 40 },
+    };
+  }
+
+  // ---------- Laboratorio: etapas por dentista, por semana ----------
+  async function dentistas(t) {
+    const l = await repo.obterConfig(t, 'lab_dentistas', []);
+    return Array.isArray(l) ? l : [];
+  }
+  async function salvarDentistas(t, lista) {
+    if (!Array.isArray(lista)) throw new Error('Envie a lista de dentistas.');
+    if (lista.length > 40) throw new Error('No máximo 40 dentistas.');
+    const atuais = await dentistas(t);
+    const ids = new Set(atuais.map((c) => c.id));
+    const nomes = new Set();
+    const nova = lista.map((c) => {
+      const nome = String(c?.nome || '').trim().replace(/\s+/g, ' ');
+      if (!nome) throw new Error('Informe o nome do dentista.');
+      if (nome.length > 60) throw new Error('Nome muito longo.');
+      if (nomes.has(nome.toLowerCase())) throw new Error(`O nome "${nome}" está repetido.`);
+      nomes.add(nome.toLowerCase());
+      return { id: c.id && ids.has(c.id) ? c.id : novoId('d'), nome, ativo: c.ativo !== false };
+    });
+    const ficaram = new Set(nova.map((c) => c.id));
+    for (const c of atuais) if (!ficaram.has(c.id)) nova.push({ ...c, ativo: false });
+    await repo.salvarConfig(t, 'lab_dentistas', nova);
+    return nova;
+  }
+  async function lancarEtapa(t, { semana, dentista, etapa, valor }) {
+    if (!ETAPAS_LAB.some((e) => e.id === etapa)) throw new Error('Etapa inválida.');
+    if (!(await dentistas(t)).some((x) => x.id === dentista)) throw new Error('Dentista não encontrado.');
+    const seg = segundaDe(checarDia(semana || hoje()));
+    let v = null;
+    if (valor !== null && valor !== undefined && valor !== '') {
+      v = Number(valor);
+      if (!Number.isInteger(v) || v < 0 || v > 10000) throw new Error('Informe um número inteiro entre 0 e 10.000.');
+    }
+    await repo.salvarDiario(t, 'laboratorio', seg, dentista, etapa, v);
+  }
+  async function etapasLab(t, diaIso) {
+    const d = checarDia(diaIso || hoje());
+    const seg = segundaDe(d);
+    const de = `${d.slice(0, 8)}01`;
+    const [lista, linhas] = await Promise.all([dentistas(t), repo.diarioDoPeriodo(t, 'laboratorio', somarDias(de, -6), ultimoDiaDoMes(d))]);
+    const val = {};
+    for (const l of linhas) ((val[l.crc] ||= {})[l.dia] ||= {})[l.indicador] = Number(l.valor);
+    const porDentista = lista.filter((x) => x.ativo || val[x.id]).map((x) => {
+      const semana = {}; const mes = {};
+      for (const e of ETAPAS_LAB) {
+        semana[e.id] = val[x.id]?.[seg]?.[e.id] ?? null;
+        mes[e.id] = Object.entries(val[x.id] || {}).filter(([dia]) => dia.slice(0, 7) === d.slice(0, 7)).reduce((s, [, v]) => s + (v[e.id] || 0), 0);
+      }
+      return { id: x.id, nome: x.nome, ativo: x.ativo, semana, mes };
+    });
+    return { dia: d, semana: seg, etapas: ETAPAS_LAB, dentistas: lista, porDentista };
+  }
+
+  return {
+    dias, salvarDia, itens, salvarItens, checklist, marcar, crcs, salvarCrcs, metas, salvarMeta, lancar, comercial, painel,
+    followup2, lancarFu2, salvarMetaFu2, salvarCampanha, dentistas, salvarDentistas, lancarEtapa, etapasLab,
+  };
 }
 
 // rotas da rotina (mesmo formato no app e na Lumia). caminho sem o prefixo, ex: "checklist/vendas".
@@ -359,6 +569,15 @@ export async function rotearRotina(rotina, t, metodo, caminho, query = {}, corpo
   if (caminho === 'comercial/crcs' && metodo === 'PUT') return { crcs: await rotina.salvarCrcs(t, b.crcs) };
   if (caminho === 'comercial/metas' && metodo === 'PUT') return { metas: await rotina.salvarMeta(t, b) };
   if (caminho === 'painel' && metodo === 'GET') return rotina.painel(t);
+  if (caminho === 'followup2' && metodo === 'GET') return rotina.followup2(t, query.dia);
+  if (caminho === 'followup2/semana' && metodo === 'PUT') { await rotina.lancarFu2(t, b); return { ok: true }; }
+  if (caminho === 'followup2/metas' && metodo === 'PUT') return { metas: await rotina.salvarMetaFu2(t, b) };
+  if (caminho === 'followup2/campanha' && metodo === 'PUT') return { campanha: await rotina.salvarCampanha(t, b) };
+  if (caminho === 'laboratorio/etapas') {
+    if (metodo === 'GET') return rotina.etapasLab(t, query.dia);
+    if (metodo === 'PUT') { await rotina.lancarEtapa(t, b); return { ok: true }; }
+  }
+  if (caminho === 'laboratorio/dentistas' && metodo === 'PUT') return { dentistas: await rotina.salvarDentistas(t, b.dentistas) };
   return undefined;
 }
-export const ROTA_ROTINA_RE = /^(dias|checklist\/[a-z]+(\/itens)?|comercial(\/(lancamento|crcs|metas))?|painel)$/;
+export const ROTA_ROTINA_RE = /^(dias|checklist\/[a-z]+(\/itens)?|comercial(\/(lancamento|crcs|metas))?|painel|followup2(\/(semana|metas|campanha))?|laboratorio\/(etapas|dentistas))$/;
