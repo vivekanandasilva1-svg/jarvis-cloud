@@ -233,7 +233,8 @@ export async function configNumero(tenantId) {
   return { configurado: !!d.numero, origem: d.origem, numeroMascarado: mascarar(d.numero), numeroProprio: proprio };
 }
 export async function salvarNumero(tenantId, numero) {
-  const n = soDigitos(numero);
+  let n = soDigitos(numero);
+  if (n.length === 10 || n.length === 11) n = '55' + n; // so DDD + numero: Brasil
   if (n && (n.length < 10 || n.length > 15)) throw new Error('Número inválido. Use DDI + DDD + número, ex: 5582999999999.');
   await gestaoStore.salvarConfig(tenantId, 'lembretes_numero', n);
   return configNumero(tenantId);
