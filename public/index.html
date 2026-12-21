@@ -1805,6 +1805,22 @@
         <button type="button" id="autoSalvar">Salvar Configurações</button>
         <p class="agenda-erro" id="autoErro" hidden></p>
 
+        <div class="auto-reset-wrap" id="avisosLeadsBox">
+          <label class="auto-label">Avisos de lead no seu WhatsApp</label>
+          <p class="wa-hint">A Lumia te avisa com um resumo curto, pelo mesmo WhatsApp e para os mesmos destinatarios dos relatorios de campanha (aba Relatorios). Cada interruptor vale na hora, sem precisar salvar.</p>
+          <div class="auto-toggle-row">
+            <label class="auto-switch"><input type="checkbox" id="avisoAtivo" /><span class="auto-switch-track"><span class="auto-switch-thumb"></span></span></label>
+            <div><span id="avisoAtivoLabel">Avisos desligados</span></div>
+          </div>
+          <div id="avisosLeadsTipos">
+            <label class="auto-checkbox-row"><input type="checkbox" id="avisoNovoLead" /><span>🆕 Lead novo entrou no funil (com a primeira mensagem)</span></label>
+            <label class="auto-checkbox-row"><input type="checkbox" id="avisoQuerAgendar" /><span>📅 Lead demonstrou que quer agendar</span></label>
+            <label class="auto-checkbox-row"><input type="checkbox" id="avisoAgendamento" /><span>✅ Agendamento feito pela IA (dia, hora e resumo)</span></label>
+            <label class="auto-checkbox-row"><input type="checkbox" id="avisoInteresse" /><span>🔥 Lead com interesse genuino (resumo do que foi tratado)</span></label>
+          </div>
+          <p class="agenda-erro" id="avisosLeadsErro" hidden></p>
+        </div>
+
         <div class="auto-reset-wrap">
           <label class="auto-label">Reiniciar conversas agora</label>
           <p class="wa-hint">Apaga a memoria de conversa de TODOS os leads desse numero de uma vez - a proxima mensagem de qualquer contato comeca do zero, como se nunca tivesse falado com ela antes. Nao afeta o cadastro no CRM, so a memoria da IA.</p>

@@ -22,6 +22,7 @@ import * as empresa from './empresa.js';
 import * as importarConversas from './importarConversas.js';
 import * as whatsappInstances from './whatsappInstances.js';
 import * as autoAtendimento from './autoAtendimento.js';
+import * as avisoLeads from './avisoLeads.js';
 import * as autoArquivos from './autoAtendimentoArquivos.js';
 import * as crm from './crm.js';
 import * as chamadas from './chamadas.js';
@@ -1913,6 +1914,19 @@ app.post('/api/auto-atendimento/config', async (req, res) => {
   } catch (err) {
     res.status(500).json({ erro: err.message });
   }
+});
+
+// avisos de lead no WhatsApp do dono (avisoLeads.js): liga/desliga geral e por tipo, valendo na hora
+app.get('/api/avisos-leads', async (req, res) => {
+  try { res.json(await avisoLeads.obterConfig(req.tenantId)); } catch (err) { res.status(500).json({ erro: err.message }); }
+});
+app.post('/api/avisos-leads', async (req, res) => {
+  try {
+    const b = req.body || {}; const atual = await avisoLeads.obterConfig(req.tenantId);
+    const bool = (v, padrao) => (typeof v === 'boolean' ? v : padrao);
+    await avisoLeads.salvarConfig(req.tenantId, { ativo: bool(b.ativo, atual.ativo), novoLead: bool(b.novoLead, atual.novoLead), querAgendar: bool(b.querAgendar, atual.querAgendar), agendamento: bool(b.agendamento, atual.agendamento), interesse: bool(b.interesse, atual.interesse), instancia: atual.instancia });
+    res.json({ ok: true, ...(await avisoLeads.obterConfig(req.tenantId)) });
+  } catch (err) { res.status(500).json({ erro: err.message }); }
 });
 
 // botao "resetar historico" do painel - apaga a memoria de conversa de TODOS os leads do

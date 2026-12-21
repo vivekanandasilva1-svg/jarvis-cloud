@@ -7356,6 +7356,32 @@ async function carregarConfigAutoAtendimento() {
     autoErro.hidden = false;
   }
   carregarArquivosAutoAtendimento();
+  carregarAvisosLeads();
+}
+
+// ---- avisos de lead no WhatsApp do dono: cada interruptor grava na hora (POST /api/avisos-leads) ----
+const AVISOS_CAMPOS = { avisoAtivo: 'ativo', avisoNovoLead: 'novoLead', avisoQuerAgendar: 'querAgendar', avisoAgendamento: 'agendamento', avisoInteresse: 'interesse' };
+function pintarAvisosLeads(c) {
+  for (const [id, campo] of Object.entries(AVISOS_CAMPOS)) document.getElementById(id).checked = !!c[campo];
+  document.getElementById('avisoAtivoLabel').textContent = c.ativo ? 'Avisos ligados' : 'Avisos desligados';
+  document.getElementById('avisosLeadsTipos').style.opacity = c.ativo ? '1' : '.5';
+}
+async function carregarAvisosLeads() {
+  const erro = document.getElementById('avisosLeadsErro'); if (!erro) return; erro.hidden = true;
+  try {
+    const r = await fetch('/api/avisos-leads', { headers: { 'x-app-password': appPassword } }); const c = await r.json();
+    if (!r.ok) throw new Error(c.erro || 'erro desconhecido'); pintarAvisosLeads(c);
+  } catch (err) { erro.textContent = `Nao consegui carregar os avisos: ${err.message}`; erro.hidden = false; }
+}
+for (const [id, campo] of Object.entries(AVISOS_CAMPOS)) {
+  document.getElementById(id)?.addEventListener('change', async (ev) => {
+    const erro = document.getElementById('avisosLeadsErro'); erro.hidden = true; const el = ev.target; el.disabled = true;
+    try {
+      const r = await fetch('/api/avisos-leads', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-app-password': appPassword }, body: JSON.stringify({ [campo]: el.checked }) });
+      const c = await r.json(); if (!r.ok) throw new Error(c.erro || 'erro desconhecido'); pintarAvisosLeads(c);
+    } catch (err) { el.checked = !el.checked; erro.textContent = `Nao consegui salvar: ${err.message}`; erro.hidden = false; }
+    finally { el.disabled = false; }
+  });
 }
 
 // um unico botao "Salvar Configurações" grava TUDO da tela de uma vez (ativo/inativo, numero,

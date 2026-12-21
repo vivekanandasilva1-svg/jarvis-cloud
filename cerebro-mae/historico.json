@@ -2212,5 +2212,13 @@
     "tipo": "funcao",
     "titulo": "Avisos de lead por WhatsApp para o dono (novo lead, quer agendar, agendamento, interesse genuíno)",
     "conteudo": "Novo módulo src/avisoLeads.js, por conta e desligado por padrão: manda ao dono um aviso curto no WhatsApp quando entra lead novo no funil (hook em crm.registrarMensagem, só mensagem recente), quando a IA marca agendamento (resumo do agendamento) e quando a IA usa a ferramenta avisar_dono_do_lead (quer_agendar / interesse genuíno, com resumo de 2-3 frases). Sai pelo mesmo canal dos relatórios diários de campanha (instância do relatório ads_metricas, senão a ativa) para os destinatários cadastrados em Relatórios. Anti-repetição: novo lead 1x, quer agendar 12h, interesse 24h (não repete se já avisou que quer agendar/agendou). Ligado na conta admin. Pendente: tela para ligar/desligar por tipo (hoje via configuração direta) e liberar para clientes."
+  },
+  {
+    "chave": "auto-atendimento:controle-dos-avisos-e-autoridade",
+    "modulo": "auto-atendimento",
+    "data": "2026-12-21",
+    "tipo": "melhoria",
+    "titulo": "Controle dos avisos de lead (liga/desliga) e prova social no prompt comercial",
+    "conteudo": "Na aba Auto Atendimento, caixa 'Avisos de lead no seu WhatsApp': interruptor geral e um por tipo (lead novo, quer agendar, agendamento feito, interesse genuíno), cada um grava na hora (GET/POST /api/avisos-leads, isolado por conta). O prompt comercial da conta admin ganhou autoridade fornecida pelo dono (mais de R$ 20 milhões faturados com clientes, clínicas escaladas de menos de R$ 100 mil para média de R$ 450 mil/mês, métodos Lançamento Meteórico e Fórmula 360, clientes Vitaly, Vamos Sorrir RJ e Sorria Rio RJ) com regra de usar uma prova por mensagem e nunca como garantia. Pendente: dono conferir o texto das provas."
   }
 ]
