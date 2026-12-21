@@ -20,7 +20,15 @@ const PRECOS = {
   'claude-haiku-5-5': { entrada: 0.1, saida: 0.5, cacheEscrita: 0.125, cacheEscrita1h: 0.2, cacheLeitura: 0.01 },
   'claude-opus-5-5': { entrada: 4, saida: 20, cacheEscrita: 5, cacheEscrita1h: 8, cacheLeitura: 0.2 },
   'claude-fable-5-1': { entrada: 10, saida: 50, cacheEscrita: 12.5, cacheEscrita1h: 20, cacheLeitura: 0.25 },
+  'claude-fable-5-2': { entrada: 8, saida: 40, cacheEscrita: 10, cacheEscrita1h: 16, cacheLeitura: 0.2 },
+  'claude-fable-5': { entrada: 10, saida: 50, cacheEscrita: 12.5, cacheEscrita1h: 20, cacheLeitura: 1 },
+  'claude-opus-5': { entrada: 5, saida: 25, cacheEscrita: 6.25, cacheEscrita1h: 10, cacheLeitura: 0.5 },
 };
+// Haiku 5.5: prompt (entrada + cache escrito + cache lido) acima de 100 mil tokens paga a faixa mais cara (conferido em 2026-12-21)
+const PRECO_HAIKU_55_LONGO = { entrada: 0.5, saida: 2.5, cacheEscrita: 0.625, cacheEscrita1h: 1, cacheLeitura: 0.05 };
+// busca na web da Anthropic (ferramenta de servidor): US$ 10 por 1.000 buscas, ALEM dos tokens. Busca com erro nao e cobrada
+// (a resposta so conta as que deram certo). Fonte: platform.claude.com/docs/en/about-claude/pricing
+export const USD_POR_BUSCA_WEB = 10 / 1000;
 const PRECO_PADRAO = PRECOS['claude-sonnet-5']; // modelo desconhecido: estima como o modelo que o app mais usa
 
 const INTERVALO_AVISO_MS = 12 * 60 * 60 * 1000;
@@ -48,6 +56,7 @@ const tabelasProntas = pool ? (async () => {
     )`);
   // atribuicao por cliente/modulo (tenant_id 0 = chamada sem dono identificado)
   await pool.query('ALTER TABLE ia_uso ADD COLUMN IF NOT EXISTS tenant_id INTEGER NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE ia_uso ADD COLUMN IF NOT EXISTS buscas_web INTEGER NOT NULL DEFAULT 0');
   await pool.query(`ALTER TABLE ia_uso ADD COLUMN IF NOT EXISTS modulo TEXT NOT NULL DEFAULT ''`);
   await pool.query('ALTER TABLE ia_uso DROP CONSTRAINT IF EXISTS ia_uso_pkey');
   await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS ia_uso_chave ON ia_uso (hora, modelo, tenant_id, modulo)');
@@ -73,8 +82,9 @@ export function custoDaChamada(modelo, usage) {
     modelosSemPreco.add(modelo);
     console.error(`[saldoIA] modelo "${modelo}" sem preco cadastrado - usando o preco do claude-sonnet-5; adicione em PRECOS pra o saldo nao derivar.`);
   }
-  const p = PRECOS[modelo] || PRECO_PADRAO;
+  let p = PRECOS[modelo] || PRECO_PADRAO;
   const n = (v) => Number(v) || 0;
+  if (modelo === 'claude-haiku-5-5' && n(usage?.input_tokens) + n(usage?.cache_creation_input_tokens) + n(usage?.cache_read_input_tokens) > 100000) p = PRECO_HAIKU_55_LONGO;
   // escrita de cache: a resposta separa por duracao (5 min x 1 h, a de 1h custa mais); sem essa quebra, tudo vai como 5 min
   const c1h = n(usage?.cache_creation?.ephemeral_1h_input_tokens);
   const escritaTotal = n(usage?.cache_creation_input_tokens);
@@ -85,8 +95,9 @@ export function custoDaChamada(modelo, usage) {
     c5m * p.cacheEscrita +
     c1h * p.cacheEscrita1h +
     n(usage?.cache_read_input_tokens) * p.cacheLeitura
-  ) / 1e6;
+  ) / 1e6 + buscasWebDaChamada(usage) * USD_POR_BUSCA_WEB;
 }
+export const buscasWebDaChamada = (usage) => Number(usage?.server_tool_use?.web_search_requests) || 0;
 
 // chamado pelo cliente compartilhado a cada resposta da IA - nunca pode derrubar a chamada de quem usa
 export async function registrarUso(modelo, usage, dono) {
@@ -96,16 +107,17 @@ export async function registrarUso(modelo, usage, dono) {
     const custo = custoDaChamada(modelo, usage);
     const n = (v) => Number(v) || 0;
     await pool.query(
-      `INSERT INTO ia_uso (hora, modelo, tenant_id, modulo, chamadas, tokens_entrada, tokens_saida, tokens_cache_escrita, tokens_cache_leitura, custo_usd)
-       VALUES (date_trunc('hour', now()), $1, $7, $8, 1, $2, $3, $4, $5, $6)
+      `INSERT INTO ia_uso (hora, modelo, tenant_id, modulo, chamadas, tokens_entrada, tokens_saida, tokens_cache_escrita, tokens_cache_leitura, custo_usd, buscas_web)
+       VALUES (date_trunc('hour', now()), $1, $7, $8, 1, $2, $3, $4, $5, $6, $9)
        ON CONFLICT (hora, modelo, tenant_id, modulo) DO UPDATE SET
          chamadas = ia_uso.chamadas + 1,
          tokens_entrada = ia_uso.tokens_entrada + EXCLUDED.tokens_entrada,
          tokens_saida = ia_uso.tokens_saida + EXCLUDED.tokens_saida,
          tokens_cache_escrita = ia_uso.tokens_cache_escrita + EXCLUDED.tokens_cache_escrita,
          tokens_cache_leitura = ia_uso.tokens_cache_leitura + EXCLUDED.tokens_cache_leitura,
-         custo_usd = ia_uso.custo_usd + EXCLUDED.custo_usd`,
-      [modelo || 'desconhecido', n(usage.input_tokens), n(usage.output_tokens), n(usage.cache_creation_input_tokens), n(usage.cache_read_input_tokens), custo, Number(dono?.tenantId) || 0, String(dono?.modulo || '')],
+         custo_usd = ia_uso.custo_usd + EXCLUDED.custo_usd,
+         buscas_web = ia_uso.buscas_web + EXCLUDED.buscas_web`,
+      [modelo || 'desconhecido', n(usage.input_tokens), n(usage.output_tokens), n(usage.cache_creation_input_tokens), n(usage.cache_read_input_tokens), custo, Number(dono?.tenantId) || 0, String(dono?.modulo || ''), buscasWebDaChamada(usage)],
     );
     const { rows: [s] } = await pool.query(
       'UPDATE ia_saldo SET saldo_usd = saldo_usd - $1 WHERE id = 1 AND saldo_usd IS NOT NULL RETURNING saldo_usd, limite_alerta_usd, aviso_baixo_em',
@@ -151,6 +163,8 @@ export async function obterSituacao() {
     SELECT COALESCE(SUM(tokens_cache_leitura),0) AS lido,
            COALESCE(SUM(tokens_entrada + tokens_cache_escrita + tokens_cache_leitura),0) AS total
     FROM ia_uso WHERE hora >= now() - interval '7 days'`);
+  const { rows: [bw] } = await pool.query(`SELECT COALESCE(SUM(buscas_web),0) AS buscas FROM ia_uso WHERE hora >= now() - interval '7 days'`);
+  const { rows: [mes] } = await pool.query(`SELECT COALESCE(SUM(custo_usd),0) AS gasto FROM ia_uso WHERE hora >= date_trunc('month', now() AT TIME ZONE 'America/Maceio') AT TIME ZONE 'America/Maceio'`);
   const cachePct = Number(c.total) > 0 ? Math.round((Number(c.lido) / Number(c.total)) * 100) : null;
   const { rows: porCliente } = await pool.query(`
     SELECT u.tenant_id, COALESCE(t.nome, CASE WHEN u.tenant_id = 0 THEN 'Sem dono identificado' ELSE 'Cliente ' || u.tenant_id END) AS nome,
@@ -170,6 +184,15 @@ export async function obterSituacao() {
   const saldo = configurado ? Number(s.saldo_usd) : null;
   const limite = Number(s.limite_alerta_usd);
   const diasRestantes = configurado && mediaDia > 0 ? Math.max(0, saldo) / mediaDia : null;
+  // previsao: ritmo dos ultimos 7 dias (so gasto que o app enxerga) -> quando o saldo acaba e quanto o mes deve fechar
+  const agoraMs = Date.now(); const fimDoMes = new Date(new Date(agoraMs - 3 * 3600000).getUTCFullYear(), new Date(agoraMs - 3 * 3600000).getUTCMonth() + 1, 1).getTime() + 3 * 3600000;
+  const diasAteFimDoMes = Math.max(0, (fimDoMes - agoraMs) / 86400000);
+  const previsao = {
+    esgotaEm: configurado && mediaDia > 0 ? new Date(agoraMs + (Math.max(0, saldo) / mediaDia) * 86400000).toISOString() : null,
+    gastoMesUsd: Number(mes.gasto),
+    projecaoMesUsd: Number(mes.gasto) + mediaDia * diasAteFimDoMes,
+    faltaParaFimDoMesUsd: configurado ? Math.max(0, mediaDia * diasAteFimDoMes - Math.max(0, saldo)) : null,
+  };
   let nivel = 'sem-config';
   if (configurado) {
     if (saldo <= 0) nivel = 'zerado';
@@ -188,6 +211,9 @@ export async function obterSituacao() {
     diasRestantes,
     chamadas7dias: Number(u.chamadas_7d),
     cachePct,
+    buscasWeb7dias: Number(bw.buscas),
+    custoBuscasWeb7diasUsd: Number(bw.buscas) * USD_POR_BUSCA_WEB,
+    previsao,
     // diferenca encontrada na ultima vez que o dono conferiu o saldo real: positivo = o app achava que
     // tinha MAIS do que tinha de verdade (gasto que nao passou pelo app)
     ultimaConferencia: ultimaConferencia ? { em: ultimaConferencia.em, estimadoUsd: Number(ultimaConferencia.saldo_estimado_antes), realUsd: Number(ultimaConferencia.saldo_informado), diferencaUsd: Number(ultimaConferencia.valor_usd) } : null,

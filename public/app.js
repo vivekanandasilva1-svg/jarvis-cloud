@@ -6761,7 +6761,7 @@ function renderSaldo(d) {
     saldoChipTexto.textContent = d.nivel === 'zerado' ? 'IA sem saldo - recarregar' : `IA ${usd(d.saldoUsd)}`;
     saldoValor.textContent = `~${usd(d.saldoUsd)}`;
     const partes = [`Gasto hoje: ${usd(d.gastoHojeUsd)}`, `média ${usd(d.mediaDiariaUsd)}/dia (7 dias)`];
-    if (d.diasRestantes !== null) partes.push(`dá para ~${d.diasRestantes < 1 ? 'menos de 1 dia' : `${Math.floor(d.diasRestantes)} dia(s)`} neste ritmo`);
+    if (d.diasRestantes !== null) partes.push(`dá para ~${d.diasRestantes < 1 ? 'menos de 1 dia' : `${Math.floor(d.diasRestantes)} dia(s)`} neste ritmo${d.previsao?.esgotaEm ? ` (acaba por ${new Date(d.previsao.esgotaEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })})` : ''}`);
     saldoDetalhe.textContent = partes.join(' · ');
   }
   // cache + quem mais consome (7 dias) - mostra se a economia por prompt caching esta funcionando
@@ -6776,6 +6776,12 @@ function renderSaldo(d) {
     l.append(a, b);
     saldoUso.appendChild(l);
   };
+  if (d.previsao) {
+    linha('Gasto no mês até agora', usd(d.previsao.gastoMesUsd));
+    linha('Previsão de fechamento do mês (ritmo de 7 dias)', usd(d.previsao.projecaoMesUsd));
+    if (d.previsao.faltaParaFimDoMesUsd > 0) linha('Precisa recarregar até o fim do mês', usd(d.previsao.faltaParaFimDoMesUsd));
+  }
+  if (d.buscasWeb7dias > 0) linha(`Buscas na web (7 dias): ${d.buscasWeb7dias}`, usd(d.custoBuscasWeb7diasUsd));
   if (d.cachePct !== null && d.cachePct !== undefined) linha('Entrada vinda do cache (7 dias)', `${d.cachePct}%`);
   // diferenca entre o que o app achava e o que o Console mostrava na ultima conferencia
   if (d.ultimaConferencia) {

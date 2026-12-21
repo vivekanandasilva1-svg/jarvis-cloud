@@ -2180,5 +2180,13 @@
     "tipo": "melhoria",
     "titulo": "Blog: rascunho de resposta por IA e lead no CRM com origem Blog",
     "conteudo": "Em /blog-admin.html cada pergunta ganhou o botão 'Sugerir resposta com IA' (Haiku 5.5, até 120 palavras, sem inventar preço nem funcionalidade): gera só um RASCUNHO no campo de resposta; o dono lê, edita e publica, a IA nunca responde sozinha. Quando a pergunta é respondida e o visitante deixou telefone COM autorização, ele vira lead no CRM do dono (etapa Novo lead, origem 'Blog', título = artigo, nota com a pergunta). O lead entra com a IA/follow-up PAUSADOS porque a autorização do formulário cobre apenas um aviso único: nenhuma mensagem automática além do aviso já existente; o dono retoma no CRM se quiser. Gasto de IA entra no saldo da IA (módulo 'blog'). PENDENTE: se quiser follow-up automático dos leads do blog, ampliar o texto de autorização do formulário primeiro."
+  },
+  {
+    "chave": "lumia:saldo-ia-correcao-buscas-e-recepcao",
+    "modulo": "lumia",
+    "data": "2026-12-21",
+    "tipo": "correcao",
+    "titulo": "Saldo da IA: soma buscas na web, gasto do Recepção e previsão de fechamento",
+    "conteudo": "As conferências de 17/12 e 21/12 mostraram o app achando US$ 1,45 a 1,62 A MAIS que o Console (25-30% do gasto sem contar). Causas achadas: (1) a busca na web da Anthropic (Sonar e Oca) cobra US$ 10 por 1.000 buscas além dos tokens e o cálculo somava só tokens: agora soma usage.server_tool_use.web_search_requests e guarda buscas_web em ia_uso; (2) o app Recepção Digital usa a MESMA chave e o gasto dele não passava pelo contador: agora cada resposta reporta o usage para POST /api/saldo-ia/uso-externo (módulo 'recepcao', token x-uso-token na env LUMIA_USO_TOKEN do Recepção). Também: preços de fable-5-2, fable-5 e opus-5, e faixa cara do Haiku 5.5 acima de 100 mil tokens de prompt (tabela de preços conferida em 2026-12-21). Painel passou a mostrar data prevista de esgotamento, gasto do mês, previsão de fechamento do mês e buscas na web. LIMITE: o saldo continua sendo estimativa (a Anthropic não expõe saldo); só chaves de Admin API dão custo exato. PENDENTE: conferir o saldo no Console nos próximos dias para medir se a diferença caiu."
   }
 ]
