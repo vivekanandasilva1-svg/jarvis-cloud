@@ -101,19 +101,27 @@ const tabelasProntas = pool ? (async () => {
   await pool.query('INSERT INTO video_saldo (id) VALUES (1) ON CONFLICT DO NOTHING');
 })().catch((err) => console.error('Erro criando tabelas do saldo dos videos:', err.message)) : Promise.resolve();
 
-// cotacao USD->BRL (comercial, awesomeapi): guarda por 6 h; se a consulta falhar usa a ultima conhecida (nunca trava a geracao)
+// cotacao USD->BRL: guarda por 6 h; se a consulta falhar usa a ultima conhecida (nunca trava a geracao)
 let cotacaoRam = { valor: null, em: 0 };
 export async function cotacaoUsdBrl() {
   if (cotacaoRam.valor && Date.now() - cotacaoRam.em < 6 * 3600000) return cotacaoRam.valor;
-  try {
-    const r = await fetch('https://economia.awesomeapi.com.br/last/USD-BRL', { signal: AbortSignal.timeout(6000) });
-    const v = Number((await r.json())?.USDBRL?.bid);
-    if (Number.isFinite(v) && v > 3 && v < 12) {
-      cotacaoRam = { valor: v, em: Date.now() };
-      if (pool) { await tabelasProntas; await pool.query('UPDATE video_saldo SET cotacao_brl = $1, cotacao_em = now() WHERE id = 1', [v]).catch(() => {}); }
-      return v;
-    }
-  } catch { /* cai na ultima conhecida */ }
+  // varias fontes (uma bloqueou o servidor por cota): BCE via frankfurter, exchangerate-api e awesomeapi, nessa ordem
+  const fontes = [
+    ['https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL', (j) => j?.rates?.BRL],
+    ['https://open.er-api.com/v6/latest/USD', (j) => j?.rates?.BRL],
+    ['https://economia.awesomeapi.com.br/last/USD-BRL', (j) => j?.USDBRL?.bid],
+  ];
+  for (const [url, extrair] of fontes) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      const v = Number(extrair(await r.json()));
+      if (Number.isFinite(v) && v > 3 && v < 12) {
+        cotacaoRam = { valor: v, em: Date.now() };
+        if (pool) { await tabelasProntas; await pool.query('UPDATE video_saldo SET cotacao_brl = $1, cotacao_em = now() WHERE id = 1', [v]).catch(() => {}); }
+        return v;
+      }
+    } catch { /* tenta a proxima fonte */ }
+  }
   if (pool) { const { rows: [s] } = await pool.query('SELECT cotacao_brl FROM video_saldo WHERE id = 1').catch(() => ({ rows: [] })); if (s?.cotacao_brl) return Number(s.cotacao_brl); }
   return 5.7;
 }
