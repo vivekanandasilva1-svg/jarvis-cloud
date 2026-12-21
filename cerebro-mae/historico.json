@@ -2172,5 +2172,13 @@
     "tipo": "funcao",
     "titulo": "Controle do saldo dos vídeos gerados (Google: Omni, Lyria, imagens e Veo)",
     "conteudo": "Botão 'Vídeos' ao lado do saldo da IA (só super_admin ou conta com ver_saldo_ia): saldo estimado em US$, gasto de hoje/mês, gasto por projeto, recarga, conferência com o faturamento do Google e alerta no WhatsApp quando cair abaixo do limite (sem usar IA). Cada geração desconta segundos x preço do modelo; scripts de geração reportam via POST /api/saldo-videos/uso com o token x-uso-token (derivado do SESSION_SECRET) e mandam resumo do lote no WhatsApp. Preços oficiais: Omni 720p 0,07/s (360p 0,023, 1080p 0,104, 4K 0,209), Lyria e imagens na tabela. O Veo saiu da tabela oficial do Google (Veo 3.1 Preview desligado, Omni é o substituto): o preço por segundo do Veo é informado no painel, não inventado. É estimativa: o Google não expõe o saldo real. PENDENTE: ligar os scripts de geração do PC ao endpoint de uso e informar o saldo inicial."
+  },
+  {
+    "chave": "lumia:blog-rascunho-ia-e-lead-crm",
+    "modulo": "lumia",
+    "data": "2026-12-21",
+    "tipo": "melhoria",
+    "titulo": "Blog: rascunho de resposta por IA e lead no CRM com origem Blog",
+    "conteudo": "Em /blog-admin.html cada pergunta ganhou o botão 'Sugerir resposta com IA' (Haiku 5.5, até 120 palavras, sem inventar preço nem funcionalidade): gera só um RASCUNHO no campo de resposta; o dono lê, edita e publica, a IA nunca responde sozinha. Quando a pergunta é respondida e o visitante deixou telefone COM autorização, ele vira lead no CRM do dono (etapa Novo lead, origem 'Blog', título = artigo, nota com a pergunta). O lead entra com a IA/follow-up PAUSADOS porque a autorização do formulário cobre apenas um aviso único: nenhuma mensagem automática além do aviso já existente; o dono retoma no CRM se quiser. Gasto de IA entra no saldo da IA (módulo 'blog'). PENDENTE: se quiser follow-up automático dos leads do blog, ampliar o texto de autorização do formulário primeiro."
   }
 ]

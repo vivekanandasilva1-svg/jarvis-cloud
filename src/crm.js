@@ -1720,3 +1720,33 @@ export async function relatorioOrigem(tenantId, { de, ate }) {
   );
   return rows;
 }
+
+
+// lead que veio do BLOG (perguntou e deixou o telefone com autorizacao so para ser avisado da resposta). Entra no CRM com a origem
+// "Blog", mas com a IA/follow-up PAUSADOS: nenhuma mensagem automatica alem do aviso unico que o blog ja manda. O dono decide se retoma.
+export async function criarLeadDoBlog(tenantId, { numero, nome, instancia, pergunta, artigo }) {
+  if (!pool) throw new Error('Precisa do Postgres configurado.');
+  await tabelasProntas;
+  const num = normalizarTelefone(numero);
+  if (!num) throw new Error('Telefone invalido.');
+  if (!instancia) throw new Error('Sem numero de WhatsApp ativo para registrar o lead.');
+  let contato = await acharContatoPorTelefone(tenantId, num);
+  let id = contato?.id;
+  if (!id) {
+    const { rows } = await pool.query(
+      `INSERT INTO crm_contatos (tenant_id, numero, instancia, nome, etapa, origem, auto_pausado, ultima_mensagem_em)
+       VALUES ($1, $2, $3, $4, 'novo_lead', 'blog', true, now()) RETURNING id`,
+      [tenantId, num, String(instancia), textoOuNull(nome, 120)],
+    );
+    id = rows[0].id;
+    await registrarEventoEtapa(tenantId, id, String(instancia), 'novo_lead');
+  }
+  await pool.query(
+    `UPDATE crm_contatos SET origem_fonte = 'blog', origem_campanha = 'Blog', origem_titulo = $3, origem_em = now()
+     WHERE id = $1 AND tenant_id = $2 AND origem_fonte IS NULL`,
+    [id, tenantId, textoOuNull(artigo, 200)],
+  );
+  await criarNota(tenantId, id, { texto: `Pergunta feita no blog${artigo ? ` (artigo: ${artigo})` : ''}: ${String(pergunta || '').slice(0, 600)}`, autorNome: 'Blog' });
+  eventosCrm.emit('contato-atualizado', { tenantId, contatoId: id });
+  return id;
+}

@@ -5,6 +5,7 @@
 // sai do painel do dono.
 import crypto from 'node:crypto';
 import { pool } from './db.js';
+import { anthropic } from './anthropicClient.js';
 
 async function garantirTabelas() {
   if (!pool) return;
@@ -27,6 +28,9 @@ async function garantirTabelas() {
   await pool.query(`ALTER TABLE blog_perguntas ADD COLUMN IF NOT EXISTS aviso_whats TEXT;`);
   await pool.query(`ALTER TABLE blog_perguntas ADD COLUMN IF NOT EXISTS aviso_tentativas INT NOT NULL DEFAULT 0;`);
   await pool.query(`ALTER TABLE blog_perguntas ADD COLUMN IF NOT EXISTS aviso_em TIMESTAMPTZ;`);
+  await pool.query(`ALTER TABLE blog_perguntas ADD COLUMN IF NOT EXISTS rascunho TEXT;`);
+  await pool.query(`ALTER TABLE blog_perguntas ADD COLUMN IF NOT EXISTS rascunho_em TIMESTAMPTZ;`);
+  await pool.query(`ALTER TABLE blog_perguntas ADD COLUMN IF NOT EXISTS crm_contato_id INTEGER;`);
   await pool.query(`CREATE INDEX IF NOT EXISTS blog_perguntas_status_idx ON blog_perguntas (status, criado_em DESC);`);
 }
 export const tabelasProntas = garantirTabelas().catch((err) => console.error('Erro criando tabela do blog:', err.message));
@@ -82,7 +86,7 @@ export async function listarAdmin(status) {
   await tabelasProntas;
   const filtro = ['nova', 'respondida', 'oculta'].includes(status) ? status : null;
   const r = await pool.query(
-    `SELECT id, nome, contato, pergunta, artigo, status, resposta, publicada, criado_em, respondida_em, aviso_whats, aviso_em
+    `SELECT id, nome, contato, pergunta, artigo, status, resposta, publicada, criado_em, respondida_em, aviso_whats, aviso_em, rascunho, crm_contato_id
        FROM blog_perguntas ${filtro ? 'WHERE status = $1' : ''} ORDER BY criado_em DESC LIMIT 200`,
     filtro ? [filtro] : []
   );
@@ -165,4 +169,45 @@ export async function reenviarAviso(id) {
   const r = await pool.query(`UPDATE blog_perguntas SET aviso_whats='pendente', aviso_tentativas=0 WHERE id=$1 AND status='respondida' AND consentiu AND contato IS NOT NULL RETURNING id`, [Number(id)]);
   if (!r.rows.length) throw new Error('Esta pergunta não tem contato autorizado.');
   return { ok: true };
+}
+
+
+// ---------- rascunho de resposta por IA (o dono SEMPRE revisa e publica; a IA nunca responde sozinha) ----------
+const SISTEMA_RASCUNHO = `Voce escreve rascunhos de resposta para perguntas de visitantes no blog da Lumia (lumia-marketing.com), um sistema de gestao com IA para clinicas (odontologicas e de saude): atendimento no WhatsApp com IA, agenda, follow-up de quem sumiu, confirmacao de consultas, CRM, relatorios e acompanhamento de anuncios (Meta Ads).
+Regras: portugues do Brasil, tom acolhedor e direto, no maximo 120 palavras, sem titulos nem listas longas.
+Responda a duvida de verdade com orientacao pratica. NAO invente precos, prazos, numeros de resultado, nem funcionalidades que nao estejam descritas acima. Se a pergunta depender do caso da clinica, diga isso e convide a conversar no WhatsApp.
+NAO peca dados pessoais nem sensiveis. NAO prometa resultado garantido. Nao fale mal de concorrentes. Se a pergunta for ofensiva, sem sentido ou pedir aconselhamento medico/juridico, escreva uma resposta curta e educada que redirecione ao assunto do blog.
+Devolva APENAS o texto da resposta, pronto para publicar (sem aspas e sem explicacoes).`;
+
+export async function gerarRascunho(id, { tenantId = 0 } = {}) {
+  if (!pool) throw new Error('Banco indisponível.');
+  await tabelasProntas;
+  const r = await pool.query('SELECT id, nome, pergunta, artigo FROM blog_perguntas WHERE id=$1', [Number(id)]);
+  const q = r.rows[0];
+  if (!q) throw new Error('Pergunta não encontrada.');
+  const resposta = await anthropic.messages.create({
+    model: 'claude-haiku-5-5',
+    max_tokens: 500,
+    system: SISTEMA_RASCUNHO,
+    messages: [{ role: 'user', content: `Pergunta do visitante${q.nome ? ' (' + String(q.nome).split(/\s+/)[0] + ')' : ''}${q.artigo ? ', feita no artigo "' + q.artigo + '"' : ''}:\n\n${q.pergunta}` }],
+    _uso: { tenantId, modulo: 'blog' },
+  });
+  const texto = resposta.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim().slice(0, 3000);
+  if (texto.length < 10) throw new Error('A IA não devolveu um rascunho. Tente de novo.');
+  await pool.query('UPDATE blog_perguntas SET rascunho=$2, rascunho_em=now() WHERE id=$1', [q.id, texto]);
+  return { rascunho: texto };
+}
+
+// ---------- lead no CRM (so quem deixou telefone E autorizou) ----------
+export async function dadosParaLead(id) {
+  if (!pool) return null;
+  await tabelasProntas;
+  const r = await pool.query('SELECT id, nome, contato, pergunta, artigo, consentiu, crm_contato_id FROM blog_perguntas WHERE id=$1', [Number(id)]);
+  const q = r.rows[0];
+  if (!q || !q.consentiu || !q.contato) return null;
+  const numero = normalizarNumero(q.contato);
+  return numero ? { ...q, numero } : null;
+}
+export async function marcarLead(id, contatoId) {
+  await pool.query('UPDATE blog_perguntas SET crm_contato_id=$2 WHERE id=$1', [Number(id), Number(contatoId)]);
 }

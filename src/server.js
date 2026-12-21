@@ -489,11 +489,31 @@ async function enviarAvisoDoBlog(numero, texto) {
 }
 const processarAvisosDoBlog = () => blog.processarAvisos(enviarAvisoDoBlog, { ehSemWhatsapp: evolutionApi.ehNumeroSemWhatsapp }).catch((err) => console.error('Aviso do blog:', err.message));
 setInterval(processarAvisosDoBlog, 5 * 60 * 1000).unref?.();
+async function donoDoBlog() {
+  const dono = await pool.query('SELECT id FROM tenants WHERE super_admin = true ORDER BY id LIMIT 1');
+  if (!dono.rows.length) throw new Error('conta do dono nao encontrada');
+  return dono.rows[0].id;
+}
+async function registrarLeadDoBlog(perguntaId) {
+  const q = await blog.dadosParaLead(perguntaId);
+  if (!q) return;
+  const tenantId = await donoDoBlog();
+  const { instanciaAtiva } = await whatsappInstances.obterConfig(tenantId);
+  const id = await crm.criarLeadDoBlog(tenantId, { numero: q.numero, nome: q.nome, instancia: instanciaAtiva, pergunta: q.pergunta, artigo: q.artigo });
+  await blog.marcarLead(perguntaId, id);
+}
+app.post('/api/blog-admin/perguntas/:id/rascunho', async (req, res) => {
+  try {
+    if (!(await exigirDonoDoBlog(req, res))) return;
+    res.json(await blog.gerarRascunho(req.params.id, { tenantId: await donoDoBlog() }));
+  } catch (err) { res.status(400).json({ erro: err.message }); }
+});
 app.post('/api/blog-admin/perguntas/:id/responder', async (req, res) => {
   try {
     if (!(await exigirDonoDoBlog(req, res))) return;
     const r = await blog.responder(req.params.id, req.body?.resposta, req.body?.publicar);
     res.json(r);
+    registrarLeadDoBlog(req.params.id).catch((err) => console.error('Lead do blog no CRM:', err.message)); // so quem deixou telefone com autorizacao
     processarAvisosDoBlog(); // se estiver no horario (8h-20h), o aviso ao visitante sai agora; senao, no proximo ciclo
   } catch (err) { res.status(400).json({ erro: err.message }); }
 });

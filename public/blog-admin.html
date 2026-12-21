@@ -57,6 +57,8 @@ button.acao{padding:9px 18px;border-radius:999px;border:1px solid var(--ouro);ba
     const ta = el('textarea', { placeholder: 'Escreva a resposta...', value: q.resposta || '' });
     const chk = el('input', { type: 'checkbox', checked: q.status === 'respondida' ? q.publicada : true });
     const msg = el('span', { className: 'quem' });
+    const ia = el('button', { className: 'sec', type: 'button', textContent: q.rascunho ? '✨ Novo rascunho com IA' : '✨ Sugerir resposta com IA' });
+    ia.onclick = async () => { ia.disabled = true; msg.textContent = 'Gerando rascunho...'; try { const r = await api('POST', `/api/blog-admin/perguntas/${q.id}/rascunho`); ta.value = r.rascunho; msg.textContent = 'Rascunho gerado: leia, edite se quiser e clique em Responder.'; } catch (e) { msg.textContent = e.message; } ia.disabled = false; };
     const enviar = el('button', { className: 'acao', type: 'button', textContent: q.status === 'respondida' ? 'Atualizar resposta' : 'Responder' });
     enviar.onclick = async () => { try { await api('POST', `/api/blog-admin/perguntas/${q.id}/responder`, { resposta: ta.value, publicar: chk.checked }); carregar(); } catch (e) { msg.textContent = e.message; } };
     const ocultar = el('button', { className: 'sec', type: 'button', textContent: q.status === 'oculta' ? 'Restaurar' : 'Ocultar' });
@@ -73,7 +75,9 @@ button.acao{padding:9px 18px;border-radius:999px;border:1px solid var(--ouro);ba
         c.append(linhaAviso);
       }
     }
-    c.append(ta, el('div', { className: 'linha' }, el('label', {}, chk, ' Mostrar no blog'), enviar, ocultar, msg));
+    if (q.crm_contato_id) c.append(el('div', { className: 'quem', textContent: '📇 Já está no CRM como lead (origem: Blog), com a IA pausada.' }));
+    if (q.rascunho && !ta.value) ta.value = q.rascunho;
+    c.append(ta, el('div', { className: 'linha' }, el('label', {}, chk, ' Mostrar no blog'), enviar, ia, ocultar, msg));
     return c;
   }
   document.getElementById('abas').addEventListener('click', (e) => {
