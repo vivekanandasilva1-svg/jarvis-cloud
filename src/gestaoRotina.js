@@ -104,6 +104,42 @@ export const ETAPAS_LAB = [
   { id: 'unitario', rotulo: 'Etapas de implante unitário' },
 ];
 
+// Checagem diaria do gestor (aba propria + lembrete das 8h no WhatsApp montado com estes itens).
+// Padrao = a lista que o gestor da Vitaly passou; cada tenant edita a sua na aba.
+export const CHECAGEM_PADRAO = [
+  { id: 'lab', nome: 'Laboratório', emoji: '🦷', itens: [
+    { id: 'lab1', texto: 'Taxa de retrabalho' },
+    { id: 'lab2', texto: 'Atraso na entrega dos trabalhos' },
+    { id: 'lab3', texto: 'Todos os trabalhos prontos estão agendados?' },
+  ] },
+  { id: 'rec', nome: 'Recepção', emoji: '📞', itens: [
+    { id: 'rec1', texto: 'Fila de espera do WhatsApp: estão demorando para responder? (olhar no app)' },
+    { id: 'rec2', texto: 'Algum paciente saindo sem o próximo agendamento?' },
+  ] },
+  { id: 'fin', nome: 'Financeiro', emoji: '💰', itens: [
+    { id: 'fin1', texto: 'Cobranças do dia' },
+    { id: 'fin2', texto: 'A régua de cobrança está sendo executada?' },
+  ] },
+  { id: 'mkt', nome: 'Marketing', emoji: '📱', itens: [
+    { id: 'mkt1', texto: 'Instagram: 10 stories criados hoje?' },
+    { id: 'mkt2', texto: 'Feed: postaram?' },
+    { id: 'mkt3', texto: 'Os vídeos gravados já estão editados?' },
+  ] },
+  { id: 'vis', nome: 'Vistoria geral da clínica', emoji: '🏥', itens: [
+    { id: 'vis1', texto: 'Limpeza geral de toda a estrutura' },
+    { id: 'vis2', texto: 'Organização e limpeza dos consultórios' },
+    { id: 'vis3', texto: 'Calçada e fachada: mato e sujeira' },
+    { id: 'vis4', texto: 'Ar-condicionados: todos funcionando?' },
+    { id: 'vis5', texto: 'Lâmpadas e iluminação' },
+  ] },
+];
+// texto do WhatsApp com os itens (usado pelo lembrete especial "checagem" na Lumia)
+export function textoChecagem(grupos) {
+  return (grupos || []).filter((g) => g.itens?.length)
+    .map((g) => `${g.emoji ? `${g.emoji} ` : ''}*${String(g.nome).toUpperCase()}*\n${g.itens.map((i) => `☐ ${i.texto}`).join('\n')}`)
+    .join('\n\n');
+}
+
 export const INDICADORES_COMERCIAL = {
   individual: [
     { id: 'ligacoes', rotulo: 'Ligações' },
@@ -544,9 +580,76 @@ export function criarRotina(repo, { hoje = hojeMaceio } = {}) {
     return { dia: d, semana: seg, etapas: ETAPAS_LAB, dentistas: lista, porDentista };
   }
 
+  // ---------- checagem diaria do gestor ----------
+  async function itensChecagem(t) {
+    const g = await repo.obterConfig(t, 'checagem_itens', null);
+    return Array.isArray(g) && g.length ? g : structuredClone(CHECAGEM_PADRAO);
+  }
+  async function salvarChecagem(t, grupos) {
+    if (!Array.isArray(grupos) || !grupos.length) throw new Error('Envie pelo menos um bloco.');
+    if (grupos.length > 12) throw new Error('No máximo 12 blocos.');
+    const usados = new Set();
+    const limpo = (v, max, rot) => {
+      const x = String(v || '').trim().replace(/\s+/g, ' ');
+      if (!x) throw new Error(`Informe ${rot}.`);
+      if (x.length > max) throw new Error(`${rot[0].toUpperCase()}${rot.slice(1)} muito longo (até ${max} letras).`);
+      return x;
+    };
+    const idOk = (id, pref) => { const ok = /^[a-z0-9_-]{1,24}$/i.test(id || '') && !usados.has(id) ? id : novoId(pref); usados.add(ok); return ok; };
+    let total = 0;
+    const novos = grupos.map((g) => {
+      const itens = (Array.isArray(g?.itens) ? g.itens : []).map((i) => ({ id: idOk(i?.id, 'k'), texto: limpo(i?.texto, 140, 'o item') }));
+      total += itens.length;
+      return { id: idOk(g?.id, 'g'), nome: limpo(g?.nome, 40, 'o nome do bloco'), emoji: String(g?.emoji || '').trim().slice(0, 8), itens };
+    });
+    if (total > 40) throw new Error('No máximo 40 itens na checagem.');
+    if (textoChecagem(novos).length > 1500) throw new Error('A checagem ficou longa demais para uma mensagem de WhatsApp. Encurte alguns itens.');
+    await repo.salvarConfig(t, 'checagem_itens', novos);
+    return novos;
+  }
+  async function marcasChecagem(t) {
+    const m = await repo.obterConfig(t, 'checagem_marcas', {});
+    return m && typeof m === 'object' && !Array.isArray(m) ? m : {};
+  }
+  async function checagem(t, diaIso) {
+    const d = checarDia(diaIso || hoje());
+    const [grupos, marcas] = await Promise.all([itensChecagem(t), marcasChecagem(t)]);
+    const ids = new Set(grupos.flatMap((g) => g.itens.map((i) => i.id)));
+    const feitosDia = new Set((marcas[d] || []).filter((id) => ids.has(id)));
+    const total = ids.size;
+    const historico = [];
+    for (let i = 13; i >= 0; i--) {
+      const dia = somarDias(d, -i);
+      const ds = diaSemanaDe(dia);
+      if (ds === 0 || ds === 6) continue;
+      const n = (marcas[dia] || []).filter((id) => ids.has(id)).length;
+      historico.push({ dia, diaSemana: ds, feitos: n, total, pct: total ? Math.round((n / total) * 100) : 0 });
+    }
+    return {
+      dia: d, hoje: hoje(), total, feitos: feitosDia.size,
+      grupos: grupos.map((g) => ({ ...g, itens: g.itens.map((i) => ({ ...i, feito: feitosDia.has(i.id) })) })),
+      historico,
+    };
+  }
+  async function marcarChecagem(t, diaIso, item, feito) {
+    const d = checarDia(diaIso);
+    if (d > hoje()) throw new Error('Não dá para marcar um dia que ainda não chegou.');
+    const grupos = await itensChecagem(t);
+    if (!grupos.some((g) => g.itens.some((i) => i.id === item))) throw new Error('Item não encontrado.');
+    const marcas = await marcasChecagem(t);
+    const set = new Set(marcas[d] || []);
+    if (feito) set.add(item); else set.delete(item);
+    marcas[d] = [...set];
+    const limite = somarDias(hoje(), -120); // guarda so os ultimos 4 meses
+    for (const k of Object.keys(marcas)) if (k < limite || !marcas[k].length) delete marcas[k];
+    await repo.salvarConfig(t, 'checagem_marcas', marcas);
+    return checagem(t, d);
+  }
+
   return {
     dias, salvarDia, itens, salvarItens, checklist, marcar, crcs, salvarCrcs, metas, salvarMeta, lancar, comercial, painel,
     followup2, lancarFu2, salvarMetaFu2, salvarCampanha, dentistas, salvarDentistas, lancarEtapa, etapasLab,
+    itensChecagem, salvarChecagem, checagem, marcarChecagem,
   };
 }
 
@@ -577,7 +680,12 @@ export async function rotearRotina(rotina, t, metodo, caminho, query = {}, corpo
     if (metodo === 'GET') return rotina.etapasLab(t, query.dia);
     if (metodo === 'PUT') { await rotina.lancarEtapa(t, b); return { ok: true }; }
   }
+  if (caminho === 'checagem') {
+    if (metodo === 'GET') return rotina.checagem(t, query.dia);
+    if (metodo === 'PUT') return rotina.marcarChecagem(t, b.dia, b.item, !!b.feito);
+  }
+  if (caminho === 'checagem/itens' && metodo === 'PUT') return { grupos: await rotina.salvarChecagem(t, b.grupos) };
   if (caminho === 'laboratorio/dentistas' && metodo === 'PUT') return { dentistas: await rotina.salvarDentistas(t, b.dentistas) };
   return undefined;
 }
-export const ROTA_ROTINA_RE = /^(dias|checklist\/[a-z]+(\/itens)?|comercial(\/(lancamento|crcs|metas))?|painel|followup2(\/(semana|metas|campanha))?|laboratorio\/(etapas|dentistas))$/;
+export const ROTA_ROTINA_RE = /^(dias|checklist\/[a-z]+(\/itens)?|comercial(\/(lancamento|crcs|metas))?|painel|followup2(\/(semana|metas|campanha))?|laboratorio\/(etapas|dentistas)|checagem(\/itens)?)$/;

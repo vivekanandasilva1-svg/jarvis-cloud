@@ -9,6 +9,7 @@ import { tabelasProntas as tenantsProntos } from './tenants.js';
 import * as gestaoStore from './gestaoStore.js';
 import * as whatsappInstances from './whatsappInstances.js';
 import { enviarMensagemTexto } from './evolutionApi.js';
+import { CHECAGEM_PADRAO, textoChecagem } from './gestaoRotina.js';
 
 const FUSO = 'America/Maceio';
 const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -16,7 +17,7 @@ const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const HORA_MIN = '07:00';
 export const HORA_MAX = '21:00';
 export const TIPOS = ['semanal', 'mensal', 'unico'];
-export const ESPECIAIS = ['', 'setor_do_dia'];
+export const ESPECIAIS = ['', 'setor_do_dia', 'checagem'];
 const DIAS_NOME = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const SETORES_NOME = { vendas: 'Comercial', recepcao: 'Recepção', asbs: 'ASBs', laboratorio: 'Laboratório protético', financeiro: 'Financeiro' };
 const SETORES_DIA_PADRAO = { vendas: 1, recepcao: 2, asbs: 3, laboratorio: 4, financeiro: 5 };
@@ -261,6 +262,12 @@ async function montarTexto(tenantId, l, iso) {
     const s = await textoDoSetorDoDia(tenantId, iso);
     if (!s) return null; // nenhum setor nesse dia: nao manda nada
     corpo = `${s}${corpo ? `\n\n${corpo}` : ''}`;
+  }
+  if (l.especial === 'checagem') {
+    // rotina diaria obrigatoria: os itens vem da aba do app (gestao_config checagem_itens)
+    const g = await gestaoStore.obterConfig(tenantId, 'checagem_itens', null);
+    const lista = textoChecagem(Array.isArray(g) && g.length ? g : CHECAGEM_PADRAO);
+    corpo = `☀️ Bom dia! Sua rotina diária obrigatória:\n\n${lista}\n\n✅ Marque cada ponto na aba *Rotina diária* do app.${corpo ? `\n\n${corpo}` : ''}`;
   }
   const setor = l.setor && SETORES_NOME[l.setor] ? ` · ${SETORES_NOME[l.setor]}` : '';
   return `⏰ *Lembrete da Gestão*${setor}\n*${l.titulo}*${corpo ? `\n\n${corpo}` : ''}\n\n${LINK_APP}`;
