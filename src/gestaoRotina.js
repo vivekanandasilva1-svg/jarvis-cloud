@@ -369,6 +369,14 @@ export function criarRotina(repo, { hoje = hojeMaceio } = {}) {
     const fimMes = ultimoDiaDoMes(d);
     const [lista, ms, linhas] = await Promise.all([crcs(t), metas(t), repo.diarioDoPeriodo(t, 'vendas', de, d)]);
     const porDia = {};
+    // numeros automaticos (Clinicorp), se a instalacao tiver essa fonte; o que foi lancado a mao vale mais
+    const auto = repo.autoDiario ? await repo.autoDiario(t, de, d).catch(() => ({})) : {};
+    const chaveNome = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const autoCrc = (dia, nome) => {
+      if (!auto[dia]) return null;
+      const n = chaveNome(nome);
+      return Object.entries(auto[dia].pessoas).filter(([p]) => p === n || p.startsWith(`${n} `)).reduce((s, [, v]) => s + v, 0);
+    };
     for (const l of linhas) ((porDia[l.dia] ||= {})[l.crc] ||= {})[l.indicador] = Number(l.valor);
 
     // geral do dia: o lancado; se agendamentos nao foi lancado, usa a soma dos CRCs
@@ -377,6 +385,7 @@ export function criarRotina(repo, { hoje = hojeMaceio } = {}) {
       const out = {};
       for (const { id } of INDICADORES_COMERCIAL.geral) {
         if (x['']?.[id] !== undefined) out[id] = { valor: x[''][id], origem: 'lancado' };
+        else if (auto[dia]) out[id] = { valor: auto[dia].geral[id], origem: 'clinicorp' };
         else if (id === 'agendamentos') {
           const vals = Object.entries(x).filter(([c]) => c).map(([, v]) => v.agendamentos).filter((v) => v !== undefined);
           out[id] = vals.length ? { valor: vals.reduce((s, v) => s + v, 0), origem: 'somaCrcs' } : { valor: null, origem: null };
@@ -411,19 +420,20 @@ export function criarRotina(repo, { hoje = hojeMaceio } = {}) {
       };
     }
 
-    const somaMesCrc = (crcId, ind) => diasDoMes.reduce((s, dia) => s + (porDia[dia]?.[crcId]?.[ind] ?? 0), 0);
+    const somaMesCrc = (crc, ind) => diasDoMes.reduce((s, dia) => s + (porDia[dia]?.[crc.id]?.[ind] ?? (ind === 'agendamentos' ? autoCrc(dia, crc.nome) : 0) ?? 0), 0);
     const porCrc = lista
       .filter((c) => c.ativo || porDia[d]?.[c.id])
       .map((c) => {
         const valores = {};
         let pontos = 0;
         for (const { id } of INDICADORES_COMERCIAL.individual) {
-          const v = porDia[d]?.[c.id]?.[id] ?? null;
+          const lancado = porDia[d]?.[c.id]?.[id] ?? null;
+          const v = lancado ?? (id === 'agendamentos' ? autoCrc(d, c.nome) : null);
           const fx = faixa(v, ms.individual[id]);
           pontos += PONTOS_FAIXA[fx];
-          valores[id] = { valor: v, faixa: fx };
+          valores[id] = { valor: v, faixa: fx, origem: lancado !== null ? 'lancado' : v !== null ? 'clinicorp' : null };
         }
-        const mes = Object.fromEntries(INDICADORES_COMERCIAL.individual.map(({ id }) => [id, somaMesCrc(c.id, id)]));
+        const mes = Object.fromEntries(INDICADORES_COMERCIAL.individual.map(({ id }) => [id, somaMesCrc(c, id)]));
         return { id: c.id, nome: c.nome, ativo: c.ativo, valores, mes, pontos };
       });
 

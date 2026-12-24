@@ -2292,5 +2292,13 @@
     "tipo": "melhoria",
     "titulo": "Oca: caixa Enviar agora mesmo na tela de confirmacao",
     "conteudo": "O dono pediu a opcao na propria tela de confirmacao, para mandar o primeiro envio de imediato quando configura pela primeira vez (a caixa do passo Quando passava despercebida). Ao marcar, o resumo e recalculado antes de liberar o confirmar. PENDENTE: limite de 200 anuncios por conta no calculo dos criativos."
+  },
+  {
+    "chave": "gestao:fontes-reais",
+    "modulo": "gestao",
+    "data": "2026-12-24",
+    "tipo": "funcao",
+    "titulo": "Lumia Gestao alimentada por Clinicorp, Meta Ads e planilha do financeiro",
+    "conteudo": "O gestor pediu numeros reais no app. src/gestaoFontes.js sincroniza o Clinicorp de hora em hora (7h-20h) e guarda so totais por dia, porque o limite de 25 consultas/hora nao permite consultar a cada tela aberta. Agendamentos (geral e por CRC), comparecimentos, fechamentos, gasto com laboratorio externo e pacientes sem proxima consulta viraram automaticos; o lancamento manual sempre vale mais. A planilha RESUMO FAT. entra por envio do arquivo no app (src/gestaoPlanilha.js), sem nome de paciente nem divisao de lucro. PENDENTE: leitura automatica da planilha (falta acesso ao Drive) e WhatsApp da clinica, que esta em outra conta."
   }
 ]

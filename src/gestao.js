@@ -5,6 +5,7 @@ import * as crm from './crm.js';
 import * as clinicorp from './clinicorp.js';
 import { pool } from './db.js';
 import * as store from './gestaoStore.js';
+import * as fontes from './gestaoFontes.js';
 import * as metaads from './metaads.js';
 import { normalizarLinha, COLUNAS as COLUNAS_META } from './metaMetricas.js';
 
@@ -64,7 +65,7 @@ async function eventosDeEtapa(tenantId, inicio, fim) {
 
 // orcamentos do Clinicorp dos ultimos 90 dias. Falha de conexao nunca derruba o painel: vira aviso.
 async function orcamentos(tenantId, hoje) {
-  const { orcamentos: lista } = await clinicorp.getEstimatesExecutionSummary(tenantId, { from: somarDias(hoje, -90), to: hoje });
+  const { orcamentos: lista } = await fontes.comCache(tenantId, `orc|${hoje}`, () => clinicorp.getEstimatesExecutionSummary(tenantId, { from: somarDias(hoje, -90), to: hoje }), 60);
   return lista.map((o) => ({
     paciente: String(o.paciente || 'Sem nome'),
     valor: Number(o.valor) || 0,
@@ -137,6 +138,14 @@ async function metricasMeta(tenantId, ids, { de, ate }, nomes = {}) {
   return { contas, avisos };
 }
 
+// gasto e conversas de cada conta escolhida no periodo (para o painel do gestor)
+export async function metaDoPeriodo(tenantId, de, ate) {
+  const ids = await store.obterConfig(tenantId, CHAVE_CONTAS_META, []);
+  if (!ids.length) return { contas: [], avisos: [] };
+  const nomes = Object.fromEntries(((await contasMeta(tenantId).catch(() => ({ contas: [] }))).contas).map((c) => [c.id, c.nome]));
+  return metricasMeta(tenantId, ids, { de, ate }, nomes);
+}
+
 export async function painelVendas(tenantId, { de, ate, metaDe, metaAte } = {}) {
   if (!pool) throw new Error('Precisa do Postgres configurado.');
   const hoje = hojeMaceio();
@@ -147,6 +156,7 @@ export async function painelVendas(tenantId, { de, ate, metaDe, metaAte } = {}) 
 
   const resultados = await crm.resultadosAtendimento(tenantId, { de: periodoDe, ate: periodoAte });
   const { atual, anterior, periodo } = resultados;
+  const doClinicorp = await fontes.somaPeriodo(tenantId, periodoDe, periodoAte).catch(() => null);
   const [eventos, aguardando, origemLinhas, orc] = await Promise.all([
     eventosDeEtapa(tenantId, periodo.inicio, periodo.fim),
     crm.conversasAguardando(tenantId, { minutos: 60, limite: 100 }),
@@ -172,8 +182,9 @@ export async function painelVendas(tenantId, { de, ate, metaDe, metaAte } = {}) 
   }
 
   // ----- indicadores
-  const compareceu = (eventos.compareceu || 0) + 0;
-  const faltou = eventos.nao_compareceu || 0;
+  // avaliacoes: a agenda do Clinicorp e' a fonte real; sem ela, os eventos do CRM
+  const compareceu = doClinicorp ? doClinicorp.avCompareceram : eventos.compareceu || 0;
+  const faltou = doClinicorp ? doClinicorp.avFaltaram : eventos.nao_compareceu || 0;
   const valores = {
     leads: atual.novos,
     semResposta: aguardando.length,
@@ -195,7 +206,7 @@ export async function painelVendas(tenantId, { de, ate, metaDe, metaAte } = {}) 
     leads: variacao(atual.novos, anterior.novos),
     semResposta: aguardando.length ? `mais antigo há ${Math.max(1, Math.round(aguardando[0].esperando_min / 60))}h` : 'ninguém esperando',
     agendaram: `${atual.agendamentos} agendamento(s) de ${atual.novos} lead(s)`,
-    comparecimento: compareceu + faltou ? `${compareceu} compareceram, ${faltou} faltaram` : 'sem avaliações no período',
+    comparecimento: compareceu + faltou ? `${compareceu} avaliações compareceram, ${faltou} faltaram${doClinicorp ? ' (Clinicorp)' : ''}` : 'sem avaliações no período',
     fechamento: fechamento === null ? (orc ? 'sem orçamentos no período' : 'sem dados do Clinicorp') : 'orçamentos aprovados no período',
     parados: parados === null ? 'sem dados do Clinicorp' : `${reais(valorParado)} em aberto`,
   };
@@ -237,6 +248,7 @@ export async function painelVendas(tenantId, { de, ate, metaDe, metaAte } = {}) 
   const kpis = Object.keys(rotulos).map((id) => ({
     id, rotulo: rotulos[id], valor: valores[id], formato: formatos[id], indicador: id, meta: metas[id].meta, melhor: metas[id].melhor, metaPadrao: metas[id].padrao,
     comparacao: comparacoes[id], status: semaforo(valores[id], metas[id].meta, metas[id].melhor),
+    dica: ['leads', 'semResposta', 'agendaram'].includes(id) ? 'Conta só os WhatsApps conectados nesta conta da Lumia.' : '',
   }));
 
   // ----- origem dos leads (soma das campanhas de cada fonte)
@@ -252,7 +264,7 @@ export async function painelVendas(tenantId, { de, ate, metaDe, metaAte } = {}) 
   const funil = [
     { etapa: 'Novos leads', total: atual.novos },
     { etapa: 'Agendaram', total: eventos.agendado || 0 },
-    { etapa: 'Compareceram', total: compareceu },
+    { etapa: 'Compareceram', total: eventos.compareceu || 0 },
     { etapa: 'Compraram', total: eventos.comprou || 0 },
   ];
 
@@ -401,7 +413,7 @@ const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 async function autoRecepcao(tenantId, { de, ate }, hoje, avisos) {
   const v = {};
   try {
-    const info = await clinicorp.getAppointmentInfo(tenantId, { from: de, to: ate });
+    const info = await fontes.comCache(tenantId, `info|${de}|${ate}`, () => clinicorp.getAppointmentInfo(tenantId, { from: de, to: ate }));
     const total = Number(info.ScheduledTotal) || 0;
     v.agendamentos = { valor: total, comparacao: `${Number(info.MissedAppointmentTotal) || 0} faltas, ${Number(info.CanceledAppointment) || 0} cancelamentos` };
     v.faltas = { valor: pct(Number(info.MissedAppointmentTotal) || 0, total), comparacao: `${Number(info.MissedAppointmentTotal) || 0} de ${total} agendamentos` };
@@ -409,8 +421,8 @@ async function autoRecepcao(tenantId, { de, ate }, hoje, avisos) {
   } catch (err) { avisos.push(`Clinicorp indisponível para a agenda (${err.message}).`); }
   try {
     const [lista, status] = await Promise.all([
-      clinicorp.listAppointments(tenantId, { from: hoje, to: somarDias(hoje, 7) }),
-      clinicorp.getAppointmentStatusList(tenantId).catch(() => []),
+      fontes.comCache(tenantId, `prox7|${hoje}`, () => clinicorp.listAppointments(tenantId, { from: hoje, to: somarDias(hoje, 7) })),
+      fontes.comCache(tenantId, 'status', () => clinicorp.getAppointmentStatusList(tenantId), 720).catch(() => []),
     ]);
     const confirmado = new Set(status.filter((s) => norm(s.Description).includes('confirm')).map((s) => String(s.id)));
     const futuros = lista.filter((a) => a.Canceled !== 'X' && String(a.date || '').slice(0, 10) >= hoje);
@@ -422,11 +434,17 @@ async function autoRecepcao(tenantId, { de, ate }, hoje, avisos) {
 
 async function autoFinanceiro(tenantId, { de, ate }, avisos) {
   const v = {};
+  // primeiro os numeros ja sincronizados (nao gastam consulta); periodo antigo vai ao vivo
+  const resumoFin = async (a, b) => {
+    const s = await fontes.somaPeriodo(tenantId, a, b).catch(() => null);
+    if (s) return { TotalSales: s.vendas, TotalIncome: s.recebido, TotalExpenses: s.despesas };
+    return fontes.comCache(tenantId, `fin|${a}|${b}`, () => clinicorp.getFinancialSummary(tenantId, { from: a, to: b }), 240);
+  };
   try {
     const dias = diasEntre(de, ate) + 1;
     const [atual, anterior] = await Promise.all([
-      clinicorp.getFinancialSummary(tenantId, { from: de, to: ate }),
-      clinicorp.getFinancialSummary(tenantId, { from: somarDias(de, -dias), to: somarDias(de, -1) }).catch(() => null),
+      resumoFin(de, ate),
+      resumoFin(somarDias(de, -dias), somarDias(de, -1)).catch(() => null),
     ]);
     const val = (o, k) => Number(o?.[k]) || 0;
     const lucro = (o) => val(o, 'TotalSales') - val(o, 'TotalExpenses');
@@ -437,6 +455,23 @@ async function autoFinanceiro(tenantId, { de, ate }, avisos) {
     v.lucroBruto = { valor: lucro(atual), comparacao: comp(lucro(atual), anterior ? lucro(anterior) : null) };
     v.recebidoSobreVendas = { valor: pct(val(atual, 'TotalIncome'), val(atual, 'TotalSales')), comparacao: 'recebido ÷ vendas' };
   } catch (err) { avisos.push(`Clinicorp indisponível para o financeiro (${err.message}).`); }
+  return v;
+}
+
+// indicadores que o gestor lancava a mao e que o Clinicorp ja sabe. O lancamento manual da semana sempre vale mais.
+async function autoComplementar(tenantId, setor, { de, ate }) {
+  const v = {};
+  if (setor === 'recepcao') {
+    const s = await fontes.semanaClinicorp(tenantId);
+    if (s) v.saidaSemAgendamento = { valor: s.semProximo, comparacao: `Clinicorp: ${s.semProximo} de ${s.atendidos} atendidos nos últimos 7 dias (inclui quem finalizou)` };
+  }
+  if (setor === 'laboratorio') {
+    const s = await fontes.somaPeriodo(tenantId, de, ate);
+    if (s) {
+      const labs = Object.entries(s.categorias).filter(([c]) => /^lab/.test(norm(c)));
+      v.gastoExterno = { valor: Math.round(labs.reduce((x, [, n]) => x + n, 0)), comparacao: labs.length ? `Clinicorp, pago no período: ${labs.map(([c, n]) => `${c.toLowerCase()} ${reais(n)}`).join(', ')}` : 'Clinicorp: nenhum pagamento a laboratório no período' };
+    }
+  }
   return v;
 }
 
@@ -460,9 +495,11 @@ export async function painelSetor(tenantId, setor, { de, ate } = {}) {
   let auto = {};
   if (setor === 'recepcao') auto = await autoRecepcao(tenantId, per, hoje, avisos);
   if (setor === 'financeiro') auto = await autoFinanceiro(tenantId, per, avisos);
+  const extra = await autoComplementar(tenantId, setor, per).catch(() => ({}));
 
   const kpis = Object.entries(def.indicadores).map(([id, d]) => {
     let valor = null;
+    let automatico = false;
     let comparacao = '';
     if (d.auto) {
       valor = auto[id]?.valor ?? null;
@@ -471,8 +508,9 @@ export async function painelSetor(tenantId, setor, { de, ate } = {}) {
       const m = manuais[id];
       valor = m?.atual ?? null;
       comparacao = valor === null ? 'ainda não lançado nesta semana' : m?.anterior !== null && m?.anterior !== undefined ? `semana anterior: ${fmtValor(m.anterior, d.formato)}` : 'lançado nesta semana';
+      if (valor === null && extra[id]) { ({ valor, comparacao } = extra[id]); automatico = true; }
     }
-    return { id, indicador: id, rotulo: d.rotulo, valor, formato: d.formato, meta: metas[id].meta, melhor: d.melhor, metaPadrao: metas[id].padrao, comparacao, status: semaforo(valor, metas[id].meta, d.melhor), manual: !d.auto, dica: d.dica || '' };
+    return { id, indicador: id, rotulo: d.rotulo, valor, formato: d.formato, meta: metas[id].meta, melhor: d.melhor, metaPadrao: metas[id].padrao, comparacao, status: semaforo(valor, metas[id].meta, d.melhor), manual: !d.auto, automatico, dica: d.dica || '' };
   });
 
   const decidirHoje = [];

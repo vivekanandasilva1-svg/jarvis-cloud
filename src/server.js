@@ -60,6 +60,7 @@ import * as gestao from './gestao.js';
 import * as gestaoStore from './gestaoStore.js';
 import * as gestaoIa from './gestaoIa.js';
 import * as gestaoRotina from './gestaoRotina.js';
+import * as gestaoFontes from './gestaoFontes.js';
 import * as gestaoLembretes from './gestaoLembretes.js';
 import { iniciarSchedulerSecretaria } from './secretaria.js';
 import { iniciarCerebroMae } from './cerebroMae.js';
@@ -2819,7 +2820,20 @@ const mesDaQuery = (q) => {
 // Lumia Gestao Geral (app separado do gestor): leitura dos indicadores de cada setor. So o acesso
 // principal da conta (rota gerencial) e so quem tem a ferramenta "gestaoGeral" liberada.
 const gestaoErro = (res, err) => res.status(400).json({ erro: err.message });
-const rotinaGestao = gestaoRotina.criarRotina(gestaoStore);
+const rotinaGestao = gestaoRotina.criarRotina({ ...gestaoStore, autoDiario: gestaoFontes.autoDiario });
+gestaoFontes.iniciarScheduler();
+
+// fontes reais do app de gestao: Clinicorp (sincronizado de hora em hora), Meta Ads e planilha do financeiro
+const resumoFontes = (t) => gestaoFontes.resumo(t, { metricasMeta: (de, ate) => gestao.metaDoPeriodo(t, de, ate) });
+app.get('/api/gestao/fontes', async (req, res) => {
+  try { res.json(await resumoFontes(req.tenantId)); } catch (err) { gestaoErro(res, err); }
+});
+app.post('/api/gestao/fontes/atualizar', async (req, res) => {
+  try { await gestaoFontes.atualizarAgora(req.tenantId); res.json(await resumoFontes(req.tenantId)); } catch (err) { gestaoErro(res, err); }
+});
+app.post('/api/gestao/fontes/planilha', async (req, res) => {
+  try { res.json(await gestaoFontes.importarPlanilha(req.tenantId, req.body || {})); } catch (err) { gestaoErro(res, err); }
+});
 
 // painel de um setor (vendas tem calculo proprio; os demais usam a definicao de indicadores)
 app.get('/api/gestao/setor/:setor', async (req, res) => {
