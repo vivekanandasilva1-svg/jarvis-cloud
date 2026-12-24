@@ -2284,5 +2284,13 @@
     "tipo": "melhoria",
     "titulo": "Oca: ja enviar o primeiro agora ao programar relatorios ou comunicados",
     "conteudo": "Pedido do dono: ao programar data especifica ou repeticao semanal, poder disparar o primeiro envio de imediato. Caixa Ja enviar o primeiro agora, sempre desmarcada por padrao porque o envio nao pode ser desfeito. Na repeticao o dia do envio imediato nao repete, para a clinica nao receber duas vezes; na data especifica envia agora e de novo na data."
+  },
+  {
+    "chave": "oca:enviar-agora-na-confirmacao",
+    "modulo": "oca",
+    "data": "2026-12-24",
+    "tipo": "melhoria",
+    "titulo": "Oca: caixa Enviar agora mesmo na tela de confirmacao",
+    "conteudo": "O dono pediu a opcao na propria tela de confirmacao, para mandar o primeiro envio de imediato quando configura pela primeira vez (a caixa do passo Quando passava despercebida). Ao marcar, o resumo e recalculado antes de liberar o confirmar. PENDENTE: limite de 200 anuncios por conta no calculo dos criativos."
   }
 ]
