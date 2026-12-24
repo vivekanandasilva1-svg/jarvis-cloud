@@ -2316,5 +2316,29 @@
     "tipo": "melhoria",
     "titulo": "Gestao: cada mes usa a planilha dele e e conferido com o Clinicorp",
     "conteudo": "O gestor pediu para sempre usar a planilha equivalente ao mes e ano. O painel ganhou seletor de mes e a conferencia Clinicorp x planilha; mes sem planilha propria avisa em vez de emprestar a de outro. O mes vem do titulo da aba FATURAMENTO, nao do nome do arquivo (a de marco se chama FEVEREIRO). Corrigido: linhas com data em texto ou ano trocado eram puladas (janeiro e maio). A divisao de lucro dos socios sai no Clinicorp como despesa e ficou fora do lucro. PENDENTE: ler o Drive sem envio manual."
+  },
+  {
+    "chave": "mod:financeiro",
+    "hub": true,
+    "modulo": "financeiro",
+    "tipo": "contexto",
+    "titulo": "Financeiro Digital Lumia",
+    "conteudo": "App independente de gestao financeira de clinicas (pasta financeiro-digital-lumia): produtividade dos dentistas, radar de execucao e planilhas automaticas, com acesso liberado por cliente."
+  },
+  {
+    "chave": "financeiro:fase1-produtividade",
+    "modulo": "financeiro",
+    "data": "2026-12-24",
+    "tipo": "funcao",
+    "titulo": "Financeiro Digital Lumia: fase 1 (login, clientes e Produtividade dos Dentistas)",
+    "conteudo": "Pedido do dono: app separado para o financeiro das clinicas. Fase 1 pronta e so local: login com a marca Lumia e tema financeiro, clientes com abas liberadas por clinica, Vitaly cadastrada, leitura de CSV/XLSX/PDF de Procedimentos Executados separando por dentista e por dia, conferencia com o total e saida em Excel. PORQUE por arquivo: a API do Clinicorp nao tem o relatorio Procedimentos Executados e a soma por orcamentos fica incompleta. Nome e telefone de paciente sao descartados. Pendente: fase 2 Radar de Execucao (PDF e WhatsApp com aprovacao), fase 3 Planilhas automaticas (Google por login do cliente), fase 4 publicacao."
+  },
+  {
+    "chave": "financeiro:fase2-radar",
+    "modulo": "financeiro",
+    "data": "2026-12-24",
+    "tipo": "funcao",
+    "titulo": "Financeiro Digital Lumia: fase 2 (Radar de Execucao) e a porta da Lumia",
+    "conteudo": "Radar busca pela integracao do Clinicorp os procedimentos aprovados no periodo e nao executados (mesma regra do relatorio Procedimentos Nao Executados: dezembro deu 162 nos dois) e junta dia e hora da agenda. PDF por dentista e envio pelo WhatsApp da clinica, sempre com previa, teste antes e liberacao do administrador. PORQUE a lista de atendidos sem registro exige o relatorio de Executados: a API nao mostra todos os registros e acusaria quem registrou. Porta nova em src/financeiroDigital.js (chave propria, so clientes liberados, Clinicorp so leitura, WhatsApp desligado por padrao). Pendente: publicar a porta, primeiro teste de envio, fases 3 e 4."
   }
 ]
