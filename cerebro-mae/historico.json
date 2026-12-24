@@ -2300,5 +2300,13 @@
     "tipo": "funcao",
     "titulo": "Lumia Gestao alimentada por Clinicorp, Meta Ads e planilha do financeiro",
     "conteudo": "O gestor pediu numeros reais no app. src/gestaoFontes.js sincroniza o Clinicorp de hora em hora (7h-20h) e guarda so totais por dia, porque o limite de 25 consultas/hora nao permite consultar a cada tela aberta. Agendamentos (geral e por CRC), comparecimentos, fechamentos, gasto com laboratorio externo e pacientes sem proxima consulta viraram automaticos; o lancamento manual sempre vale mais. A planilha RESUMO FAT. entra por envio do arquivo no app (src/gestaoPlanilha.js), sem nome de paciente nem divisao de lucro. PENDENTE: leitura automatica da planilha (falta acesso ao Drive) e WhatsApp da clinica, que esta em outra conta."
+  },
+  {
+    "chave": "gestao:indicador-lucro-percentual",
+    "modulo": "gestao",
+    "data": "2026-12-24",
+    "tipo": "melhoria",
+    "titulo": "Lucro em porcentagem no Painel do gestor",
+    "conteudo": "O gestor pediu a porcentagem do lucro no painel. Conta: (recebido - despesas) / recebido, a mesma do Resultado da planilha do financeiro, com comparacao ao mes passado ate o mesmo dia e ao ultimo mes fechado. ATENCAO: o 'Lucro bruto estimado' da aba Financeiro usa vendas - despesas, outra conta; falta o dono decidir se unifica."
   }
 ]
