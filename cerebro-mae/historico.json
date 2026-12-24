@@ -2355,6 +2355,6 @@
     "data": "2026-12-24",
     "tipo": "entrega",
     "titulo": "Financeiro Digital: Planilhas automaticas (fase 3, local)",
-    "conteudo": "A aba le do Clinicorp os recebidos por forma, as despesas por categoria e os contratos do mes (no maximo 3 consultas) e preenche a planilha do cliente, mudando so as celulas certas do Excel. Mostra previa, guarda copia, permite desfazer e nunca troca formula nem valor digitado por alguem sem a pessoa marcar. Google com acesso so as planilhas escolhidas. Conferido em dezembro: partindo da planilha original, chegou ao mesmo resultado da TESTE aprovada. Pendente: publicar a leitura nova na Lumia, criar o cliente OAuth do Google, conectar a conta da clinica e testar na TESTE do Drive."
+    "conteudo": "A aba le do Clinicorp os recebidos por forma, as despesas por categoria e os contratos do mes (no maximo 3 consultas) e preenche a planilha do cliente, mudando so as celulas certas do Excel. Mostra previa, guarda copia, permite desfazer e nunca troca formula nem valor digitado por alguem sem a pessoa marcar. Google com acesso so as planilhas escolhidas. Conferido em dezembro: partindo da planilha original, chegou ao mesmo resultado da TESTE aprovada. Leitura publicada na Lumia e conferida ao vivo em 24/12. Pendente: criar o cliente OAuth do Google, conectar a conta da clinica e testar na TESTE do Drive."
   }
 ]
