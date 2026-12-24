@@ -6,6 +6,7 @@
 //     o numero de teste do administrador (FINANCEIRO_DIGITAL_INSTANCIA_TESTE) so entrega para FINANCEIRO_DIGITAL_DESTINOS_TESTE
 //     nunca cai no numero ativo da conta (foi a causa do envio errado de 24/11). Numero de outra conta ou desconectado = nao envia
 //   GET  /api/financeiro-digital/radar?tenant=10&de=AAAA-MM-DD&ate=AAAA-MM-DD  - procedimentos aprovados no periodo e ainda nao executados + agenda
+//   GET  /api/financeiro-digital/financeiro?tenant=10&mes=AAAA-MM  - recebidos por forma, despesas por categoria e contratos do mes (no maximo 3 consultas)
 //   POST /api/financeiro-digital/whatsapp  { tenant, instancia, numero, nome, legenda, base64 }
 //   GET  /api/financeiro-digital/numeros?tenant=10  - numeros de WhatsApp da conta, para o dono escolher
 import express from 'express';
@@ -39,6 +40,31 @@ export function montarRadar({ orcamentos, agenda, status, profissionais, de, ate
   return { de, ate, abertos, visitas, coletadoEm: new Date().toISOString() };
 }
 
+// Financeiro do mes para as planilhas. Regras conferidas em dezembro/2026: a soma dos recebidos por forma e igual ao TotalIncome do Clinicorp.
+//   contrato = receita ligada a um tratamento; entrada = o que foi pago no proprio dia (PIX, dinheiro ou debito). Receita sem tratamento (orto) fica so no total.
+const FORMAS = [['Transferência', 'PIX'], ['Dinheiro', 'ESPÉCIE'], ['Cartão de Débito', 'CARTÃO DE DÉBITO'], ['Cartão de Crédito', 'CARTÃO DE CRÉDITO'], ['Boleto', 'BOLETOS']];
+const ORIGENS = { Instagram: 'META ADS(FACEBOOK+INSTAGRAM)', Facebook: 'META ADS(FACEBOOK+INSTAGRAM)', 'Indicado por': 'INDICAÇÃO', 'Controle de Indicação': 'INDICAÇÃO', Placa: 'PLACA' };
+const c2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
+const formaRecebida = (x) => { const d = String(x.Description || ''); if (x.EntryType === 'INTEREST_RECEIVED') return 'juros'; if (x.EntryType === 'BUSINES_MANUAL_POST') return 'manual'; if (x.EntryType === 'PATIENT_PAYMENT') return 'dinheiro'; if (/boleto/i.test(d)) return 'boleto'; if (/cr[eé]dito/i.test(d)) return 'credito'; if (/d[eé]bito/i.test(d)) return 'debito'; if (/transfer|pix/i.test(d)) return 'pix'; return 'outros'; };
+export function montarFinanceiro({ resumo, pagamentos, agenda, mes }) {
+  const rec = { boleto: 0, credito: 0, debito: 0, pix: 0, dinheiro: 0, juros: 0, manual: 0, outros: 0 }; const desp = new Map(); const contratos = []; let semTratamento = 0; const origem = new Map(); const pagos = new Map();
+  for (const a of agenda) if (a?.HowDidMeet && !origem.has(String(a.Patient_PersonId))) origem.set(String(a.Patient_PersonId), ORIGENS[a.HowDidMeet] || '');
+  for (const p of pagamentos) if (p?.TreatmentId && !sim(p.Canceled) && !sim(p.CancelInstallment)) { const k = String(p.TreatmentId); if (!pagos.has(k)) pagos.set(k, []); pagos.get(k).push(p); }
+  for (const v of Array.isArray(resumo?.values) ? resumo.values : []) {
+    const valor = Number(v.Amount) || 0;
+    if (v.PostType === 'RECEIVED') rec[formaRecebida(v)] += valor;
+    else if (v.PostType === 'EXPENSES') { const k = String(v.Category || '').trim().slice(0, 80) || 'SEM CATEGORIA'; desp.set(k, (desp.get(k) || 0) + valor); } else if (v.PostType === 'REVENUE') {
+      if (!v.TreatmentId) { semTratamento += valor; continue; } if (!valor) continue; const dia = v.AtomicDate; const l = pagos.get(String(v.TreatmentId)) || []; const usadas = new Map(); let entrada = 0;
+      for (const p of l) { usadas.set(p.PaymentForm, (usadas.get(p.PaymentForm) || 0) + 1); if (p.PaymentForm === 'Cartão de Débito' ? p.PostDateAtomic === dia : ['Transferência', 'Dinheiro'].includes(p.PaymentForm) && sim(p.PaymentReceived) && p.ReceivedDateAtomic === dia) entrada += Number(p.Amount) || 0; }
+      const nomes = FORMAS.filter(([f]) => usadas.get(f)).map(([f, t]) => (f === 'Boleto' && usadas.get(f) === 1 ? 'BOLETO' : t)); const d = String(dia);
+      contratos.push({ id: String(v.id), data: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, paciente: String(v.PatientName || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 100), valor: c2(valor), entrada: c2(entrada), forma: nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} E ${nomes.at(-1)}` : nomes[0] || '', origem: origem.get(String(v.PersonId)) || '', em: String(v.Date || '') });
+    }
+  }
+  for (const k of Object.keys(rec)) rec[k] = c2(rec[k]); const total = c2(Object.values(rec).reduce((a, b) => a + b, 0));
+  contratos.sort((a, b) => a.data.localeCompare(b.data) || a.em.localeCompare(b.em)); for (const c of contratos) delete c.em;
+  return { mes, recebidos: { ...rec, total }, confere: Math.abs(total - (Number(resumo?.TotalIncome) || 0)) < 0.05, despesas: [...desp].map(([categoria, valor]) => ({ categoria, valor: c2(valor) })).sort((a, b) => a.categoria.localeCompare(b.categoria)), totalDespesas: c2([...desp.values()].reduce((a, b) => a + b, 0)), contratos, semTratamento: c2(semTratamento), coletadoEm: new Date().toISOString() };
+}
+
 export function criarRouter(deps, { chave = process.env.FINANCEIRO_DIGITAL_API_KEY, tenants = process.env.FINANCEIRO_DIGITAL_TENANTS || '', whatsapp = process.env.FINANCEIRO_DIGITAL_WHATSAPP === '1', instanciaTeste = process.env.FINANCEIRO_DIGITAL_INSTANCIA_TESTE || '', destinosTeste = process.env.FINANCEIRO_DIGITAL_DESTINOS_TESTE || '', hoje = () => diaLocal(new Date()) } = {}) {
   const liberados = new Set(String(tenants).split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n > 0)); const r = express.Router();
   const hash = (s) => crypto.createHash('sha256').update(String(s)).digest(); const hashChave = chave ? hash(chave) : null; const janela = []; const envios = [];
@@ -58,6 +84,12 @@ export function criarRouter(deps, { chave = process.env.FINANCEIRO_DIGITAL_API_K
       const cat = await comCache(`cat|${t}`, CACHE_CATALOGO_MS, async () => { const [status, p] = await Promise.all([deps.getAppointmentStatusList(t), deps.listProfessionals(t)]); return { status, profissionais: Array.isArray(p) ? p : p?.list || [] }; });
       return res.json(await comCache(`radar|${t}|${de}|${ate}`, CACHE_RADAR_MS, async () => { const [orcamentos, agenda] = await Promise.all([deps.listEstimates(t, { from: de, to: ate }), deps.listAppointments(t, { from: de, to: mais(hoje(), DIAS_FUTURO) })]); return montarRadar({ orcamentos, agenda, ...cat, de, ate }); }));
     } catch (err) { console.error(`[financeiro-digital] radar: ${String(err.message).slice(0, 160)}`); return res.status(err.status === 429 ? 429 : 502).json({ erro: err.status === 429 ? String(err.message).slice(0, 200) : 'Não consegui ler o Clinicorp agora.' }); }
+  });
+  r.get('/api/financeiro-digital/financeiro', async (req, res) => {
+    const t = tenantOk(req.query.tenant, res); if (t === null) return undefined; const mes = String(req.query.mes || ''); const h = hoje(); if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(mes) || mes > h.slice(0, 7)) return res.status(400).json({ erro: 'Mês inválido.' });
+    const from = `${mes}-01`; const ultimo = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0)).toISOString().slice(0, 10); const to = ultimo > h ? h : ultimo; const rodar = req.query.auto === '1' ? deps.comoAutomatico : (f) => f();
+    try { return res.json(await comCache(`fin|${t}|${mes}|${to}`, CACHE_RADAR_MS, () => rodar(async () => { const [resumo, pagamentos, agenda] = await Promise.all([deps.getFinancialSummary(t, { from, to }), deps.listPayments(t, { from, to, dateType: 'postDate' }), deps.listAppointments(t, { from, to })]); if (!Array.isArray(resumo?.values)) throw new Error('resumo financeiro sem lista'); return { ...montarFinanceiro({ resumo, pagamentos, agenda, mes }), ate: to }; }))); }
+    catch (err) { console.error(`[financeiro-digital] financeiro: ${String(err.message).slice(0, 160)}`); return res.status(err.status === 429 ? 429 : 502).json({ erro: err.status === 429 ? String(err.message).slice(0, 200) : 'Não consegui ler o financeiro do Clinicorp agora.' }); }
   });
   r.get('/api/financeiro-digital/numeros', async (req, res) => {
     const t = tenantOk(req.query.tenant, res); if (t === null) return undefined; try { return res.json({ ligado: !!whatsapp, numeros: await numerosDe(t) }); } catch (err) { console.error(`[financeiro-digital] numeros: ${String(err.message).slice(0, 160)}`); return res.status(502).json({ erro: 'Não consegui ler os números de WhatsApp agora.' }); }
@@ -81,5 +113,5 @@ export function criarRouter(deps, { chave = process.env.FINANCEIRO_DIGITAL_API_K
 let real = null; export const router = express.Router();
 router.use(async (req, res, next) => {
   if (!req.path.startsWith('/api/financeiro-digital')) return next();
-  try { if (!real) { const [c, w, t] = await Promise.all([import('./clinicorp.js'), import('./evolutionApi.js'), import('./tenants.js')]); real = criarRouter({ getAppointmentStatusList: c.getAppointmentStatusList, listProfessionals: c.listProfessionals, listEstimates: c.listEstimates, listAppointments: c.listAppointments, numeros: async (id, extra) => { const da = new Set(await t.listarInstanciasDoTenant(id)); return (await w.listarInstancias()).filter((i) => da.has(i.nome) || (extra && i.nome === extra)).map((i) => ({ daConta: da.has(i.nome), nome: i.nome, numero: i.numero, conectado: i.status === 'open' })); }, enviarPdf: (instancia, n, a) => w.enviarAnexoPor(instancia, n, { tipo: 'document', mimetype: 'application/pdf', ...a }) }); } return real(req, res, next); } catch (err) { console.error(`[financeiro-digital] falha ao iniciar: ${err.message}`); return res.status(500).json({ erro: 'Integração indisponível.' }); }
+  try { if (!real) { const [c, w, t] = await Promise.all([import('./clinicorp.js'), import('./evolutionApi.js'), import('./tenants.js')]); real = criarRouter({ getAppointmentStatusList: c.getAppointmentStatusList, listProfessionals: c.listProfessionals, listEstimates: c.listEstimates, listAppointments: c.listAppointments, getFinancialSummary: c.getFinancialSummary, listPayments: c.listPayments, comoAutomatico: c.comoAutomatico, numeros: async (id, extra) => { const da = new Set(await t.listarInstanciasDoTenant(id)); return (await w.listarInstancias()).filter((i) => da.has(i.nome) || (extra && i.nome === extra)).map((i) => ({ daConta: da.has(i.nome), nome: i.nome, numero: i.numero, conectado: i.status === 'open' })); }, enviarPdf: (instancia, n, a) => w.enviarAnexoPor(instancia, n, { tipo: 'document', mimetype: 'application/pdf', ...a }) }); } return real(req, res, next); } catch (err) { console.error(`[financeiro-digital] falha ao iniciar: ${err.message}`); return res.status(500).json({ erro: 'Integração indisponível.' }); }
 });

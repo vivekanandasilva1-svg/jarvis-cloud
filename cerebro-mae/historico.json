@@ -2348,5 +2348,13 @@
     "tipo": "correcao",
     "titulo": "Financeiro Digital: PDF do Radar so sai pelo numero escolhido",
     "conteudo": "Antes do primeiro teste vi que o envio usaria o WhatsApp ativo da conta Vitaly (Lu LabArts), a mesma causa do envio errado de 24/11. Nada foi enviado. Agora a porta exige o numero escolhido no app, confere se e da conta e se esta conectado, e nunca cai em outro; trocar o numero exige novo teste e nova liberacao. A porta do Clinicorp ja esta no ar. Pendente: o dono escolher o numero, ligar FINANCEIRO_DIGITAL_WHATSAPP e fazer o teste."
+  },
+  {
+    "chave": "financeiro:fase3-planilhas",
+    "modulo": "financeiro",
+    "data": "2026-12-24",
+    "tipo": "entrega",
+    "titulo": "Financeiro Digital: Planilhas automaticas (fase 3, local)",
+    "conteudo": "A aba le do Clinicorp os recebidos por forma, as despesas por categoria e os contratos do mes (no maximo 3 consultas) e preenche a planilha do cliente, mudando so as celulas certas do Excel. Mostra previa, guarda copia, permite desfazer e nunca troca formula nem valor digitado por alguem sem a pessoa marcar. Google com acesso so as planilhas escolhidas. Conferido em dezembro: partindo da planilha original, chegou ao mesmo resultado da TESTE aprovada. Pendente: publicar a leitura nova na Lumia, criar o cliente OAuth do Google, conectar a conta da clinica e testar na TESTE do Drive."
   }
 ]
