@@ -13,6 +13,8 @@ const somarDias = (iso, n) => new Date(new Date(`${iso}T00:00:00Z`).getTime() + 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 const r2 = (n) => Math.round(n * 100) / 100;
 const diaDeCriacao = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { timeZone: FUSO }); };
+const ultimoDia = (mes) => new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).toISOString().slice(0, 10);
+const MES_RE = /^20\d\d-(0[1-9]|1[0-2])$/;
 const chaveMes = (mes) => `fonte_clinicorp_${mes}`;
 const VALIDADE_MIN = 60;
 
@@ -76,12 +78,31 @@ export function semProximoAgendamento({ agenda, status, hoje }) {
 }
 
 // ---------- sincronizacao ----------
+const listaStatus = async (t, estado) => (estado.status?.length ? estado.status : (await clinicorp.getAppointmentStatusList(t)).map((s) => ({ id: String(s.id), Type: s.Type })));
+
+// mes ja encerrado (2 consultas): fica guardado; so busca de novo se alguem pedir
+async function sincronizarMesFechado(t, mes, status) {
+  const ult = ultimoDia(mes);
+  const agenda = await clinicorp.listAppointments(t, { from: `${mes}-01`, to: somarDias(ult, 60) });
+  const fin = await clinicorp.getFinancialSummary(t, { from: `${mes}-01`, to: ult });
+  if (!Array.isArray(agenda) || !Array.isArray(fin?.values)) throw new Error('O Clinicorp respondeu num formato inesperado (mês fechado).');
+  await store.salvarConfig(t, chaveMes(mes), { ...resumirMes({ mes, ate: ult, agenda, financeiro: fin.values, status }), em: new Date().toISOString() });
+}
+const buscandoMes = new Map();
+function buscarMes(t, mes, automatico = false) {
+  const k = `${t}|${mes}`;
+  if (!buscandoMes.has(k)) {
+    const fn = async () => sincronizarMesFechado(t, mes, await listaStatus(t, (await store.obterConfig(t, 'fonte_clinicorp', {})) || {}));
+    buscandoMes.set(k, (automatico ? clinicorp.comoAutomatico(fn) : fn()).finally(() => buscandoMes.delete(k)));
+  }
+  return buscandoMes.get(k);
+}
 const emAndamento = new Map(); // tenant -> promessa (duas telas abertas nao gastam consulta em dobro)
 async function sincronizarAgora(t) {
   const hoje = hojeMaceio(); const mes = hoje.slice(0, 7);
   const estado = (await store.obterConfig(t, 'fonte_clinicorp', {})) || {};
   try {
-    const status = estado.status?.length ? estado.status : (await clinicorp.getAppointmentStatusList(t)).map((s) => ({ id: String(s.id), Type: s.Type }));
+    const status = await listaStatus(t, estado);
     const inicio = `${mes}-01`; const de = somarDias(hoje, -7) < inicio ? somarDias(hoje, -7) : inicio;
     const agenda = await clinicorp.listAppointments(t, { from: de, to: somarDias(hoje, 60) });
     const fin = await clinicorp.getFinancialSummary(t, { from: inicio, to: hoje });
@@ -92,9 +113,7 @@ async function sincronizarAgora(t) {
     const ult = somarDias(inicio, -1); const mesAnt = ult.slice(0, 7);
     let anteriorEm = estado.anteriorEm || {};
     if (anteriorEm.mes !== mesAnt || (Number(hoje.slice(8)) <= 5 && anteriorEm.dia !== hoje)) {
-      const [ag, fi] = [await clinicorp.listAppointments(t, { from: `${mesAnt}-01`, to: somarDias(ult, 60) }), await clinicorp.getFinancialSummary(t, { from: `${mesAnt}-01`, to: ult })];
-      if (!Array.isArray(ag) || !Array.isArray(fi?.values)) throw new Error('O Clinicorp respondeu num formato inesperado (mês anterior).');
-      await store.salvarConfig(t, chaveMes(mesAnt), resumirMes({ mes: mesAnt, ate: ult, agenda: ag, financeiro: fi.values, status }));
+      await sincronizarMesFechado(t, mesAnt, status);
       anteriorEm = { mes: mesAnt, dia: hoje };
     }
     const novo = { ativo: true, atualizadoEm: new Date().toISOString(), tentativaEm: new Date().toISOString(), erro: null, status, semana, anteriorEm };
@@ -125,7 +144,13 @@ async function garantir(t) {
   sincronizar(t, { automatico: true }).catch(() => {});
   return e;
 }
-export async function atualizarAgora(t) {
+export async function atualizarAgora(t, mes) {
+  // mes fechado: busca de novo so aquele mes (no maximo 1x a cada 10 min)
+  if (MES_RE.test(mes || '') && mes < hojeMaceio().slice(0, 7)) {
+    const x = await store.obterConfig(t, chaveMes(mes), null);
+    if (minutosDesde(x?.em) >= 10) await buscarMes(t, mes);
+    return;
+  }
   const e = (await store.obterConfig(t, 'fonte_clinicorp', null)) || {};
   if (minutosDesde(e.tentativaEm) >= 3) await sincronizar(t);
   cacheVivo.forEach((_, k) => { if (k.startsWith(`${t}|`)) cacheVivo.delete(k); });
@@ -142,6 +167,25 @@ export function iniciarScheduler() {
       if (e.ativo && minutosDesde(e.atualizadoEm) >= VALIDADE_MIN && minutosDesde(e.tentativaEm) >= 10) await sincronizar(t, { automatico: true });
     }
   };
+  // completa aos poucos (1 mes a cada 20 min) os meses fechados que tem planilha e ainda nao tem Clinicorp guardado
+  const completar = async () => {
+    const h = horaMaceio(); const atual = hojeMaceio().slice(0, 7);
+    if (h < 7 || h > 20) return;
+    const { rows } = await pool.query("SELECT tenant_id, chave, valor->'arquivos' AS arquivos FROM gestao_config WHERE chave LIKE 'fonte\\_planilha\\_20%' ORDER BY chave DESC");
+    const feitos = new Set();
+    for (const { tenant_id: t, chave, arquivos } of rows) {
+      const e = (await store.obterConfig(t, 'fonte_clinicorp', null)) || {};
+      if (feitos.has(t) || !e.ativo) continue;
+      for (const n of Object.keys(arquivos || {}).map(Number).sort((a, b) => b - a)) {
+        const mes = `${chave.slice(-4)}-${String(n).padStart(2, '0')}`;
+        if (mes >= atual || await store.obterConfig(t, chaveMes(mes), null)) continue;
+        feitos.add(t);
+        await buscarMes(t, mes, true).catch((err) => console.error(`[gestaoFontes] mes ${mes}:`, err.message));
+        break;
+      }
+    }
+  };
+  setInterval(() => completar().catch((err) => console.error('[gestaoFontes]', err.message)), 20 * 60000).unref?.();
   setInterval(() => rodar().catch((err) => console.error('[gestaoFontes]', err.message)), 5 * 60000).unref?.();
 }
 
@@ -158,7 +202,9 @@ export async function somaPeriodo(t, de, ate) {
     for (const k of Object.keys(soma)) soma[k] = r2(soma[k] + (x[k] || 0));
     for (const [c, v] of Object.entries(meses[m].categorias?.[d] || {})) categorias[c] = r2((categorias[c] || 0) + v);
   }
-  return { ...soma, categorias };
+  // o Clinicorp lanca a divisao de lucro dos socios como despesa: e' retirada, nao custo (fica fora da conta do lucro)
+  const retiradas = r2(Object.entries(categorias).filter(([c]) => /(divisao|distribuicao) de lucro/.test(norm(c))).reduce((x, [, v]) => x + v, 0));
+  return { ...soma, categorias, retiradas };
 }
 export const semanaClinicorp = async (t) => (await garantir(t)).semana || null;
 
@@ -189,40 +235,75 @@ export async function comCache(t, chave, fn, minutos = 30) {
 }
 
 // ---------- planilha do financeiro ----------
+// Um documento por ano (fonte_planilha_2026). Cada mes vale o que esta na planilha DAQUELE mes; as planilhas de outros
+// meses, que repetem o ano inteiro na aba previsto x realizado, so preenchem mes que ainda nao tem planilha propria.
+const chaveAno = (ano) => `fonte_planilha_${ano}`;
+export function juntarPlanilha(antes, p, arquivo, em) {
+  const doc = { ano: p.ano, meses: { ...antes?.meses }, vendas: { ...antes?.vendas }, caixas: { ...antes?.caixas }, cacs: { ...antes?.cacs }, arquivos: { ...antes?.arquivos } };
+  doc.arquivos[p.mes] = { arquivo, em };
+  doc.vendas[p.mes] = p.vendas;
+  if (p.caixa) doc.caixas[p.mes] = p.caixa; else delete doc.caixas[p.mes];
+  if (p.cac && p.cac.mes <= p.mes && !(doc.cacs[p.cac.mes]?.de > p.mes)) doc.cacs[p.cac.mes] = { ...p.cac, de: p.mes };
+  for (const [n, v] of Object.entries(p.meses)) {
+    const m = Number(n);
+    if (m === p.mes || (!doc.arquivos[m] && !(doc.meses[m]?.de > p.mes))) doc.meses[m] = { ...v, de: p.mes };
+  }
+  return doc;
+}
 export async function importarPlanilha(t, { nome, base64 }) {
   if (typeof base64 !== 'string' || base64.length < 100) throw new Error('Escolha o arquivo da planilha (.xlsx).');
   if (base64.length > 11_000_000) throw new Error('Arquivo grande demais (máximo 8 MB).');
   const p = await lerPlanilha(Buffer.from(base64, 'base64'));
-  const antes = (await store.obterConfig(t, 'fonte_planilha', null)) || {};
-  const mesmoAno = antes.ano === p.ano;
-  const vendas = { ...(mesmoAno ? antes.vendas : {}), [p.mes]: p.vendas };
-  // planilha de um mes antigo so completa as vendas daquele mes; nao volta o previsto x realizado para tras
-  const antiga = antes.ano > p.ano || (mesmoAno && antes.mes > p.mes);
-  if (antes.ano > p.ano) throw new Error(`Já existe uma planilha de ${antes.ano} importada; esta é de ${p.ano}.`);
-  const base = antiga ? { ...antes } : { ano: p.ano, mes: p.mes, meses: p.meses, caixa: p.caixa, cac: p.cac, arquivo: String(nome || 'planilha.xlsx').slice(0, 120), importadoEm: new Date().toISOString() };
-  await store.salvarConfig(t, 'fonte_planilha', { ...base, vendas });
+  if (`${p.ano}-${String(p.mes).padStart(2, '0')}` > hojeMaceio().slice(0, 7)) throw new Error('Esta planilha é de um mês que ainda não começou. Confira o título da aba FATURAMENTO.');
+  const antes = await store.obterConfig(t, chaveAno(p.ano), null);
+  await store.salvarConfig(t, chaveAno(p.ano), juntarPlanilha(antes, p, String(nome || 'planilha.xlsx').slice(0, 120), new Date().toISOString()));
   return { ok: true, mes: p.mes, ano: p.ano, contratos: p.vendas.qtd, valor: p.vendas.valor, ultimoDia: p.vendas.ultimoDia };
 }
 
+// a planilha equivalente ao mes pedido (null se aquele mes ainda nao foi enviado: nunca usa a de outro mes no lugar)
+export function planilhaDoMes(doc, mes) {
+  const n = Number(mes.slice(5, 7));
+  if (!doc || doc.ano !== Number(mes.slice(0, 4)) || !doc.arquivos?.[n]) return null;
+  const { entradas, pagamentos, lucro } = doc.meses[n] || {};
+  return { ...doc.arquivos[n], vendas: doc.vendas[n], entradas, pagamentos, lucro, caixa: doc.caixas[n] || null };
+}
+const ultimo = (o) => Object.keys(o || {}).map(Number).sort((a, b) => b - a)[0];
+
 // ---------- resumo para o painel do gestor ----------
-export async function resumo(t, { metricasMeta }) {
-  const hoje = hojeMaceio(); const mes = hoje.slice(0, 7); const inicio = `${mes}-01`;
-  const planilha = await store.obterConfig(t, 'fonte_planilha', null);
+export async function resumo(t, { metricasMeta, mes: pedido }) {
+  const hoje = hojeMaceio(); const atual = hoje.slice(0, 7);
+  const mes = MES_RE.test(pedido || '') && pedido <= atual ? pedido : atual;
+  const corrente = mes === atual; const inicio = `${mes}-01`; const fim = corrente ? hoje : ultimoDia(mes);
+  const { rows } = pool ? await pool.query("SELECT chave FROM gestao_config WHERE tenant_id = $1 AND chave LIKE 'fonte\\_planilha\\_20%' ORDER BY chave", [t]) : { rows: [] };
+  const anos = rows.map((r) => Number(r.chave.slice(-4)));
+  // tabela do ano: o ano do mes pedido; em janeiro, antes da primeira planilha, mostra o ano anterior (identificado na tela)
+  const ano = anos.includes(Number(mes.slice(0, 4))) ? Number(mes.slice(0, 4)) : anos.at(-1);
+  const doc = ano ? await store.obterConfig(t, chaveAno(ano), null) : null;
   const e = await garantir(t);
-  const [m, h] = await Promise.all([somaPeriodo(t, inicio, hoje), somaPeriodo(t, hoje, hoje)]);
-  const fimAnt = somarDias(inicio, -1); const iniAnt = `${fimAnt.slice(0, 7)}-01`;
-  const mesmoDia = `${fimAnt.slice(0, 8)}${hoje.slice(8)}`;
-  const anterior = await somaPeriodo(t, iniAnt, mesmoDia < fimAnt ? mesmoDia : fimAnt);
+  let erroMes = null;
+  if (!corrente && !(await store.obterConfig(t, chaveMes(mes), null))) await buscarMes(t, mes).catch((err) => { erroMes = String(err.message).slice(0, 200); });
+  const guardado = corrente ? null : await store.obterConfig(t, chaveMes(mes), null);
+  const [m, h] = await Promise.all([somaPeriodo(t, inicio, fim), corrente ? somaPeriodo(t, hoje, hoje) : null]);
+  const fimAnt = somarDias(inicio, -1); const mesmoDia = `${fimAnt.slice(0, 8)}${hoje.slice(8)}`;
+  const anterior = await somaPeriodo(t, `${fimAnt.slice(0, 7)}-01`, corrente && mesmoDia < fimAnt ? mesmoDia : fimAnt);
   let meta;
-  try { meta = await comCache(t, `meta|${hoje}`, async () => {
-      const r = await metricasMeta(inicio, hoje);
+  try {
+    meta = await comCache(t, `meta|${inicio}|${fim}`, async () => {
+      const r = await metricasMeta(inicio, fim);
       if (!r.contas.length && r.avisos.length) throw new Error(r.avisos.join(' ')); // falha nao fica guardada
       return r;
-    }); } catch (err) { meta = { contas: [], avisos: [err.message] }; }
-  const metaMes = planilha ? planilha.vendas?.[planilha.mes]?.metaMes ?? null : null;
+    });
+  } catch (err) { meta = { contas: [], avisos: [err.message] }; }
+  const propria = planilhaDoMes(doc, mes); const u = ultimo(doc?.arquivos);
+  const anterioresFechados = doc ? Object.keys(doc.arquivos).map(Number).filter((n) => `${ano}-${String(n).padStart(2, '0')}` < mes && doc.meses[n]?.lucro?.realizado !== null && doc.meses[n]?.entradas?.realizado).sort((a, b) => b - a) : [];
+  const f = anterioresFechados[0];
   return {
-    hoje, clinicorp: { atualizadoEm: e.atualizadoEm || null, erro: e.erro || null, mes: m, hoje: h, anterior, semana: e.semana || null },
+    hoje, mes, corrente, ate: fim, primeiroMes: anos.length ? `${anos[0]}-01` : `${atual.slice(0, 4)}-01`,
+    clinicorp: { atualizadoEm: (corrente ? e.atualizadoEm : guardado?.em) || null, erro: (corrente ? e.erro : erroMes) || null, mes: m, hoje: h, anterior, semana: corrente ? e.semana || null : null },
     meta: { contas: meta.contas.map((c) => ({ nome: c.nome, gasto: c.metricas.gasto, conversas: c.metricas.conversas, custo: c.metricas.custoPorConversa })), avisos: meta.avisos },
-    planilha, metaFaturamento: metaMes,
+    planilhaMes: propria, ultimoFechado: f ? { mes: f, entradas: doc.meses[f].entradas.realizado, lucro: doc.meses[f].lucro.realizado } : null,
+    planilha: doc ? { ano, meses: doc.meses, vendas: doc.vendas, arquivos: doc.arquivos, mes: u, caixa: doc.caixas[ultimo(doc.caixas)] || null, cac: doc.cacs[ultimo(doc.cacs)] || null } : null,
+    // a meta do proprio mes; mes sem planilha ainda usa a ultima conhecida
+    metaFaturamento: propria?.vendas.metaMes ?? (u ? doc.vendas[u].metaMes : null) ?? null,
   };
 }

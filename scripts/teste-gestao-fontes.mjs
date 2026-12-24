@@ -1,8 +1,8 @@
 // node scripts/teste-gestao-fontes.mjs - testa os calculos das fontes do app de gestao com dados INVENTADOS
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import { resumirMes, semProximoAgendamento } from '../src/gestaoFontes.js';
-import { lerPlanilha } from '../src/gestaoPlanilha.js';
+import { resumirMes, semProximoAgendamento, juntarPlanilha, planilhaDoMes } from '../src/gestaoFontes.js';
+import { lerPlanilha, mesDoTexto } from '../src/gestaoPlanilha.js';
 import { criarRotina } from '../src/gestaoRotina.js';
 
 const status = [{ id: '1', Type: 'CONFIRMED' }, { id: '4', Type: 'CHECKOUT' }, { id: '8', Type: 'MISSED' }];
@@ -31,7 +31,9 @@ f.addRow(['CONTRATADOS - DEZEMBRO 2026', null, null, null, null, null, null, nul
 f.addRow(['DATA CONTRAÇÃO', 'PACIENTE', 'ORIGEM', 'VALOR CONTRATADO', 'ENTRADA']);
 f.addRow([new Date('2026-12-01'), 'FULANO INVENTADO', 'FOLLOW UP', 1000, 200]);
 f.addRow([new Date('2026-12-02'), 'BELTRANO INVENTADO', 'ALERTA DE RETONO', { formula: '250*2', result: 500 }]);
-f.addRow(['TOTAL', null, null, 1500]);
+f.addRow(['03/12/2026', 'CICLANO INVENTADO', 'PLACA', 40]); // data digitada como texto
+f.addRow([new Date('2025-12-04'), 'OUTRANO INVENTADO', 'PLACA', 60]); // ano trocado
+f.addRow(['TOTAL', null, null, 1600]);
 const p = wb.addWorksheet('PREVISTOxREALIZADO (2)');
 p.getCell('A2').value = 'ENTRADAS'; p.mergeCells('B2:C2'); p.getCell('B2').value = 'NOVEMBRO'; p.mergeCells('D2:E2'); p.getCell('D2').value = 'DEZEMBRO';
 p.getRow(3).values = [null, 'PREVISTO', 'REALIZADO', 'PREVISTO', 'REALIZADO'];
@@ -42,14 +44,27 @@ const cx = wb.addWorksheet('FLUXO DE CAIXA ');
 cx.getCell('A3').value = 'SALDO 11/12/2023'; cx.getCell('B3').value = 999; cx.getCell('A5').value = 'SALDO 07/12/2023'; cx.getCell('A6').value = 'SALDO DO BANCO + RECEBIDO DA REDE'; cx.getCell('B6').value = 111;
 cx.mergeCells('D12:E12'); cx.getCell('D12').value = { richText: [{ text: 'SALDO ' }, { text: '15/12/2026' }] }; cx.getCell('D13').value = 'SALDO DO BANCO + RECEB.REDE'; cx.getCell('E13').value = 222.5;
 const lido = await lerPlanilha(Buffer.from(await wb.xlsx.writeBuffer()));
-assert.deepEqual([lido.ano, lido.mes, lido.vendas.valor, lido.vendas.qtd, lido.vendas.metaMes, lido.vendas.ultimoDia], [2026, 12, 1500, 2, 450000, '2026-12-02']);
-assert.deepEqual(lido.vendas.origens, { 'Follow-up': { qtd: 1, valor: 1000 }, 'Alerta de retorno': { qtd: 1, valor: 500 } });
+assert.deepEqual([lido.ano, lido.mes, lido.vendas.valor, lido.vendas.qtd, lido.vendas.metaMes, lido.vendas.ultimoDia], [2026, 12, 1600, 4, 450000, '2026-12-03']);
+assert.deepEqual(lido.vendas.origens, { 'Follow-up': { qtd: 1, valor: 1000 }, 'Alerta de retorno': { qtd: 1, valor: 500 }, 'Placa / fachada': { qtd: 2, valor: 100 } });
 assert.deepEqual(lido.meses[11].lucro, { previsto: 5, realizado: 8 });
 assert.deepEqual(lido.meses[12].entradas, { previsto: 20, realizado: null });
 assert.deepEqual(lido.meses[11].categorias, [{ nome: 'AGUA', previsto: 1, realizado: 2 }]);
 assert.ok(!/INVENTADO/.test(JSON.stringify(lido)), 'nome de paciente nunca sai da planilha');
 assert.deepEqual(lido.caixa, { data: '2026-12-15', saldo: 222.5 });
 await assert.rejects(lerPlanilha(Buffer.from('nao sou planilha')), /xlsx/);
+
+assert.deepEqual(['CONTRATADOS - OUTOBRO 2026', 'MARÇO', 'MARKETING', 'MAIO/2026', 'nada'].map(mesDoTexto), [10, 3, 0, 5, 0]);
+
+// cada mes usa a planilha dele, em qualquer ordem de envio
+const pl = (mes, valores) => ({ ano: 2026, mes, vendas: { valor: mes }, caixa: null, cac: { mes: 10, custo: mes }, meses: Object.fromEntries(Object.entries(valores).map(([k, v]) => [k, { entradas: { realizado: v } }])) });
+for (const ordem of [[10, 11, 12], [12, 11, 10], [11, 12, 10]]) {
+  const doc = ordem.reduce((d, m) => juntarPlanilha(d, pl(m, { 9: m * 100, 10: m * 10, 11: m * 10 + 1, 12: m * 10 + 2 }), `${m}.xlsx`, 'x'), null);
+  assert.deepEqual([9, 10, 11, 12].map((m) => doc.meses[m].entradas.realizado), [1200, 100, 111, 122], ordem.join());
+  assert.equal(doc.cacs[10].custo, 12);
+  assert.equal(planilhaDoMes(doc, '2026-11').arquivo, '11.xlsx');
+  assert.equal(planilhaDoMes(doc, '2026-09'), null); // sem planilha propria: nunca empresta a de outro mes
+  assert.equal(planilhaDoMes(doc, '2025-11'), null);
+}
 
 // rotina: automatico entra, lancamento manual vale mais, e sem fonte nada muda
 const cfg = { comercial_crcs: [{ id: 'c1', nome: 'Camila', ativo: true }] };

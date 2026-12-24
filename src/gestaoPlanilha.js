@@ -6,7 +6,12 @@ const MESES = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho
 const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
 const norm = (s) => semAcento(s).toLowerCase();
 const r2 = (n) => Math.round(n * 100) / 100;
-export const mesDoTexto = (s) => { const n = norm(s); return MESES.findIndex((m) => new RegExp(`\\b${m}\\b`).test(n)) + 1; };
+// aceita erro de digitacao no nome do mes (ex: "OUTOBRO"): mesmo comeco, mesma letra final e tamanho parecido
+export const mesDoTexto = (s) => {
+  const n = norm(s);
+  const exato = MESES.findIndex((m) => new RegExp(`\\b${m}\\b`).test(n)) + 1;
+  return exato || MESES.findIndex((m) => n.split(/[^a-z]+/).some((p) => p.slice(0, 3) === m.slice(0, 3) && p.at(-1) === m.at(-1) && Math.abs(p.length - m.length) <= 1)) + 1;
+};
 
 function valor(cel) {
   let v = cel?.value;
@@ -75,18 +80,22 @@ function contratos(aba) {
   for (let c = 1; c <= 8; c += 1) { const n = norm(cel(2, c)); if (n.startsWith('data')) col.data = c; else if (n === 'origem') col.origem = c; else if (n.startsWith('valor contr')) col.valor = c; else if (n === 'entrada') col.entrada = c; }
   if (!col.data || !col.origem || !col.valor) return null;
   const origens = {}; let ultimoDia = null; let qtd = 0; let soma = 0; let entrada = 0;
+  // toda linha acima do TOTAL e' do mes da planilha, mesmo com a data digitada como texto ou com ano/mes trocado
+  let totalPlanilha = null;
   for (let l = 3; l <= Math.min(aba.rowCount, 1500); l += 1) {
     const d = cel(l, col.data);
-    if (typeof d === 'string' && norm(d).startsWith('total')) break;
+    if (typeof d === 'string' && norm(d).startsWith('total')) { totalPlanilha = num(cel(l, col.valor)); break; }
     const v = num(cel(l, col.valor));
-    if (!(d instanceof Date) || !v || d.getUTCMonth() + 1 !== mes) continue;
+    if (!v) continue;
     const o = (origens[origemPadrao(cel(l, col.origem))] ||= { qtd: 0, valor: 0 });
     o.qtd += 1; o.valor = r2(o.valor + v); qtd += 1; soma = r2(soma + v); entrada = r2(entrada + (num(cel(l, col.entrada)) || 0));
-    const iso = d.toISOString().slice(0, 10); if (!ultimoDia || iso > ultimoDia) ultimoDia = iso;
+    const br = typeof d === 'string' ? d.match(/^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/) : null;
+    const iso = d instanceof Date ? d.toISOString().slice(0, 10) : br ? `${br[3]}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}` : '';
+    if (iso.startsWith(`${ano}-${String(mes).padStart(2, '0')}`) && (!ultimoDia || iso > ultimoDia)) ultimoDia = iso;
   }
   let metaMes = null;
   for (let c = 9; c <= 16 && !metaMes; c += 1) { const m = texto(cel(1, c)).match(/meta.*R\$\s*([\d.]+),\d\d/i); if (m) metaMes = Number(m[1].replace(/\./g, '')); }
-  return { ano, mes, qtd, valor: soma, entrada, ultimoDia, origens, metaMes };
+  return { ano, mes, qtd, valor: soma, entrada, ultimoDia, origens, metaMes, totalPlanilha };
 }
 
 // a aba tem blocos antigos (2023, 2024) na mesma folha: vale o par "SALDO dd/mm/aaaa" + "SALDO DO BANCO..." logo abaixo,

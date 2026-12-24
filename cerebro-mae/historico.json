@@ -2308,5 +2308,13 @@
     "tipo": "melhoria",
     "titulo": "Lucro em porcentagem no Painel do gestor",
     "conteudo": "O gestor pediu a porcentagem do lucro no painel. Conta: (recebido - despesas) / recebido, a mesma do Resultado da planilha do financeiro, com comparacao ao mes passado ate o mesmo dia e ao ultimo mes fechado. ATENCAO: o 'Lucro bruto estimado' da aba Financeiro usa vendas - despesas, outra conta; falta o dono decidir se unifica."
+  },
+  {
+    "chave": "gestao:planilha-do-mes-certo",
+    "modulo": "gestao",
+    "data": "2026-12-24",
+    "tipo": "melhoria",
+    "titulo": "Gestao: cada mes usa a planilha dele e e conferido com o Clinicorp",
+    "conteudo": "O gestor pediu para sempre usar a planilha equivalente ao mes e ano. O painel ganhou seletor de mes e a conferencia Clinicorp x planilha; mes sem planilha propria avisa em vez de emprestar a de outro. O mes vem do titulo da aba FATURAMENTO, nao do nome do arquivo (a de marco se chama FEVEREIRO). Corrigido: linhas com data em texto ou ano trocado eram puladas (janeiro e maio). A divisao de lucro dos socios sai no Clinicorp como despesa e ficou fora do lucro. PENDENTE: ler o Drive sem envio manual."
   }
 ]

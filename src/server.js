@@ -2824,12 +2824,12 @@ const rotinaGestao = gestaoRotina.criarRotina({ ...gestaoStore, autoDiario: gest
 gestaoFontes.iniciarScheduler();
 
 // fontes reais do app de gestao: Clinicorp (sincronizado de hora em hora), Meta Ads e planilha do financeiro
-const resumoFontes = (t) => gestaoFontes.resumo(t, { metricasMeta: (de, ate) => gestao.metaDoPeriodo(t, de, ate) });
+const resumoFontes = (t, mes) => gestaoFontes.resumo(t, { mes, metricasMeta: (de, ate) => gestao.metaDoPeriodo(t, de, ate) });
 app.get('/api/gestao/fontes', async (req, res) => {
-  try { res.json(await resumoFontes(req.tenantId)); } catch (err) { gestaoErro(res, err); }
+  try { res.json(await resumoFontes(req.tenantId, req.query.mes)); } catch (err) { gestaoErro(res, err); }
 });
 app.post('/api/gestao/fontes/atualizar', async (req, res) => {
-  try { await gestaoFontes.atualizarAgora(req.tenantId); res.json(await resumoFontes(req.tenantId)); } catch (err) { gestaoErro(res, err); }
+  try { await gestaoFontes.atualizarAgora(req.tenantId, req.body?.mes); res.json(await resumoFontes(req.tenantId, req.body?.mes)); } catch (err) { gestaoErro(res, err); }
 });
 app.post('/api/gestao/fontes/planilha', async (req, res) => {
   try { res.json(await gestaoFontes.importarPlanilha(req.tenantId, req.body || {})); } catch (err) { gestaoErro(res, err); }
