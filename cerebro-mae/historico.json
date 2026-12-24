@@ -2244,5 +2244,13 @@
     "tipo": "funcao",
     "titulo": "Gestão Geral: aba Rotina diária obrigatória ligada ao lembrete das 8h no WhatsApp",
     "conteudo": "Pedido do dono: pontos que ele precisa conferir todo dia (laboratório, recepção, financeiro, marketing e vistoria geral da clínica) chegando no WhatsApp às 8h de segunda a sexta e também como aba no app. gestaoRotina.js: CHECAGEM_PADRAO (os 15 pontos passados por ele), itens editáveis por tenant (config checagem_itens, até 12 blocos e 40 itens), marcas por dia (config checagem_marcas, guardadas 4 meses), histórico das últimas 2 semanas úteis; rotas checagem GET/PUT e checagem/itens PUT. gestaoLembretes.js: lembrete especial 'checagem' monta a mensagem com os itens atuais da aba (editou no app, a mensagem muda junto). App: botão no topo do menu, marcar com animação, editor em texto (bloco por linha, pontos com '-'). Pendente: nada."
+  },
+  {
+    "chave": "oca:avisos-recorrentes-relatorio-video",
+    "modulo": "oca",
+    "data": "2026-12-24",
+    "tipo": "funcao",
+    "titulo": "Oca: avisos recorrentes, relatorio com 10 criativos por clinica e video de abertura que toca sozinho",
+    "conteudo": "Pedido do dono. (1) Comunicados repetem nos dias da semana e hora escolhidos, com anexos; um texto so, com {nome}/{clinica} trocados destinatario por destinatario, e trava para nome de clinica escrito no texto (para ninguem ser chamado pelo nome de outro). (2) Opcao de mandar o relatorio do mes ate o momento + 10 Criativos Campeoes: um PDF por clinica, so com as contas dela, gerado na hora do envio; data especifica ou semanal com data de inicio. (3) Video de apresentacao abre tocando, so existe Nao ver mais hoje, e o endereco muda quando o arquivo muda. PORQUE do item 3: o dono relatou erro no video; nao foi reproduzido, a mistura de cache entre videos e so a causa provavel. PENDENTE: primeiro envio real criado pelo dono; print se o erro do video voltar; clinica que pede apresentacao segue 30 dias sem ver o video."
   }
 ]
