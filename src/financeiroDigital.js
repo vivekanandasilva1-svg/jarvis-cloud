@@ -2,9 +2,11 @@
 //   - chave propria (FINANCEIRO_DIGITAL_API_KEY); sem ela a porta fica desligada
 //   - so os clientes (tenants) liberados em FINANCEIRO_DIGITAL_TENANTS (ex.: "10"); qualquer outro e recusado, mesmo com a chave certa
 //   - Clinicorp SO LEITURA, com cache: cada busca nova gasta no maximo 4 das 25 consultas por hora
-//   - WhatsApp: so PDF, so para o numero informado, com limite por hora, e desligado ate FINANCEIRO_DIGITAL_WHATSAPP=1
+//   - WhatsApp: so PDF, com limite por hora, desligado ate FINANCEIRO_DIGITAL_WHATSAPP=1, e SEMPRE pelo numero que o dono escolheu no app:
+//     nunca cai no numero ativo da conta (foi a causa do envio errado de 24/11). Numero de outra conta ou desconectado = nao envia
 //   GET  /api/financeiro-digital/radar?tenant=10&de=AAAA-MM-DD&ate=AAAA-MM-DD  - procedimentos aprovados no periodo e ainda nao executados + agenda
-//   POST /api/financeiro-digital/whatsapp  { tenant, numero, nome, legenda, base64 }
+//   POST /api/financeiro-digital/whatsapp  { tenant, instancia, numero, nome, legenda, base64 }
+//   GET  /api/financeiro-digital/numeros?tenant=10  - numeros de WhatsApp da conta, para o dono escolher
 import express from 'express';
 import crypto from 'node:crypto';
 
@@ -54,13 +56,19 @@ export function criarRouter(deps, { chave = process.env.FINANCEIRO_DIGITAL_API_K
       return res.json(await comCache(`radar|${t}|${de}|${ate}`, CACHE_RADAR_MS, async () => { const [orcamentos, agenda] = await Promise.all([deps.listEstimates(t, { from: de, to: ate }), deps.listAppointments(t, { from: de, to: mais(hoje(), DIAS_FUTURO) })]); return montarRadar({ orcamentos, agenda, ...cat, de, ate }); }));
     } catch (err) { console.error(`[financeiro-digital] radar: ${String(err.message).slice(0, 160)}`); return res.status(err.status === 429 ? 429 : 502).json({ erro: err.status === 429 ? String(err.message).slice(0, 200) : 'Não consegui ler o Clinicorp agora.' }); }
   });
+  r.get('/api/financeiro-digital/numeros', async (req, res) => {
+    const t = tenantOk(req.query.tenant, res); if (t === null) return undefined; try { return res.json({ ligado: !!whatsapp, numeros: await deps.numeros(t) }); } catch (err) { console.error(`[financeiro-digital] numeros: ${String(err.message).slice(0, 160)}`); return res.status(502).json({ erro: 'Não consegui ler os números de WhatsApp agora.' }); }
+  });
   r.post('/api/financeiro-digital/whatsapp', express.json({ limit: '9mb' }), async (req, res) => {
     const b = req.body || {}; const t = tenantOk(b.tenant, res); if (t === null) return undefined; if (!whatsapp) return res.status(503).json({ erro: 'O envio pelo WhatsApp ainda não foi ligado na Lumia.' });
     const numero = String(b.numero || ''); const base64 = String(b.base64 || ''); if (!/^55\d{10,11}$/.test(numero)) return res.status(400).json({ erro: 'Número de WhatsApp inválido.' });
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || Buffer.from(base64.slice(0, 12), 'base64').subarray(0, 5).toString('latin1') !== '%PDF-') return res.status(400).json({ erro: 'Só é possível enviar PDF.' });
+    const instancia = String(b.instancia || ''); if (!instancia) return res.status(400).json({ erro: 'Escolha por qual número o PDF será enviado.' });
+    let de; try { de = (await deps.numeros(t)).find((n) => n.nome === instancia); } catch { return res.status(502).json({ erro: 'Não consegui conferir o número de envio agora.' }); }
+    if (!de) return res.status(400).json({ erro: 'O número escolhido não pertence a esta conta. Escolha outro.' }); if (!de.conectado) return res.status(409).json({ erro: 'O número escolhido não está conectado no WhatsApp. Reconecte ou escolha outro.' });
     const agora = Date.now(); while (envios.length && agora - envios[0] > 3600000) envios.shift(); if (envios.length >= ENVIOS_HORA) return res.status(429).json({ erro: 'Limite de envios por hora atingido.' }); envios.push(agora);
     const nome = `${String(b.nome || 'radar').replace(/\.pdf$/i, '').replace(/[^\w .-]+/g, '-').slice(0, 80)}.pdf`;
-    try { const d = await deps.enviarPdf(t, numero, { nome, legenda: String(b.legenda || '').slice(0, 900), base64 }); return res.json({ ok: true, id: d?.key?.id || '' }); } catch (err) { console.error(`[financeiro-digital] whatsapp: ${String(err.message).slice(0, 160)}`); return res.status(502).json({ erro: /"exists"\s*:\s*false/.test(String(err.message)) ? 'Esse número não tem WhatsApp.' : 'O WhatsApp da clínica não conseguiu enviar agora.' }); }
+    try { const d = await deps.enviarPdf(instancia, numero, { nome, legenda: String(b.legenda || '').slice(0, 900), base64 }); return res.json({ ok: true, id: d?.key?.id || '' }); } catch (err) { console.error(`[financeiro-digital] whatsapp: ${String(err.message).slice(0, 160)}`); return res.status(502).json({ erro: /"exists"\s*:\s*false/.test(String(err.message)) ? 'Esse número não tem WhatsApp.' : 'O WhatsApp da clínica não conseguiu enviar agora.' }); }
   });
   return r;
 }
@@ -69,5 +77,5 @@ export function criarRouter(deps, { chave = process.env.FINANCEIRO_DIGITAL_API_K
 let real = null; export const router = express.Router();
 router.use(async (req, res, next) => {
   if (!req.path.startsWith('/api/financeiro-digital')) return next();
-  try { if (!real) { const [c, w] = await Promise.all([import('./clinicorp.js'), import('./evolutionApi.js')]); real = criarRouter({ getAppointmentStatusList: c.getAppointmentStatusList, listProfessionals: c.listProfessionals, listEstimates: c.listEstimates, listAppointments: c.listAppointments, enviarPdf: (t, n, a) => w.enviarAnexoDoTenant(t, n, { tipo: 'document', mimetype: 'application/pdf', ...a }) }); } return real(req, res, next); } catch (err) { console.error(`[financeiro-digital] falha ao iniciar: ${err.message}`); return res.status(500).json({ erro: 'Integração indisponível.' }); }
+  try { if (!real) { const [c, w, t] = await Promise.all([import('./clinicorp.js'), import('./evolutionApi.js'), import('./tenants.js')]); real = criarRouter({ getAppointmentStatusList: c.getAppointmentStatusList, listProfessionals: c.listProfessionals, listEstimates: c.listEstimates, listAppointments: c.listAppointments, numeros: async (id) => { const da = new Set(await t.listarInstanciasDoTenant(id)); return (await w.listarInstancias()).filter((i) => da.has(i.nome)).map((i) => ({ nome: i.nome, numero: i.numero, conectado: i.status === 'open' })); }, enviarPdf: (instancia, n, a) => w.enviarAnexoPor(instancia, n, { tipo: 'document', mimetype: 'application/pdf', ...a }) }); } return real(req, res, next); } catch (err) { console.error(`[financeiro-digital] falha ao iniciar: ${err.message}`); return res.status(500).json({ erro: 'Integração indisponível.' }); }
 });

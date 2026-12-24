@@ -2340,5 +2340,13 @@
     "tipo": "funcao",
     "titulo": "Financeiro Digital Lumia: fase 2 (Radar de Execucao) e a porta da Lumia",
     "conteudo": "Radar busca pela integracao do Clinicorp os procedimentos aprovados no periodo e nao executados (mesma regra do relatorio Procedimentos Nao Executados: dezembro deu 162 nos dois) e junta dia e hora da agenda. PDF por dentista e envio pelo WhatsApp da clinica, sempre com previa, teste antes e liberacao do administrador. PORQUE a lista de atendidos sem registro exige o relatorio de Executados: a API nao mostra todos os registros e acusaria quem registrou. Porta nova em src/financeiroDigital.js (chave propria, so clientes liberados, Clinicorp so leitura, WhatsApp desligado por padrao). Pendente: publicar a porta, primeiro teste de envio, fases 3 e 4."
+  },
+  {
+    "chave": "financeiro:numero-de-envio",
+    "modulo": "financeiro",
+    "data": "2026-12-24",
+    "tipo": "correcao",
+    "titulo": "Financeiro Digital: PDF do Radar so sai pelo numero escolhido",
+    "conteudo": "Antes do primeiro teste vi que o envio usaria o WhatsApp ativo da conta Vitaly (Lu LabArts), a mesma causa do envio errado de 24/11. Nada foi enviado. Agora a porta exige o numero escolhido no app, confere se e da conta e se esta conectado, e nunca cai em outro; trocar o numero exige novo teste e nova liberacao. A porta do Clinicorp ja esta no ar. Pendente: o dono escolher o numero, ligar FINANCEIRO_DIGITAL_WHATSAPP e fazer o teste."
   }
 ]
