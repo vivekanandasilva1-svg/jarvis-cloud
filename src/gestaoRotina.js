@@ -8,15 +8,20 @@
 //       diarioDoPeriodo(t, setor, de, ate) -> [{ dia, crc, indicador, valor }], salvarDiario(t, setor, dia, crc, indicador, valor|null)
 
 export const SETORES_ROTINA = [
+  // segunda tem dois setores; sexta fica livre (cada clinica troca o dia dentro da aba do setor)
+  { id: 'recepcao', nome: 'Recepção', diaPadrao: 1 },
   { id: 'vendas', nome: 'Comercial (CRMs)', diaPadrao: 1 },
-  { id: 'recepcao', nome: 'Recepção', diaPadrao: 2 },
-  { id: 'asbs', nome: 'ASBs', diaPadrao: 3 },
-  { id: 'laboratorio', nome: 'Laboratório protético', diaPadrao: 4 },
-  { id: 'financeiro', nome: 'Financeiro', diaPadrao: 5 },
+  { id: 'asbs', nome: 'ASBs', diaPadrao: 2 },
+  { id: 'laboratorio', nome: 'Laboratório protético', diaPadrao: 3 },
+  { id: 'financeiro', nome: 'Financeiro', diaPadrao: 4 },
 ];
 export const DIAS_NOME = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
-// checklist padrao de cada setor (a clinica pode editar no app; o salvo substitui o padrao)
+// checklist padrao de cada setor (a clinica pode editar no app; o salvo substitui o padrao).
+// grupo = sub-checklist dentro do setor (itens do mesmo grupo ficam juntos); campos = numeros do dia lancados no proprio item.
+const G_CONCIERGE = 'Rotina da Concierge';
+const G_RECEPCAO = 'Demais rotinas da Recepção';
+const G_PACIENTES = 'Pacientes agendados e em atendimento: conferir';
 export const CHECKLIST_PADRAO = {
   vendas: [
     { id: 'v1', texto: 'Leads das CRCs: leads, agendamentos, comparecimentos, faltas e ligações do dia (lançar no app)' },
@@ -33,13 +38,23 @@ export const CHECKLIST_PADRAO = {
     { id: 'v12', texto: 'IA da Lumia respondendo bem? Precisa de ajuste?' },
   ],
   recepcao: [
-    { id: 'r1', texto: 'Rotina da concierge cumprida (acolhimento, tour, ficha de passagem)' },
-    { id: 'r2', texto: 'WhatsApp: conversas sem resposta e tempo de resposta aos pacientes' },
-    { id: 'r3', texto: 'Todos os atendidos saíram com o próximo agendamento (exceto quem finalizou)' },
-    { id: 'r4', texto: 'Alertas de retorno: pacientes de 2026 atualizados e andamento dos antigos' },
-    { id: 'r5', texto: 'Confirmações de amanhã feitas e faltas de hoje remarcadas' },
-    { id: 'r6', texto: 'Protocolos com 6 meses de cirurgia conferidos com o financeiro (70% pago) antes da fase protética' },
-    { id: 'r7', texto: 'Cadastros completos (telefone, documento e e-mail)' },
+    { id: 'c1', grupo: G_CONCIERGE, texto: 'Tour com os pacientes: está fazendo? Como está sendo feito?' },
+    { id: 'c2', grupo: G_CONCIERGE, texto: 'Lista de pacientes em atendimento' },
+    { id: 'c3', grupo: G_CONCIERGE, texto: 'Indicação' },
+    { id: 'c4', grupo: G_CONCIERGE, texto: 'Avaliações no Google e respostas aos comentários do Google' },
+    { id: 'c5', grupo: G_CONCIERGE, texto: 'Pesquisa interna com os pacientes' },
+    { id: 'c6', grupo: G_CONCIERGE, texto: 'Pesquisa de experiência do cliente' },
+    { id: 'c7', grupo: G_CONCIERGE, texto: 'Acompanhamento dos pacientes pós-cirurgia' },
+    { id: 'r8', grupo: G_RECEPCAO, texto: 'Ligações de pacientes: quantas atendidas e quantas perdidas', campos: [{ id: 'ligacoesAtendidas', rotulo: 'Atendidas' }, { id: 'ligacoesPerdidas', rotulo: 'Perdidas' }] },
+    { id: 'r9', grupo: G_RECEPCAO, texto: 'Consultas finais: lembrar a recepção de fazer os agendamentos' },
+    { id: 'r2', grupo: G_RECEPCAO, texto: 'WhatsApp: conversas sem resposta e tempo de resposta aos pacientes' },
+    { id: 'r3', grupo: G_RECEPCAO, texto: 'Todos os atendidos saíram com o próximo agendamento (exceto quem finalizou)' },
+    { id: 'r4', grupo: G_RECEPCAO, texto: 'Alertas de retorno: pacientes de 2026 atualizados e andamento dos antigos' },
+    { id: 'r5', grupo: G_RECEPCAO, texto: 'Confirmações de amanhã feitas e faltas de hoje remarcadas' },
+    { id: 'r7', grupo: G_RECEPCAO, texto: 'Cadastros completos (telefone, documento e e-mail)' },
+    { id: 'r6', grupo: G_PACIENTES, texto: 'Protocolos e unitários pagos no boleto: já têm 70% do valor pago?' },
+    { id: 'p1', grupo: G_PACIENTES, texto: 'Pacientes de orto do dia que ainda não atualizaram para o pacote de orto: encaminhar ao financeiro' },
+    { id: 'p2', grupo: G_PACIENTES, texto: 'Paciente que finalizar: chamar na hora o avaliador para a avaliação final' },
   ],
   asbs: [
     { id: 'a1', texto: 'Trabalhos subindo para o laboratório na hora em que o dentista conclui a etapa' },
@@ -218,25 +233,63 @@ export function criarRotina(repo, { hoje = hojeMaceio } = {}) {
     checarSetor(setor);
     if (!Array.isArray(lista)) throw new Error('Envie a lista de itens.');
     if (lista.length > 30) throw new Error('No máximo 30 itens por checklist.');
-    const existentes = new Set((await itens(t, setor)).map((i) => i.id));
+    const existentes = new Map((await itens(t, setor)).map((i) => [i.id, i]));
     const novos = lista.map((i) => {
       const texto = String(i?.texto || '').trim();
       if (!texto) throw new Error('Item do checklist sem texto.');
       if (texto.length > 240) throw new Error('Item do checklist com mais de 240 caracteres.');
-      return { id: i.id && existentes.has(i.id) ? i.id : novoId('i'), texto };
+      const grupo = String(i?.grupo || '').trim().replace(/\s+/g, ' ');
+      if (grupo.length > 60) throw new Error('Nome do bloco muito longo (até 60 letras).');
+      const antigo = i.id ? existentes.get(i.id) : null;
+      // os campos de numero (ex: ligacoes) sao do sistema: seguem o item, nao vem da tela
+      return { id: antigo ? antigo.id : novoId('i'), texto, ...(grupo ? { grupo } : {}), ...(antigo?.campos ? { campos: antigo.campos } : {}) };
     });
+    if (new Set(novos.map((i) => i.id)).size !== novos.length) throw new Error('Item repetido na lista.');
     await repo.salvarConfig(t, `checklist_itens_${setor}`, novos);
     return novos;
   }
   async function checklist(t, setor, diaIso) {
     checarSetor(setor);
     const d = checarDia(diaIso || hoje());
-    const [its, marcas, ds] = await Promise.all([itens(t, setor), repo.marcasChecklist(t, setor, d, d), dias(t)]);
+    const [its, marcas, ds, notas] = await Promise.all([itens(t, setor), repo.marcasChecklist(t, setor, d, d), dias(t), notasDoSetor(t, setor)]);
+    // so consulta os numeros do dia nos setores que tem item com campos
+    const valores = its.some((i) => i.campos) ? Object.fromEntries((await repo.diarioDoPeriodo(t, setor, d, d)).filter((l) => l.crc === '').map((l) => [l.indicador, Number(l.valor)])) : {};
     const feitos = new Map(marcas.map((m) => [m.item, m.em]));
     return {
       setor, dia: d, hoje: hoje(), diaAgendado: ds[setor], ehDiaAgendado: diaSemanaDe(d) === ds[setor],
-      itens: its.map((i) => ({ ...i, feito: feitos.has(i.id), feitoEm: feitos.get(i.id) || null })),
+      itens: its.map((i) => ({ ...i, feito: feitos.has(i.id), feitoEm: feitos.get(i.id) || null, nota: notas[d]?.[i.id] || '', ...(i.campos ? { campos: i.campos.map((c) => ({ ...c, valor: valores[c.id] ?? null })) } : {}) })),
     };
+  }
+  // observacao do dia em cada item (texto curto). Guardada por setor na config, so os ultimos 4 meses.
+  async function notasDoSetor(t, setor) {
+    const n = await repo.obterConfig(t, `checklist_notas_${setor}`, {});
+    return n && typeof n === 'object' && !Array.isArray(n) ? n : {};
+  }
+  async function anotar(t, setor, diaIso, item, texto) {
+    checarSetor(setor);
+    const d = checarDia(diaIso || hoje());
+    if (!(await itens(t, setor)).some((i) => i.id === item)) throw new Error('Item do checklist não encontrado.');
+    const x = String(texto || '').trim();
+    if (x.length > 500) throw new Error('Observação com mais de 500 caracteres.');
+    const notas = await notasDoSetor(t, setor);
+    notas[d] = { ...(notas[d] || {}) };
+    if (x) notas[d][item] = x; else delete notas[d][item];
+    const limite = somarDias(hoje(), -120);
+    for (const k of Object.keys(notas)) if ((k < limite && k !== d) || !Object.keys(notas[k]).length) delete notas[k];
+    await repo.salvarConfig(t, `checklist_notas_${setor}`, notas);
+    return checklist(t, setor, d);
+  }
+  async function lancarCampo(t, setor, diaIso, campo, valor) {
+    checarSetor(setor);
+    const d = checarDia(diaIso || hoje());
+    if (!(await itens(t, setor)).some((i) => i.campos?.some((c) => c.id === campo))) throw new Error('Campo não encontrado.');
+    let v = null;
+    if (valor !== null && valor !== undefined && valor !== '') {
+      v = Number(valor);
+      if (!Number.isInteger(v) || v < 0 || v > 100000) throw new Error('Informe um número inteiro entre 0 e 100.000.');
+    }
+    await repo.salvarDiario(t, setor, d, '', campo, v);
+    return checklist(t, setor, d);
   }
   async function marcar(t, setor, diaIso, item, feito) {
     checarSetor(setor);
@@ -647,7 +700,7 @@ export function criarRotina(repo, { hoje = hojeMaceio } = {}) {
   }
 
   return {
-    dias, salvarDia, itens, salvarItens, checklist, marcar, crcs, salvarCrcs, metas, salvarMeta, lancar, comercial, painel,
+    dias, salvarDia, itens, salvarItens, checklist, marcar, anotar, lancarCampo, crcs, salvarCrcs, metas, salvarMeta, lancar, comercial, painel,
     followup2, lancarFu2, salvarMetaFu2, salvarCampanha, dentistas, salvarDentistas, lancarEtapa, etapasLab,
     itensChecagem, salvarChecagem, checagem, marcarChecagem,
   };
@@ -667,6 +720,8 @@ export async function rotearRotina(rotina, t, metodo, caminho, query = {}, corpo
     if (metodo === 'PUT') return rotina.marcar(t, m[1], b.dia, b.item, b.feito);
   }
   if ((m = caminho.match(/^checklist\/([a-z]+)\/itens$/)) && metodo === 'PUT') return { itens: await rotina.salvarItens(t, m[1], b.itens) };
+  if ((m = caminho.match(/^checklist\/([a-z]+)\/nota$/)) && metodo === 'PUT') return rotina.anotar(t, m[1], b.dia, b.item, b.texto);
+  if ((m = caminho.match(/^checklist\/([a-z]+)\/valor$/)) && metodo === 'PUT') return rotina.lancarCampo(t, m[1], b.dia, b.campo, b.valor);
   if (caminho === 'comercial' && metodo === 'GET') return rotina.comercial(t, query.dia);
   if (caminho === 'comercial/lancamento' && metodo === 'PUT') { await rotina.lancar(t, b); return { ok: true }; }
   if (caminho === 'comercial/crcs' && metodo === 'PUT') return { crcs: await rotina.salvarCrcs(t, b.crcs) };
@@ -688,4 +743,4 @@ export async function rotearRotina(rotina, t, metodo, caminho, query = {}, corpo
   if (caminho === 'laboratorio/dentistas' && metodo === 'PUT') return { dentistas: await rotina.salvarDentistas(t, b.dentistas) };
   return undefined;
 }
-export const ROTA_ROTINA_RE = /^(dias|checklist\/[a-z]+(\/itens)?|comercial(\/(lancamento|crcs|metas))?|painel|followup2(\/(semana|metas|campanha))?|laboratorio\/(etapas|dentistas)|checagem(\/itens)?)$/;
+export const ROTA_ROTINA_RE = /^(dias|checklist\/[a-z]+(\/(itens|nota|valor))?|comercial(\/(lancamento|crcs|metas))?|painel|followup2(\/(semana|metas|campanha))?|laboratorio\/(etapas|dentistas)|checagem(\/itens)?)$/;

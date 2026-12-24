@@ -9,7 +9,7 @@ import { tabelasProntas as tenantsProntos } from './tenants.js';
 import * as gestaoStore from './gestaoStore.js';
 import * as whatsappInstances from './whatsappInstances.js';
 import { enviarMensagemTexto } from './evolutionApi.js';
-import { CHECAGEM_PADRAO, textoChecagem } from './gestaoRotina.js';
+import { CHECAGEM_PADRAO, CHECKLIST_PADRAO, SETORES_ROTINA, textoChecagem } from './gestaoRotina.js';
 
 const FUSO = 'America/Maceio';
 const HORA_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -20,7 +20,7 @@ export const TIPOS = ['semanal', 'mensal', 'unico'];
 export const ESPECIAIS = ['', 'setor_do_dia', 'checagem'];
 const DIAS_NOME = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const SETORES_NOME = { vendas: 'Comercial', recepcao: 'Recepção', asbs: 'ASBs', laboratorio: 'Laboratório protético', financeiro: 'Financeiro' };
-const SETORES_DIA_PADRAO = { vendas: 1, recepcao: 2, asbs: 3, laboratorio: 4, financeiro: 5 };
+const SETORES_DIA_PADRAO = Object.fromEntries(SETORES_ROTINA.map((s) => [s.id, s.diaPadrao])); // mesma regra do app
 const LINK_APP = 'https://gestao.lumia-marketing.com';
 
 async function garantirTabelas() {
@@ -245,12 +245,12 @@ export async function salvarNumero(tenantId, numero) {
 async function textoDoSetorDoDia(tenantId, iso) {
   const salvos = (await gestaoStore.obterConfig(tenantId, 'rotina_dias', {})) || {};
   const dow = diaSemana(iso);
-  const setores = Object.keys(SETORES_NOME).filter((s) => (Number.isInteger(salvos[s]) ? salvos[s] : SETORES_DIA_PADRAO[s]) === dow);
+  const setores = SETORES_ROTINA.map((s) => s.id).filter((s) => (Number.isInteger(salvos[s]) ? salvos[s] : SETORES_DIA_PADRAO[s]) === dow);
   if (!setores.length) return null;
   const linhas = [];
   for (const s of setores) {
     const itens = await gestaoStore.obterConfig(tenantId, `checklist_itens_${s}`, null);
-    const qtd = Array.isArray(itens) ? itens.length : null;
+    const qtd = (Array.isArray(itens) ? itens : CHECKLIST_PADRAO[s] || []).length;
     linhas.push(`• ${SETORES_NOME[s]}${qtd ? ` (${qtd} itens no checklist)` : ''}`);
   }
   return `Hoje é ${DIAS_NOME[dow]}, dia de:\n${linhas.join('\n')}`;
