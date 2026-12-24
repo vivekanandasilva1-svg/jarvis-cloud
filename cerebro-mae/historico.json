@@ -2260,5 +2260,13 @@
     "tipo": "melhoria",
     "titulo": "Gestão Geral: app completo no celular e tablet, novos dias dos setores e sub-checklists da Recepção",
     "conteudo": "Pedido do dono. (1) No celular o menu lateral sumia e não havia nada no lugar: agora há menu em gaveta e barra de abas embaixo, telas adaptadas ao toque, app instalável na tela inicial (manifesto e ícones) e opção de manter conectado no aparelho. (2) Dias padrão: segunda Recepção e Comercial, terça ASBs, quarta Laboratório, quinta Financeiro; sexta sem setor. O lembrete do setor do dia usa a mesma lista do app (antes tinha uma cópia própria). (3) Checklist com blocos (campo grupo): rotina da concierge separada das demais rotinas da recepção e da conferência dos pacientes em atendimento; ligações atendidas e perdidas viram números do dia; observação por item (rotas checklist/<setor>/nota e /valor). Nomes de pessoas ficam só nos itens salvos da clínica, o padrão usa funções. Pendente: teste em aparelhos reais (foi testado em tamanhos de tela simulados)."
+  },
+  {
+    "chave": "oca:relatorios-automaticos-sem-gastar-consulta",
+    "modulo": "oca",
+    "data": "2026-12-24",
+    "tipo": "melhoria",
+    "titulo": "Oca: relatorios automaticos por dia da semana, sem gastar o botao da clinica",
+    "conteudo": "Pedido do dono: programar dias da semana, escolher clinicas e enviar os relatorios no numero, no grupo ou nos dois. Agora da para escolher quais relatorios vao (mes, criativos, dia, valor gasto), ha o atalho Relatorios automaticos nos Comunicados e o resultado tambem aparece na IA Ads e no calendario da clinica. PORQUE do ajuste: o dono nao quer que o envio automatico consuma o uso diario; a consulta automatica fica marcada e nao trava o botao. PENDENTE: o dono criar o primeiro aviso recorrente e conferir o primeiro envio real."
   }
 ]
