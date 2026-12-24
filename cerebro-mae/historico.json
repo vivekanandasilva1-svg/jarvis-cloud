@@ -2276,5 +2276,13 @@
     "tipo": "melhoria",
     "titulo": "Oca: relatorios automaticos em aba propria, separada dos comunicados",
     "conteudo": "Pedido do dono: programar outros comunicados sem afetar os relatorios. Agora ha a aba Relatorios, com lista e historico proprios; Comunicados fica so com avisos. Cada programacao e independente e o botao Editar ou trocar clinicas permite adicionar e remover clientes com o envio ativo. Menu do celular passou a deslizar. PENDENTE: criativos tem limite de 200 anuncios por conta sem paginacao (o somatorio dos repetidos ja funciona)."
+  },
+  {
+    "chave": "oca:enviar-primeiro-agora",
+    "modulo": "oca",
+    "data": "2026-12-24",
+    "tipo": "melhoria",
+    "titulo": "Oca: ja enviar o primeiro agora ao programar relatorios ou comunicados",
+    "conteudo": "Pedido do dono: ao programar data especifica ou repeticao semanal, poder disparar o primeiro envio de imediato. Caixa Ja enviar o primeiro agora, sempre desmarcada por padrao porque o envio nao pode ser desfeito. Na repeticao o dia do envio imediato nao repete, para a clinica nao receber duas vezes; na data especifica envia agora e de novo na data."
   }
 ]
