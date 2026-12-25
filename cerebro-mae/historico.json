@@ -2372,5 +2372,13 @@
     "tipo": "melhoria",
     "titulo": "Oca: dono decide qual clinica ve o valor gasto",
     "conteudo": "Liberado por padrao. Bloqueado, o valor some do botao, do Relatorio do dia, da analise da IA, dos PDFs e do envio automatico (bloquear so o botao deixaria o valor aparecendo no relatorio do dia). Custo por conversa continua visivel. PDFs com mais de 40 dias ja guardados nao sao refeitos."
+  },
+  {
+    "chave": "oca:analise-do-sonar-vazia",
+    "modulo": "oca",
+    "data": "2026-12-25",
+    "tipo": "correcao",
+    "titulo": "Oca: Analise do Sonar voltou a aparecer",
+    "conteudo": "A analise saia vazia ou cortada em quase todos os relatorios: o Sonnet 5.5 pensa antes de responder por padrao e o pensamento gastava o limite de 220 tokens. Agora sem pensamento (between_tools), 600 de folga e corte no fim de frase. Ao voltar a escrever, a IA calculava o total investido a partir do custo por conversa, o que furaria o bloqueio do valor gasto: proibido no prompt."
   }
 ]

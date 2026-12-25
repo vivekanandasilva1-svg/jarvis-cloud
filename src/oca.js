@@ -187,7 +187,7 @@ export async function criativos(deps, tenantId, contas, per, nomes, { soVideos =
 // ---------- IA: analise MUITO breve (so numeros entram no prompt) ----------
 const SISTEMA = `Você é o Sonar, o analista de anúncios (Meta Ads) de uma clínica odontológica. Fale em português do Brasil, com tom carinhoso e profissional, para o dono ou gestor da clínica, que não é técnico.
 Escreva NO MÁXIMO 3 frases curtas (até 60 palavras no total) e termine com UMA orientação prática e objetiva.
-Use somente os números fornecidos. Não invente causas, não prometa resultados, não cite outras clínicas e não use jargões como CPM ou ROAS. Sem markdown, listas ou emojis.
+Use somente os números fornecidos. Nunca calcule nem cite o total investido ou gasto (não multiplique custo por conversa por conversas). Não invente causas, não prometa resultados, não cite outras clínicas e não use jargões como CPM ou ROAS. Sem markdown, listas ou emojis.
 Referências gerais: frequência acima de 3 costuma indicar cansaço do público; se as reproduções de 100% do vídeo forem muito menores que as de 50%, o vídeo perde as pessoas no meio.`;
 
 const n2 = (v) => (v === null || v === undefined ? 'sem dado' : String(v).replace('.', ','));
@@ -202,17 +202,27 @@ function descrever(r) {
   const lista = videos && r.criativos.length > 13 ? [...r.criativos.slice(0, 10), ...r.criativos.slice(-3)] : r.criativos;
   return `Período: ${r.periodo.rotulo}. ${videos ? `Vídeos ativos (${r.criativos.length}), do melhor para o pior` : 'Os melhores criativos ativos, em ordem'}:\n${lista.map((c) => `${c.posicao}º (${c.tipo === 'video' ? 'vídeo' : 'imagem'}): conversas ${n2(c.conversas)}, custo por conversa R$ ${n2(c.custoPorConversa)}, alcance ${n2(c.alcance)}, frequência ${n2(c.frequencia)}, cliques ${n2(c.cliques)}, impressões ${n2(c.impressoes)}, vídeo 50/75/100%: ${n2(c.video50)}/${n2(c.video75)}/${n2(c.video100)}`).join('\n')}`;
 }
+// se passar do limite, corta no fim da ultima frase inteira (nunca no meio de uma palavra)
+export function aparar(texto, max) {
+  if (texto.length <= max) return texto;
+  const corte = texto.slice(0, max);
+  const fim = Math.max(corte.lastIndexOf('. '), corte.lastIndexOf('! '), corte.lastIndexOf('? '));
+  return fim > max / 3 ? corte.slice(0, fim + 1) : `${corte.slice(0, corte.lastIndexOf(' '))}…`;
+}
 export async function analisar(deps, tenantId, resultado) {
   if (!deps.ia) return null;
   if (['criativos', 'videos'].includes(resultado.tipo) && !resultado.criativos.length) return null;
   try {
     const resp = await deps.ia.messages.create({
-      model: MODELO, max_tokens: 220, system: SISTEMA,
+      // o Sonnet 5.5 pensa antes de responder por padrao e o pensamento conta no max_tokens: com 220 sobrava pouco ou nada para o texto.
+      // Para tres frases, sem pensamento (between_tools) e com folga
+      model: MODELO, max_tokens: 600, thinking: { type: 'between_tools' }, output_config: { effort: 'low' }, system: SISTEMA,
       messages: [{ role: 'user', content: descrever(resultado) }],
       _uso: { tenantId, modulo: 'oca' },
     });
     const texto = (resp?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ').replace(/[*_#`>]/g, '').replace(/\s+/g, ' ').trim();
-    return texto ? texto.slice(0, 480) : null;
+    if (!texto) console.error(`[oca] analise da IA veio vazia (${resultado.tipo}, parada: ${resp?.stop_reason})`);
+    return texto ? aparar(texto, 480) : null;
   } catch (err) {
     console.error(`[oca] analise da IA falhou: ${err.message}`);
     return null; // sem analise a consulta continua valendo

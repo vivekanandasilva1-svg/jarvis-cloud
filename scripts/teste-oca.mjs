@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import { criarRouter, baixarCapa, criativos as montarCriativos, obterCapa, TOP_CRIATIVOS, METRICAS_PERMITIDAS, periodoDoMes } from '../src/oca.js';
+import { criarRouter, baixarCapa, criativos as montarCriativos, obterCapa, TOP_CRIATIVOS, METRICAS_PERMITIDAS, periodoDoMes, analisar } from '../src/oca.js';
 import { normalizarLinha, ACAO_CONVERSA } from '../src/metaMetricas.js';
 
 const CHAVE = 'chave-de-teste-bem-longa-0123456789';
@@ -522,4 +522,13 @@ test('relatorio do dia com semGasto: o valor gasto nao sai na resposta nem vai p
   s.close();
   assert.ok(com.total.gasto > 0); assert.equal(sem.total.gasto, undefined); assert.ok(sem.porConta.every((c) => c.gasto === undefined));
   assert.match(prompts[0], /Valor gasto/); assert.doesNotMatch(prompts.at(-1), /gasto/i);
+});
+
+test('analise da IA: sem pensamento, com folga, proibida de calcular o gasto e cortada no fim de uma frase', async () => {
+  let pedido;
+  const d2 = { ia: { messages: { create: async (p) => { pedido = p; return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Primeira frase curta. '.repeat(40) }] }; } } } };
+  const t = await analisar(d2, 1, { tipo: 'relatorio', periodo: { rotulo: 'Este mês' }, total: { conversas: 10, custoPorConversa: 5 } });
+  assert.deepEqual(pedido.thinking, { type: 'between_tools' }); assert.deepEqual(pedido.output_config, { effort: 'low' });
+  assert.ok(pedido.max_tokens >= 500); assert.match(pedido.system, /Nunca calcule nem cite o total investido/);
+  assert.ok(t.length <= 480 && t.endsWith('curta.'));
 });
