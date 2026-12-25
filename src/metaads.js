@@ -288,7 +288,8 @@ export async function listCampaigns(tenantId, { accountId, status } = {}) {
 // objectType = tipo do objeto sendo consultado (account/campaign/adset/ad), usado so para
 // achar o token certo no cache. level = granularidade do resultado (pode ser mais fino que
 // objectType, ex: objectType 'campaign' + level 'ad' devolve 1 linha por anuncio dentro dela).
-export async function getInsights(tenantId, { objectId, objectType = 'account', level, since, until, datePreset, adIds } = {}) {
+// todasPaginas: o Meta entrega no maximo 200 linhas por vez; quem soma anuncio por anuncio precisa de todas
+export async function getInsights(tenantId, { objectId, objectType = 'account', level, since, until, datePreset, adIds, todasPaginas = false } = {}) {
   const id = objectType === 'account' ? normalizeAccountId(objectId) : objectId;
   const cache = CACHE_BY_TYPE[objectType] || accountTokenCache;
   const breakdownLevel = level || objectType;
@@ -298,7 +299,7 @@ export async function getInsights(tenantId, { objectId, objectType = 'account', 
     'inline_link_clicks', 'cost_per_inline_link_click', 'video_play_actions',
     'video_p50_watched_actions', 'video_p75_watched_actions', 'video_p95_watched_actions', 'video_p100_watched_actions',
   ];
-  if (breakdownLevel === 'ad') fields.push('ad_id', 'ad_name', 'adset_id', 'adset_name');
+  if (breakdownLevel === 'ad') fields.push('ad_id', 'ad_name', 'adset_id', 'adset_name', 'campaign_id');
   else if (breakdownLevel === 'adset') fields.push('adset_id', 'adset_name');
   else if (breakdownLevel === 'campaign') fields.push('campaign_id', 'campaign_name');
 
@@ -312,8 +313,16 @@ export async function getInsights(tenantId, { objectId, objectType = 'account', 
   // opcional: restringe a alguns anuncios (alcance/frequencia sem repeticao do conjunto, como o Gerenciador mostra)
   if (Array.isArray(adIds) && adIds.length) query.filtering = JSON.stringify([{ field: 'ad.id', operator: 'IN', value: adIds }]);
 
-  const data = await requestForId(tenantId, cache, id, 'GET', `/${id}/insights`, { query });
-  return data.data;
+  let data = await requestForId(tenantId, cache, id, 'GET', `/${id}/insights`, { query });
+  if (!todasPaginas) return data.data;
+  const linhas = [...(data.data || [])];
+  for (let pagina = 1; pagina < 20 && data.paging?.next; pagina++) { // ate 4.000 anuncios por conta
+    const proxima = new URL(data.paging.next);
+    const q = Object.fromEntries(proxima.searchParams); delete q.access_token;
+    data = await requestForId(tenantId, cache, id, 'GET', proxima.pathname.replace(`/${API_VERSION}`, ''), { query: q });
+    linhas.push(...(data.data || []));
+  }
+  return linhas;
 }
 
 // relatorio de gasto por dia ou por mes, de UMA conta (accountId informado) ou de TODAS as

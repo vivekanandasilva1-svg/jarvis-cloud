@@ -487,3 +487,39 @@ test('Yumi: portas exigem a chave, escolhem modelo/ferramentas no servidor, pesq
     assert.equal(im.status, 200); assert.equal(im.corpo.modelo, 'gemini-teste'); assert.equal(imagens[0].proporcao, '1:1'); assert.equal(imagens[0].tamanho, '4K'); assert.equal(imagens[0].referencias.length, 1);
   } finally { srv.close(); }
 });
+
+test('videos: todos os ativos (nao so 10), so video, somados entre conjuntos e campanhas, do melhor para o pior, com todas as paginas', async () => {
+  const ads = []; const rows = [];
+  for (let i = 1; i <= 14; i++) {
+    ads.push({ id: `v${i}`, name: `Video ${i}`, creative: { id: `c${i}`, source_instagram_media_id: `m${i}`, video_id: `vid${i}` } });
+    rows.push({ ...linha({ gasto: 10, imp: 100, alc: 80, cliques: 2, conv: i }), ad_id: `v${i}`, adset_id: 's1', campaign_id: 'k1' });
+  }
+  // o video 1 repetido em outro conjunto de outra campanha: soma 40 conversas e passa para o primeiro lugar
+  ads.push({ id: 'rep', name: 'Video 1 copia', creative: { id: 'cx', source_instagram_media_id: 'm1', video_id: 'outro' } });
+  rows.push({ ...linha({ gasto: 10, imp: 100, alc: 80, cliques: 2, conv: 39 }), ad_id: 'rep', adset_id: 's2', campaign_id: 'k2' });
+  ads.push({ id: 'img', name: 'Imagem', creative: { id: 'ci', image_hash: 'h1' } });
+  rows.push({ ...linha({ gasto: 10, imp: 100, alc: 80, cliques: 2, conv: 99 }), ad_id: 'img', adset_id: 's1', campaign_id: 'k1' });
+  let pediuTodas = false;
+  const d2 = { ...deps, meta: { ...deps.meta, listarAnunciosAtivosDaConta: async () => ads, getInsights: async (_t, o) => { if (o.adIds) throw new Error('sem alcance exato'); pediuTodas = o.todasPaginas === true; return rows; } } };
+  const r = await montarCriativos(d2, 1, ['act_111'], periodoDoMes('2026-12-10'), new Map(), { soVideos: true, limite: 60 });
+  assert.ok(pediuTodas);
+  assert.equal(r.tipo, 'videos'); assert.equal(r.criativos.length, 14); // a imagem fica de fora
+  assert.equal(r.criativos[0].nome, 'Video 1'); assert.equal(r.criativos[0].conversas, 40);
+  assert.deepEqual([r.criativos[0].anuncios, r.criativos[0].conjuntos, r.criativos[0].campanhas], [2, 2, 2]);
+  assert.equal(r.criativos.at(-1).conversas, 2); // o pior por ultimo
+  const top = await montarCriativos(d2, 1, ['act_111'], periodoDoMes('2026-12-10'), new Map());
+  assert.equal(top.criativos.length, 10); assert.equal(top.criativos[0].nome, 'Imagem'); // o top 10 continua igual
+});
+
+test('relatorio do dia com semGasto: o valor gasto nao sai na resposta nem vai para a IA', async () => {
+  const prompts = [];
+  const d2 = { ...deps, ia: { messages: { create: async (p) => { prompts.push(p.messages[0].content); return { content: [{ type: 'text', text: 'ok' }] }; } } } };
+  const app = express(); app.use(express.json()); app.use(criarRouter(d2, { chave: CHAVE, tenantId: 1 }));
+  const s = await new Promise((ok) => { const x = app.listen(0, '127.0.0.1', () => ok(x)); });
+  const pedir = (extra) => fetch(`http://127.0.0.1:${s.address().port}/api/oca/consulta`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CHAVE}` }, body: JSON.stringify({ tipo: 'relatorio_dia', contas: ['act_111', 'act_222'], ...extra }) }).then((x) => x.json());
+  const com = await pedir({});
+  const sem = await pedir({ semGasto: true }); // logo em seguida: o cache nao pode devolver a versao com gasto
+  s.close();
+  assert.ok(com.total.gasto > 0); assert.equal(sem.total.gasto, undefined); assert.ok(sem.porConta.every((c) => c.gasto === undefined));
+  assert.match(prompts[0], /Valor gasto/); assert.doesNotMatch(prompts.at(-1), /gasto/i);
+});

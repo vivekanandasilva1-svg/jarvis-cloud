@@ -2356,5 +2356,21 @@
     "tipo": "entrega",
     "titulo": "Financeiro Digital: Planilhas automaticas (fase 3, local)",
     "conteudo": "A aba le do Clinicorp os recebidos por forma, as despesas por categoria e os contratos do mes (no maximo 3 consultas) e preenche a planilha do cliente, mudando so as celulas certas do Excel. Mostra previa, guarda copia, permite desfazer e nunca troca formula nem valor digitado por alguem sem a pessoa marcar. Google com acesso so as planilhas escolhidas. Conferido em dezembro: partindo da planilha original, chegou ao mesmo resultado da TESTE aprovada. Leitura publicada na Lumia e conferida ao vivo em 24/12. Pendente: criar o cliente OAuth do Google, conectar a conta da clinica e testar na TESTE do Drive."
+  },
+  {
+    "chave": "oca:ranking-de-videos",
+    "modulo": "oca",
+    "data": "2026-12-25",
+    "tipo": "funcao",
+    "titulo": "Oca: botao Ranking de Videos na IA Ads, liberado por clinica",
+    "conteudo": "Pedido do dono: relatorio de todos os videos que estao rodando, do melhor para o pior, somando o mesmo video entre conjuntos e campanhas, e ele decide quem ve. Bloqueado por padrao, ate 60 videos, 1 vez por dia, entra no PDF, fica fora do envio automatico. O Sonar do dono mostra antes de liberar. Tambem passou a ler todas as paginas do Meta (antes parava em 200 anuncios por conta). Video republicado como outro post conta separado."
+  },
+  {
+    "chave": "oca:liberacao-valor-gasto",
+    "modulo": "oca",
+    "data": "2026-12-25",
+    "tipo": "melhoria",
+    "titulo": "Oca: dono decide qual clinica ve o valor gasto",
+    "conteudo": "Liberado por padrao. Bloqueado, o valor some do botao, do Relatorio do dia, da analise da IA, dos PDFs e do envio automatico (bloquear so o botao deixaria o valor aparecendo no relatorio do dia). Custo por conversa continua visivel. PDFs com mais de 40 dias ja guardados nao sao refeitos."
   }
 ]
