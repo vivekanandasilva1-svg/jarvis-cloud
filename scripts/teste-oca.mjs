@@ -532,3 +532,15 @@ test('analise da IA: sem pensamento, com folga, proibida de calcular o gasto e c
   assert.ok(pedido.max_tokens >= 500); assert.match(pedido.system, /Nunca calcule nem cite o total investido/);
   assert.ok(t.length <= 480 && t.endsWith('curta.'));
 });
+
+test('analise da IA so descreve: o prompt proibe orientar e frase com orientacao e retirada', async () => {
+  let pedido; let resposta = 'O 1º vídeo lidera com 120 conversas a R$ 5,10. Sugiro pausar o 8º. Ele também tem o maior alcance, 20.000 pessoas. Vale gravar variações dele! Concentre o investimento no primeiro.';
+  const d2 = { ia: { messages: { create: async (p) => { pedido = p; return { content: [{ type: 'text', text: resposta }] }; } } } };
+  const criativos = Array.from({ length: 14 }, (_, i) => ({ posicao: i + 1, tipo: 'video', conversas: 20 - i }));
+  const r = { tipo: 'videos', periodo: { rotulo: 'Este mês' }, criativos };
+  assert.equal(await analisar(d2, 1, r), 'O 1º vídeo lidera com 120 conversas a R$ 5,10. Ele também tem o maior alcance, 20.000 pessoas.');
+  assert.match(pedido.system, /NUNCA recomende/); assert.doesNotMatch(pedido.system, /orientação prática|Referências gerais/);
+  assert.match(pedido.messages[0].content, /de 14 ativos/); assert.doesNotMatch(pedido.messages[0].content, /14º/); // so os primeiros vao para a IA
+  resposta = 'Recomendo trocar o criativo.';
+  assert.equal(await analisar(d2, 1, r), null); // nada sobrou: fica sem analise
+});

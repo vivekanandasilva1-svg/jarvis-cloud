@@ -186,9 +186,9 @@ export async function criativos(deps, tenantId, contas, per, nomes, { soVideos =
 
 // ---------- IA: analise MUITO breve (so numeros entram no prompt) ----------
 const SISTEMA = `Você é o Sonar, o analista de anúncios (Meta Ads) de uma clínica odontológica. Fale em português do Brasil, com tom carinhoso e profissional, para o dono ou gestor da clínica, que não é técnico.
-Escreva NO MÁXIMO 3 frases curtas (até 60 palavras no total) e termine com UMA orientação prática e objetiva.
-Use somente os números fornecidos. Nunca calcule nem cite o total investido ou gasto (não multiplique custo por conversa por conversas). Não invente causas, não prometa resultados, não cite outras clínicas e não use jargões como CPM ou ROAS. Sem markdown, listas ou emojis.
-Referências gerais: frequência acima de 3 costuma indicar cansaço do público; se as reproduções de 100% do vídeo forem muito menores que as de 50%, o vídeo perde as pessoas no meio.`;
+Escreva NO MÁXIMO 3 frases curtas (até 60 palavras no total), apenas DESCREVENDO o que está tendo melhor desempenho: qual criativo ou vídeo lidera (pela posição na lista) e em quais números ou, no relatório do período, quais números se destacam.
+NUNCA recomende, sugira, oriente ou peça qualquer ação, não termine com conselho e não aponte o que está caro, fraco ou precisando melhorar: as decisões sobre as campanhas são somente do gestor de tráfego.
+Use somente os números fornecidos. Nunca calcule nem cite o total investido ou gasto (não multiplique custo por conversa por conversas). Não invente causas, não prometa resultados, não cite outras clínicas e não use jargões como CPM ou ROAS. Sem markdown, listas ou emojis.`;
 
 const n2 = (v) => (v === null || v === undefined ? 'sem dado' : String(v).replace('.', ','));
 function descrever(r) {
@@ -197,10 +197,10 @@ function descrever(r) {
     const dia = r.tipo === 'relatorio_dia' ? ` Dados parciais: o dia ainda não terminou.${t.gasto === undefined ? '' : ` Valor gasto hoje: R$ ${n2(t.gasto)}.`}` : '';
     return `Período: ${r.periodo.rotulo}.${dia} Conversas iniciadas: ${n2(t.conversas)}; custo por conversa: R$ ${n2(t.custoPorConversa)}; alcance: ${n2(t.alcance)}; frequência: ${n2(t.frequencia)}; cliques: ${n2(t.cliques)}; impressões: ${n2(t.impressoes)}; reproduções do vídeo 50%/75%/100%: ${n2(t.video50)}/${n2(t.video75)}/${n2(t.video100)}.`;
   }
-  // no ranking de videos a IA olha so as pontas (os melhores e os piores): a lista inteira nao cabe num comentario de 3 frases
+  // no ranking de videos a IA olha so os primeiros: a lista inteira nao cabe num comentario de 3 frases
   const videos = r.tipo === 'videos';
-  const lista = videos && r.criativos.length > 13 ? [...r.criativos.slice(0, 10), ...r.criativos.slice(-3)] : r.criativos;
-  return `Período: ${r.periodo.rotulo}. ${videos ? `Vídeos ativos (${r.criativos.length}), do melhor para o pior` : 'Os melhores criativos ativos, em ordem'}:\n${lista.map((c) => `${c.posicao}º (${c.tipo === 'video' ? 'vídeo' : 'imagem'}): conversas ${n2(c.conversas)}, custo por conversa R$ ${n2(c.custoPorConversa)}, alcance ${n2(c.alcance)}, frequência ${n2(c.frequencia)}, cliques ${n2(c.cliques)}, impressões ${n2(c.impressoes)}, vídeo 50/75/100%: ${n2(c.video50)}/${n2(c.video75)}/${n2(c.video100)}`).join('\n')}`;
+  const lista = r.criativos.slice(0, 10); // a analise fala so de quem esta melhor
+  return `Período: ${r.periodo.rotulo}. ${videos ? `Vídeos de melhor desempenho (de ${r.criativos.length} ativos), o melhor primeiro` : 'Os melhores criativos ativos, em ordem'}:\n${lista.map((c) => `${c.posicao}º (${c.tipo === 'video' ? 'vídeo' : 'imagem'}): conversas ${n2(c.conversas)}, custo por conversa R$ ${n2(c.custoPorConversa)}, alcance ${n2(c.alcance)}, frequência ${n2(c.frequencia)}, cliques ${n2(c.cliques)}, impressões ${n2(c.impressoes)}, vídeo 50/75/100%: ${n2(c.video50)}/${n2(c.video75)}/${n2(c.video100)}`).join('\n')}`;
 }
 // se passar do limite, corta no fim da ultima frase inteira (nunca no meio de uma palavra)
 export function aparar(texto, max) {
@@ -209,6 +209,10 @@ export function aparar(texto, max) {
   const fim = Math.max(corte.lastIndexOf('. '), corte.lastIndexOf('! '), corte.lastIndexOf('? '));
   return fim > max / 3 ? corte.slice(0, fim + 1) : `${corte.slice(0, corte.lastIndexOf(' '))}…`;
 }
+// regra do dono: a clinica recebe so a descricao; quem decide o que fazer na campanha e o gestor de trafego.
+// Se mesmo assim vier uma frase com orientacao, ela e retirada antes de chegar na clinica
+const ORIENTACAO = /(?<!\p{L})(sugir|sugest|suger|recomend|vale\b|oriente|orienta|considere|paus[ae]|priori[zt]|concentr|refaz|refaç|grave\b|gravar|troque|trocar|teste\b|testar|invista|investi|aumente|aumentar|reduza|reduzir|reforc|reforç|deve\b|devem|precisa|evite|evitar|mantenha|manter|continue|acompanh|aproveit|explor|ampli|escalar|escale|rever|revise|ajust)/iu;
+export const semOrientacao = (texto) => texto.split(/(?<=[.!?])\s+/).filter((f) => !ORIENTACAO.test(f)).join(' ');
 export async function analisar(deps, tenantId, resultado) {
   if (!deps.ia) return null;
   if (['criativos', 'videos'].includes(resultado.tipo) && !resultado.criativos.length) return null;
@@ -220,7 +224,7 @@ export async function analisar(deps, tenantId, resultado) {
       messages: [{ role: 'user', content: descrever(resultado) }],
       _uso: { tenantId, modulo: 'oca' },
     });
-    const texto = (resp?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ').replace(/[*_#`>]/g, '').replace(/\s+/g, ' ').trim();
+    const texto = semOrientacao((resp?.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ').replace(/[*_#`>]/g, '').replace(/\s+/g, ' ').trim());
     if (!texto) console.error(`[oca] analise da IA veio vazia (${resultado.tipo}, parada: ${resp?.stop_reason})`);
     return texto ? aparar(texto, 480) : null;
   } catch (err) {
