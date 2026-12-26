@@ -2388,5 +2388,13 @@
     "tipo": "decisao",
     "titulo": "Oca: Analise do Sonar so descreve o desempenho, sem orientar o cliente",
     "conteudo": "Regra do dono: a clinica nao recebe sugestao de acao (pausar, trocar, investir, gravar), porque decidir sobre a campanha e do gestor de trafego. O prompt descreve apenas quem esta melhor e um filtro retira qualquer frase com orientacao. Vale para qualquer texto de IA sobre anuncios que o cliente leia."
+  },
+  {
+    "chave": "oca:radar-e-livraria-digital",
+    "modulo": "oca",
+    "data": "2026-12-25",
+    "tipo": "funcao",
+    "titulo": "Oca: Radar (so o dono) e Livraria Digital para as clinicas modelarem anuncios",
+    "conteudo": "O Radar pesquisa temas uma vez por semana e o dono monta cada anuncio (video, link, analise da IA a partir de quadros e textos) e publica na Livraria, liberada por clinica. A clinica pode pedir o roteiro: a Yumi escreve um original e envia sozinha (ou espera revisao), com limite mensal. Porque: dar referencia para modelar sem prometer resultado, ja que a Ad Library nao informa desempenho de anuncio comercial. Junto: corrigido o envio de video para a Yumi, bloqueado pela CSP. Pendente: acesso a API oficial da Ad Library (o dono precisa confirmar identidade na Meta); videos ficam no volume, fora do backup do banco."
   }
 ]
