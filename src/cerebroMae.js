@@ -8,6 +8,7 @@
 // avancos de cada modulo no grafo. Alem disso o proprio Cerebro liga por similaridade.
 //
 // Regra do projeto (CLAUDE.md): toda entrega nova adiciona uma entrada em historico.json.
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +20,32 @@ const PROJETO = 'Lumia';
 
 function tituloDe(e) {
   return e.data ? `[${e.data}] ${e.titulo}` : e.titulo;
+}
+
+// O Cerebro guarda cada etiqueta em minusculas e cortada em 40 letras. Comparar com a chave inteira fazia as entradas de
+// nome longo "sumirem" e serem criadas de novo a cada deploy e a cada 24h. A etiqueta abaixo ja nasce cabendo no limite.
+const LIMITE_TAG = 40;
+const tagInteira = (chave) => `mae:${chave}`.trim().toLowerCase();
+export function tagDaChave(chave) {
+  const t = tagInteira(chave);
+  return t.length <= LIMITE_TAG ? t : `${t.slice(0, 31)}~${crypto.createHash('sha1').update(t).digest('hex').slice(0, 8)}`;
+}
+
+// Para cada entrada do historico, a memoria que ja a representa (a mais antiga nao arquivada) e as copias dela.
+// linhas: { id, titulo, arquivada, tag }. Etiquetas antigas cortadas so casam junto com o titulo, para nao misturar entradas.
+export function casarEntradas(entradas, linhas) {
+  const porTag = new Map();
+  for (const l of linhas) porTag.set(l.tag, [...(porTag.get(l.tag) || []), l]);
+  const casadas = new Map();
+  for (const e of entradas) {
+    const nova = tagDaChave(e.chave);
+    const cortada = tagInteira(e.chave).slice(0, LIMITE_TAG);
+    const titulo = String(tituloDe(e)).trim().slice(0, 200).trim();
+    const achadas = [...(porTag.get(nova) || []), ...(cortada === nova ? [] : (porTag.get(cortada) || []).filter((l) => l.titulo === titulo))]
+      .sort((a, b) => (Number(a.arquivada) - Number(b.arquivada)) || (a.id - b.id));
+    if (achadas.length) casadas.set(e.chave, { atual: achadas[0], copias: achadas.slice(1).filter((l) => !l.arquivada) });
+  }
+  return casadas;
 }
 
 // numeros reais do app agora - so contagens agregadas, nada de dado de cliente
@@ -38,27 +65,31 @@ async function gerarRetrato() {
   return `Retrato em ${hoje}: ${clientes} cliente(s) ativo(s) da Lumia (fora o dono) e ${assinantes} assinante(s) do Gerador de Propostas. ${instancias} número(s) de WhatsApp conectado(s) no Evolution; ${autoAtivos} Auto Atendimento(s) ligado(s). CRM: ${contatos} contatos e ${mensagens} mensagens espelhadas. Secretaria: ${contas} conta(s) lançada(s). Cérebro: ${memorias} memórias. O mapa de cada módulo e da evolução está nos nós-hub ligados à raiz.`;
 }
 
-async function sincronizarTenant(tenantId, entradas) {
-  const { rows: existentes } = await pool.query(
-    `SELECT m.id, m.titulo, m.conteudo, substr(tag, 5) AS chave
+export async function sincronizarTenant(tenantId, entradas, { consultar = (sql, p) => pool.query(sql, p), memoria = cerebro, retrato = gerarRetrato } = {}) {
+  const { rows: existentes } = await consultar(
+    `SELECT m.id, m.titulo, m.conteudo, m.tags, m.arquivada, tag
      FROM cerebro_memorias m, unnest(m.tags) tag
      WHERE m.tenant_id = $1 AND tag LIKE 'mae:%'`,
     [tenantId],
   );
-  const porChave = new Map(existentes.map((r) => [r.chave, r]));
-  const ids = new Map(existentes.map((r) => [r.chave, r.id]));
+  const casadas = casarEntradas(entradas, existentes);
+  const ids = new Map([...casadas].map(([chave, c]) => [chave, c.atual.id]));
   const ultimoDoModulo = new Map();
   let criadas = 0;
   let atualizadas = 0;
 
   for (const e of entradas) {
-    const conteudo = e.dinamico ? await gerarRetrato() : e.conteudo;
+    const conteudo = e.dinamico ? await retrato() : e.conteudo;
     const titulo = tituloDe(e);
-    const atual = porChave.get(e.chave);
+    const atual = casadas.get(e.chave)?.atual;
     if (atual) {
-      if (atual.titulo !== titulo || atual.conteudo !== conteudo) {
-        await cerebro.atualizarMemoria(tenantId, atual.id, { titulo, conteudo });
-        atualizadas += 1;
+      // memoria arquivada de proposito fica como esta: nao e atualizada nem recriada
+      if (!atual.arquivada) {
+        const mudou = atual.titulo !== titulo || atual.conteudo !== conteudo;
+        const tag = tagDaChave(e.chave);
+        const campos = { ...(mudou ? { titulo, conteudo } : {}), ...(atual.tag !== tag ? { tags: atual.tags.map((t) => (t === atual.tag ? tag : t)) } : {}) };
+        if (Object.keys(campos).length) await memoria.atualizarMemoria(tenantId, atual.id, campos);
+        if (mudou) atualizadas += 1;
       }
     } else {
       // liga ao hub do modulo, a entrada anterior do mesmo modulo, e (hub) a raiz
@@ -69,9 +100,9 @@ async function sincronizarTenant(tenantId, entradas) {
         const anterior = ultimoDoModulo.get(e.modulo);
         if (anterior && !e.hub) relacionadas.push(anterior);
       }
-      const nova = await cerebro.salvarMemoria(tenantId, {
+      const nova = await memoria.salvarMemoria(tenantId, {
         titulo, conteudo, tipo: e.tipo, projeto: PROJETO, origem: 'claude',
-        tags: [e.modulo, 'historico', e.hub ? 'hub' : 'evolucao', `mae:${e.chave}`],
+        tags: [e.modulo, 'historico', e.hub ? 'hub' : 'evolucao', tagDaChave(e.chave)],
         relacionadas,
       });
       ids.set(e.chave, nova.id);
@@ -84,10 +115,10 @@ async function sincronizarTenant(tenantId, entradas) {
   for (const e of entradas.filter((x) => x.dinamico)) {
     const id = ids.get(e.chave);
     if (!id) continue;
-    const conteudo = await gerarRetrato();
-    const { rows: [atual] } = await pool.query('SELECT conteudo FROM cerebro_memorias WHERE id = $1', [id]);
+    const conteudo = await retrato();
+    const { rows: [atual] } = await consultar('SELECT conteudo FROM cerebro_memorias WHERE id = $1 AND NOT arquivada', [id]);
     if (atual && atual.conteudo !== conteudo) {
-      await cerebro.atualizarMemoria(tenantId, id, { titulo: tituloDe(e), conteudo });
+      await memoria.atualizarMemoria(tenantId, id, { titulo: tituloDe(e), conteudo });
       atualizadas += 1;
     }
   }

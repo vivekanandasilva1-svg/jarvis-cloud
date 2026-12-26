@@ -2396,5 +2396,13 @@
     "tipo": "funcao",
     "titulo": "Oca: Radar (so o dono) e Livraria Digital para as clinicas modelarem anuncios",
     "conteudo": "O Radar pesquisa temas uma vez por semana e o dono monta cada anuncio (video, link, analise da IA a partir de quadros e textos) e publica na Livraria, liberada por clinica. A clinica pode pedir o roteiro: a Yumi escreve um original e envia sozinha (ou espera revisao), com limite mensal. Porque: dar referencia para modelar sem prometer resultado, ja que a Ad Library nao informa desempenho de anuncio comercial. Junto: corrigido o envio de video para a Yumi, bloqueado pela CSP. Pendente: acesso a API oficial da Ad Library (o dono precisa confirmar identidade na Meta); videos ficam no volume, fora do backup do banco."
+  },
+  {
+    "chave": "cerebro:sync-sem-copias",
+    "modulo": "cerebro",
+    "data": "2026-12-25",
+    "tipo": "aprendizado",
+    "titulo": "Cerebro-mae parou de duplicar o historico",
+    "conteudo": "O Cerebro corta etiquetas em 40 letras; o sync comparava a chave inteira e recriava as entradas de nome longo a cada deploy e a cada 24h (4411 copias acumuladas). Agora a etiqueta ja cabe no limite, a copia mais antiga e reaproveitada e memoria arquivada nao e recriada. As copias foram arquivadas (reversivel), com backup do banco antes."
   }
 ]
