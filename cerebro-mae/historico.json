@@ -2428,5 +2428,13 @@
     "tipo": "melhoria",
     "titulo": "Oca: Biblioteca de Criativos por categoria, envio de video do PC com IA e compressao",
     "conteudo": "A pedido do dono, a Livraria Digital virou Biblioteca de Criativos, com duas areas para a clinica: Criativos (Implantes, Facetas, HOF/Harmonizacao Orofacial) e Eventos/Lancamentos. O destino e escolhido pelo dono antes de publicar. No Radar ele sobe o video do computador e a IA preenche as fichas e sugere o destino. Video pesado e comprimido no navegador do dono antes do envio, para nao pesar o app nem a VPS. Limites: a IA ve imagens e textos da tela, nao ouve o audio; a compressao leva mais ou menos o tempo do video e pausa se a aba sair da tela. Pendente: conferir o preenchimento da IA real com um video do dono."
+  },
+  {
+    "chave": "oca:biblioteca-editar-e-remover",
+    "modulo": "oca",
+    "data": "2026-12-26",
+    "tipo": "melhoria",
+    "titulo": "Oca: editar, tirar e apagar criativos direto nos cartoes da Biblioteca",
+    "conteudo": "O dono perguntou se podia mudar ou remover videos ja enviados. Ja dava tocando na capa, mas ficava escondido no fim do Radar. Agora cada criativo tem os botoes Editar, apagar (com confirmacao) e Tirar da Biblioteca, e o topo do Radar ganhou o atalho Meus criativos. A ficha de um publicado mostra a categoria em que ele esta."
   }
 ]
