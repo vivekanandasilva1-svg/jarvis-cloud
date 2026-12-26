@@ -2420,5 +2420,13 @@
     "tipo": "funcao",
     "titulo": "Oca: Radar mostra anuncios reais da Biblioteca de Anuncios da Meta",
     "conteudo": "Com identidade confirmada e app proprio na Meta, a API oficial devolveu anuncios comerciais em video no ar no Brasil, com alcance e data de inicio (o pendente do teste esta resolvido). O dono cola a chave (so ads_read, estendida para cerca de 60 dias) no proprio Radar; fica cifrada no banco e nunca volta para a tela. Busca pela frase exata, completa por palavras quando vem pouco, junta versoes e ordena por alcance, tempo no ar ou versoes. Sem chave, vale a pesquisa na web. A Meta nao informa venda nem conversa. Pendente: renovar a chave quando vencer."
+  },
+  {
+    "chave": "oca:biblioteca-de-criativos-categorias-upload",
+    "modulo": "oca",
+    "data": "2026-12-26",
+    "tipo": "melhoria",
+    "titulo": "Oca: Biblioteca de Criativos por categoria, envio de video do PC com IA e compressao",
+    "conteudo": "A pedido do dono, a Livraria Digital virou Biblioteca de Criativos, com duas areas para a clinica: Criativos (Implantes, Facetas, HOF/Harmonizacao Orofacial) e Eventos/Lancamentos. O destino e escolhido pelo dono antes de publicar. No Radar ele sobe o video do computador e a IA preenche as fichas e sugere o destino. Video pesado e comprimido no navegador do dono antes do envio, para nao pesar o app nem a VPS. Limites: a IA ve imagens e textos da tela, nao ouve o audio; a compressao leva mais ou menos o tempo do video e pausa se a aba sair da tela. Pendente: conferir o preenchimento da IA real com um video do dono."
   }
 ]
