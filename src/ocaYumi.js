@@ -9,6 +9,19 @@ const DOMINIOS = {
   redes: ['instagram.com', 'tiktok.com', 'youtube.com', 'facebook.com'],
   bibliotecas: ['facebook.com', 'adstransparency.google.com'],
 };
+// so_videos: a busca e a escolha ficam restritas a UM video ou anuncio por link (nunca perfil, pagina, hashtag ou lista)
+const DOMINIOS_VIDEO = ['instagram.com/reel', 'tiktok.com', 'youtube.com/shorts', 'youtube.com/watch', 'facebook.com/reel', 'facebook.com/watch', 'facebook.com/ads/library'];
+export function linkDeVideo(u) {
+  let x; try { x = new URL(String(u)); } catch { return false; }
+  const h = x.hostname.toLowerCase().replace(/^(www|m|web)\./, ''); const p = x.pathname;
+  if (h === 'instagram.com') return /^\/(?:[\w.]+\/)?(reel|reels|tv)\/[\w-]{5,}/.test(p);
+  if (h === 'tiktok.com') return /^\/@[\w.-]+\/video\/\d+/.test(p);
+  if (h === 'youtube.com') return /^\/shorts\/[\w-]{6,}/.test(p) || (p === '/watch' && /^[\w-]{6,}$/.test(x.searchParams.get('v') || ''));
+  if (h === 'youtu.be') return /^\/[\w-]{6,}$/.test(p);
+  if (h === 'fb.watch') return p.length > 2;
+  if (h === 'facebook.com') return /^\/reel\/\d+/.test(p) || /\/videos\/(?:[^/]+\/)?\d+/.test(p) || (/^\/watch\/?$/.test(p) && /^\d+$/.test(x.searchParams.get('v') || '')) || (/^\/ads\/library\/?$/.test(p) && /^\d+$/.test(x.searchParams.get('id') || ''));
+  return false;
+}
 const PROPORCOES = ['1:1', '4:5', '9:16', '16:9'];
 const TAMANHOS = { '1k': '1K', '2k': '2K', '4k': '4K' };
 const MIMES_IMG = ['image/jpeg', 'image/png', 'image/webp'];
@@ -68,26 +81,28 @@ export function rotasYumi(r, deps, { agora = () => new Date() } = {}) {
     if (consulta.length < 4) return res.status(400).json({ erro: 'Diga o que pesquisar.' });
     if (!deps.ia) return res.status(501).json({ erro: 'IA indisponível.' });
     if (!podePesquisar()) return res.status(429).json({ erro: 'Limite de pesquisas atingido. Tente mais tarde.' });
-    const dominios = fontes.includes('web') ? null : [...new Set((fontes.length ? fontes : ['redes', 'bibliotecas']).flatMap((f) => DOMINIOS[f]))];
+    const soVideos = req.body?.so_videos === true;
+    const dominios = soVideos ? DOMINIOS_VIDEO : fontes.includes('web') ? null : [...new Set((fontes.length ? fontes : ['redes', 'bibliotecas']).flatMap((f) => DOMINIOS[f]))];
     const tools = [{ type: 'web_search_20260209', name: 'web_search', max_uses: 6, ...(dominios ? { allowed_domains: dominios } : {}), user_location: { type: 'approximate', country: 'BR', timezone: FUSO } }];
     try {
       const candidatos = new Map(); let notas = '';
-      const messages = [{ role: 'user', content: `Pesquise na web referências REAIS e atuais para criar conteúdo de marketing (Reels, Stories, Feed, anúncios) sobre: "${consulta}". Foque no que está engajando e dando resultado no Brasil: formatos, ganchos, estruturas de roteiro, anúncios ativos e criativos de destaque. Quando possível veja anúncios nas bibliotecas de anúncios da Meta e do Google. Ao final, escreva em português, em tópicos curtos, os PADRÕES que você encontrou (o que se repete nos melhores).` }];
+      const pedidoVideos = `Procure VÍDEOS publicitários reais sobre: "${consulta}". Quero o link de cada vídeo ou anúncio em si (Reel, vídeo do TikTok, Short, vídeo do Facebook ou anúncio da biblioteca), nunca perfil, página, hashtag ou lista. Prefira vídeos curtos de propaganda, com oferta ou chamada para agendar, de empresas do Brasil; evite aulas, notícias e bancos de modelos. Faça buscas variadas (nomes do serviço, "agende sua avaliação", promoção, depoimento, antes e depois). Ao final, escreva em português, em tópicos curtos, os PADRÕES que você viu nos vídeos.`;
+      const messages = [{ role: 'user', content: soVideos ? pedidoVideos : `Pesquise na web referências REAIS e atuais para criar conteúdo de marketing (Reels, Stories, Feed, anúncios) sobre: "${consulta}". Foque no que está engajando e dando resultado no Brasil: formatos, ganchos, estruturas de roteiro, anúncios ativos e criativos de destaque. Quando possível veja anúncios nas bibliotecas de anúncios da Meta e do Google. Ao final, escreva em português, em tópicos curtos, os PADRÕES que você encontrou (o que se repete nos melhores).` }];
       for (let passo = 0; passo < 4; passo++) {
         const r1 = await deps.ia.messages.create({ model: MODELO, max_tokens: 4000, tools, messages, _uso: { tenantId: deps.tenantId, modulo: 'oca' } });
         for (const b of r1.content || []) {
           if (b?.type === 'text') notas = `${notas}\n${b.text}`.slice(-6000);
-          if (b?.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const x of b.content) { const u = linkOk(x?.url); if (u && !candidatos.has(u) && candidatos.size < 40) candidatos.set(u, { url: u, titulo: limpar(x.title, 160), fonte: host(u) }); }
+          if (b?.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const x of b.content) { const u = linkOk(x?.url); if (u && (!soVideos || linkDeVideo(u)) && !candidatos.has(u) && candidatos.size < 40) candidatos.set(u, { url: u, titulo: limpar(x.title, 160), fonte: host(u) }); }
         }
         if (r1.stop_reason !== 'pause_turn') break; // a busca ainda nao terminou: continua de onde parou
         messages.push({ role: 'assistant', content: r1.content });
       }
       const lista = [...candidatos.values()];
-      if (!lista.length) return res.json({ resumo: limpar(notas, 1500) || 'A pesquisa não trouxe páginas públicas desta vez.', achados: [], buscas: 0 });
+      if (!lista.length) return res.json({ resumo: limpar(notas, 1500) || (soVideos ? 'A pesquisa não trouxe vídeos públicos desta vez.' : 'A pesquisa não trouxe páginas públicas desta vez.'), achados: [], buscas: 0 });
       // 2a etapa: o modelo escolhe os melhores PELO NUMERO; os links saem so da lista que a busca devolveu (nada inventado)
       const r2 = await deps.ia.messages.create({
         model: MODELO, max_tokens: 3000, _uso: { tenantId: deps.tenantId, modulo: 'oca' },
-        messages: [{ role: 'user', content: `Tema da pesquisa: "${consulta}".\nNotas da pesquisa:\n${notas}\n\nPáginas encontradas:\n${lista.map((c, i) => `${i + 1}. ${c.titulo} (${c.fonte})`).join('\n')}\n\nEscolha as até 8 mais úteis para inspirar roteiros e criativos e explique. Use SÓ os números da lista. Responda apenas com JSON: {"resumo":"3 a 5 frases com os padrões que mais funcionam","achados":[{"n":1,"por_que":"por que funciona","aprendizado":"o que dá para aprender e adaptar (sem copiar)"}]}` }],
+        messages: [{ role: 'user', content: `Tema da pesquisa: "${consulta}".\nNotas da pesquisa:\n${notas}\n\nPáginas encontradas:\n${lista.map((c, i) => `${i + 1}. ${c.titulo} (${c.fonte})`).join('\n')}\n\n${soVideos ? 'Escolha até 8 VÍDEOS que mais parecem anúncio ou propaganda sobre o tema (deixe de fora aula, notícia e o que fugir do assunto) e explique. Não afirme que o vídeo vendeu ou foi pago: isso não dá para saber.' : 'Escolha as até 8 mais úteis para inspirar roteiros e criativos e explique.'} Use SÓ os números da lista. Responda apenas com JSON: {"resumo":"3 a 5 frases com os padrões que mais funcionam","achados":[{"n":1,"por_que":"por que funciona","aprendizado":"o que dá para aprender e adaptar (sem copiar)"}]}` }],
       });
       let d; try { d = extrairJson((r2.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n')); } catch { d = { resumo: limpar(notas, 800), achados: [] }; }
       const achados = []; const usados = new Set();

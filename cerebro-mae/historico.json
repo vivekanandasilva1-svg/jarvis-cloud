@@ -2404,5 +2404,13 @@
     "tipo": "aprendizado",
     "titulo": "Cerebro-mae parou de duplicar o historico",
     "conteudo": "O Cerebro corta etiquetas em 40 letras; o sync comparava a chave inteira e recriava as entradas de nome longo a cada deploy e a cada 24h (4411 copias acumuladas). Agora a etiqueta ja cabe no limite, a copia mais antiga e reaproveitada e memoria arquivada nao e recriada. As copias foram arquivadas (reversivel), com backup do banco antes."
+  },
+  {
+    "chave": "oca:radar-so-videos-e-sala",
+    "modulo": "oca",
+    "data": "2026-12-25",
+    "tipo": "funcao",
+    "titulo": "Oca: Radar traz so videos individuais e ganhou sala propria com avatar e coruja",
+    "conteudo": "O dono pediu so criativos em video, sem perfis nem paginas: a busca aceita so_videos (dominios por caminho e filtro de link) e a Oca recusa o resto. A busca na web nao confirma se o video foi anuncio pago nem se vendeu. Sala 3D do Radar (nerd futurista + coruja genio) no estilo da Yumi. Pesquisa que falha tenta de novo em 6 horas. Pendente: testar a API oficial da Ad Library para anuncios comerciais no Brasil (depende de o dono confirmar identidade na Meta)."
   }
 ]

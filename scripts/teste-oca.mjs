@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import { criarRouter, baixarCapa, criativos as montarCriativos, obterCapa, TOP_CRIATIVOS, METRICAS_PERMITIDAS, periodoDoMes, analisar } from '../src/oca.js';
+import { linkDeVideo } from '../src/ocaYumi.js';
 import { normalizarLinha, ACAO_CONVERSA } from '../src/metaMetricas.js';
 
 const CHAVE = 'chave-de-teste-bem-longa-0123456789';
@@ -448,7 +449,7 @@ test('Yumi: portas exigem a chave, escolhem modelo/ferramentas no servidor, pesq
       chamadasIa.push(p);
       if (p.tools?.some((t) => t.name === 'web_search')) {
         return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Padrão: gancho em pergunta e prova social.' }, { type: 'web_search_tool_result', content: [
-          { url: 'https://www.instagram.com/reel/abc/', title: 'Reel de exemplo' }, { url: 'javascript:alert(1)', title: 'malicioso' }, { url: 'https://www.facebook.com/ads/library/?id=1', title: 'Anúncio exemplo' }] }] };
+          { url: 'https://www.instagram.com/reel/abcde/', title: 'Reel de exemplo' }, { url: 'javascript:alert(1)', title: 'malicioso' }, { url: 'https://www.facebook.com/ads/library/?id=1', title: 'Anúncio exemplo' }] }] };
       }
       if (!p.tools && /Páginas encontradas/.test(p.messages[0].content)) return { content: [{ type: 'text', text: '{"resumo":"Gancho forte funciona.","achados":[{"n":1,"por_que":"retenção","aprendizado":"adaptar"},{"n":99,"por_que":"inventado"},{"n":2,"por_que":"prova"}]}' }] };
       return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Oi, eu sou a Yumi.' }] };
@@ -473,13 +474,22 @@ test('Yumi: portas exigem a chave, escolhem modelo/ferramentas no servidor, pesq
     assert.equal((await ch('/api/oca/yumi', { sistema: '', mensagens: msg })).status, 400); assert.equal((await ch('/api/oca/yumi', { sistema: 'x', mensagens: [{ role: 'system', content: 'x' }] })).status, 400);
     // pesquisa: dominios decididos aqui; so links que a busca devolveu (sem javascript:, sem numero inventado)
     const p = await ch('/api/oca/pesquisar', { consulta: 'Reels de implante dentário', fontes: ['redes', 'bibliotecas'] });
-    assert.equal(p.status, 200); assert.deepEqual(p.corpo.achados.map((a) => a.url), ['https://www.instagram.com/reel/abc/', 'https://www.facebook.com/ads/library/?id=1']);
+    assert.equal(p.status, 200); assert.deepEqual(p.corpo.achados.map((a) => a.url), ['https://www.instagram.com/reel/abcde/', 'https://www.facebook.com/ads/library/?id=1']);
     assert.match(p.corpo.resumo, /Gancho forte/); assert.equal(p.corpo.achados[0].fonte, 'instagram.com');
     const busca = chamadasIa.find((c) => c.tools?.some((t) => t.name === 'web_search')).tools[0];
     assert.ok(busca.allowed_domains.includes('instagram.com') && busca.allowed_domains.includes('adstransparency.google.com')); assert.ok(busca.max_uses <= 6);
     await ch('/api/oca/pesquisar', { consulta: 'tendências de anúncios para clínicas', fontes: ['web'] });
     assert.equal(chamadasIa.filter((c) => c.tools?.some((t) => t.name === 'web_search')).at(-1).tools[0].allowed_domains, undefined);
     assert.equal((await ch('/api/oca/pesquisar', { consulta: 'ab' })).status, 400);
+    // so_videos: perfil, pagina e hashtag ficam de fora antes mesmo de o modelo escolher
+    const antes = chamadasIa.length;
+    const v = await ch('/api/oca/pesquisar', { consulta: 'Anúncios de implante dentário', so_videos: true });
+    assert.equal(v.status, 200); assert.deepEqual(v.corpo.achados.map((a) => a.url), ['https://www.instagram.com/reel/abcde/', 'https://www.facebook.com/ads/library/?id=1']);
+    const buscaV = chamadasIa.slice(antes).find((c) => c.tools?.some((x) => x.name === 'web_search'));
+    assert.ok(buscaV.tools[0].allowed_domains.includes('instagram.com/reel') && !buscaV.tools[0].allowed_domains.includes('instagram.com'));
+    assert.match(buscaV.messages[0].content, /nunca perfil/);
+    for (const u of ['https://www.instagram.com/implantes.br/', 'https://www.facebook.com/ClinicaX', 'https://www.tiktok.com/@clinica', 'https://www.tiktok.com/discover/implante', 'https://www.youtube.com/@canal', 'https://www.facebook.com/ads/library/?q=implante']) assert.equal(linkDeVideo(u), false, u);
+    for (const u of ['https://www.instagram.com/clinica/reel/Cx12abc/', 'https://www.tiktok.com/@clinica/video/7300000000000000000', 'https://youtube.com/shorts/abc123XYZ', 'https://www.youtube.com/watch?v=abc123XYZ', 'https://www.facebook.com/clinica/videos/123456789', 'https://fb.watch/abc123/']) assert.equal(linkDeVideo(u), true, u);
     // imagem: valida descricao/proporcao/referencias e entrega o que o Gemini devolveu
     assert.equal((await ch('/api/oca/imagem', { prompt: 'curto' })).status, 400);
     assert.equal((await ch('/api/oca/imagem', { prompt: 'Sorriso natural em consultório claro', referencias: [{ mimetype: 'text/html', base64: 'AA' }] })).status, 400);
