@@ -2540,5 +2540,13 @@
     "tipo": "correcao",
     "titulo": "Colunas de Indicações e Resgate voltam a rolar",
     "conteudo": "No funil de pacientes das Indicações a coluna crescia com os cards e o excedente ficava cortado (regra do ajuste de celular impedia a área de encolher). Quadros de Indicações e Resgate agora têm a altura da tela, cada coluna rola sozinha e a aba rola quando o cabeçalho é alto. PENDENTE: conferir no celular e no tablet do dono."
+  },
+  {
+    "chave": "recepcao:conferencia-retornos-e-menu-do-dia",
+    "modulo": "recepcao",
+    "data": "2026-12-29",
+    "tipo": "melhoria",
+    "titulo": "Recepção: conferência dos retornos, alerta de retorno e menu só na 1ª conversa do dia",
+    "conteudo": "PORQUE: o clique \"Já marquei\" tirava o paciente da lista sem prova, e a API do Clinicorp não mostra o alerta de retorno. Agora o clique é conferido na agenda (30 min, senão volta ao alerta), \"Última consulta\" pede aprovação e há lembrete para colocar o alerta de retorno. Menu automático só na 1ª conversa do dia. Aviso quando param de chegar mensagens (o WhatsApp ficou \"conectado\" sem receber). Remover um número apaga as conversas dele; histórico restaurado do backup. PENDENTE: proteger o botão Remover número."
   }
 ]
