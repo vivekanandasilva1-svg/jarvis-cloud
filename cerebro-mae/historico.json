@@ -2516,5 +2516,13 @@
     "tipo": "funcao",
     "titulo": "Funil para lead que parou de responder (horas sem resposta)",
     "conteudo": "O Follow Up Inteligente ganhou um gatilho por tempo sem resposta (2h, 1, 3, 5 e 7 dias), envio para Perdido no fim, filtro por numero, opcao de valer so para conversas novas e de passar a resposta para a equipe. PORQUE: retomar a negociacao no mesmo dia, sem disparar para o historico e sem a IA oferecer proposta a quem nao fechou. Os funis nascem desligados. PENDENTE: o dono revisar as mensagens e ligar."
+  },
+  {
+    "chave": "recepcao:desligar-alerta-com-senha",
+    "modulo": "recepcao",
+    "data": "2026-12-29",
+    "tipo": "melhoria",
+    "titulo": "Recepção: desligar o alerta exige senha também do gestor",
+    "conteudo": "O login da clínica é de gestor, que desligava o alerta sonoro e visual sem senha. Agora só o dono desliga sem ela, e trocar a senha de controle exige a atual. PORQUE: ninguém na recepção deve silenciar o aviso de paciente esperando sem autorização. Senha gravada só como hash no servidor. PENDENTE: tempos, popup e botão Silenciar seguem sem senha."
   }
 ]
