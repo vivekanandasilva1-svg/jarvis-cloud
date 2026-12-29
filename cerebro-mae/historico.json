@@ -2500,5 +2500,13 @@
     "tipo": "evolucao",
     "titulo": "Planilha de janeiro de 2027 criada no Drive",
     "conteudo": "O app copiou a planilha de dezembro para 2027 > JANEIRO - 2027, com contratos, realizado e fluxo zerados e previstos mantidos como base. Os títulos do Fluxo de caixa passam a acompanhar as datas preenchidas. PORQUE: o dono quer a planilha de cada mês pronta e ligada sozinha. PENDENTE: a clínica revisar os previstos de 2027; conferir a virada em janeiro."
+  },
+  {
+    "chave": "financeiro:conciliacao-bancaria",
+    "modulo": "financeiro",
+    "data": "2026-12-29",
+    "tipo": "funcao",
+    "titulo": "Aba Conciliação no Financeiro Digital",
+    "conteudo": "A clínica envia o extrato OFX e o app cruza com o Clinicorp: o que já foi conciliado, o que bate, o que conferir, o que está só no banco ou só no Clinicorp. Cartões e boletos chegam em lote e são comparados pelo total. Resumo no Painel Geral, sem nomes. PORQUE: o dono quer a conferência bancária sem trabalho manual. PENDENTE: o app só confere; a baixa no Clinicorp é feita na tela, pois a integração não permite. Avaliar assistente no navegador da colaboradora do financeiro."
   }
 ]
