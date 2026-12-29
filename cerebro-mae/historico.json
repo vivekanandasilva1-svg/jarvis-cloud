@@ -2484,5 +2484,13 @@
     "tipo": "funcao",
     "titulo": "Aba Fluxo de caixa preenchida pelo app",
     "conteudo": "Nova regra das planilhas automáticas: recebimentos por forma, pagamentos, lucro, a receber e total a pagar até o fim do mês, com a previsão do Clinicorp. A previsão de boletos e cartões vem somada, por isso fica em uma linha só. O quadro de saldo e o a receber da maquininha REDE continuam com a equipe. Valor digitado por alguém depois da primeira gravação é respeitado."
+  },
+  {
+    "chave": "financeiro:painel-fluxo",
+    "modulo": "financeiro",
+    "data": "2026-12-29",
+    "tipo": "melhoria",
+    "titulo": "Painel Geral mostra o Fluxo de caixa",
+    "conteudo": "Quadro novo com saldo, a receber, a pagar e previsão de sobra, lidos da planilha do mês, e a porcentagem de lucro. PORQUE: o dono quer tudo do app visível e consultável no Painel Geral. Regra daqui para a frente: todo indicador novo do Financeiro entra no Painel na mesma entrega."
   }
 ]
