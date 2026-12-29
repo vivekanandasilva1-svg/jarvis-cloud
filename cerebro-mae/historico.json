@@ -2492,5 +2492,13 @@
     "tipo": "melhoria",
     "titulo": "Painel Geral mostra o Fluxo de caixa",
     "conteudo": "Quadro novo com saldo, a receber, a pagar e previsão de sobra, lidos da planilha do mês, e a porcentagem de lucro. PORQUE: o dono quer tudo do app visível e consultável no Painel Geral. Regra daqui para a frente: todo indicador novo do Financeiro entra no Painel na mesma entrega."
+  },
+  {
+    "chave": "financeiro:planilha-janeiro-2027",
+    "modulo": "financeiro",
+    "data": "2026-12-29",
+    "tipo": "evolucao",
+    "titulo": "Planilha de janeiro de 2027 criada no Drive",
+    "conteudo": "O app copiou a planilha de dezembro para 2027 > JANEIRO - 2027, com contratos, realizado e fluxo zerados e previstos mantidos como base. Os títulos do Fluxo de caixa passam a acompanhar as datas preenchidas. PORQUE: o dono quer a planilha de cada mês pronta e ligada sozinha. PENDENTE: a clínica revisar os previstos de 2027; conferir a virada em janeiro."
   }
 ]
