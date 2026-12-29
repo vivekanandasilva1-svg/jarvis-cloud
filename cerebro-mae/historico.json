@@ -2452,5 +2452,13 @@
     "tipo": "correcao",
     "titulo": "Financeiro: avaliacao nao conta como execucao no Radar",
     "conteudo": "A pedido do dono, a consulta de avaliacao deixou de aparecer como atendimento no Radar de Execucao: em dezembro/2026, 37 de 170 itens mostravam como atendido a propria avaliacao em que o orcamento foi aprovado. Procedimento chamado Avaliacao tambem fica fora da lista. O procedimento Ajuste de protese com retorno para nova avaliacao continua contando. As listas ja guardadas foram corrigidas."
+  },
+  {
+    "chave": "financeiro:planilha-automatica-insiste",
+    "modulo": "financeiro",
+    "data": "2026-12-29",
+    "tipo": "correcao",
+    "titulo": "Planilha automatica do Financeiro insiste ate conseguir e tem prioridade no Clinicorp",
+    "conteudo": "PORQUE: a planilha TESTE parou em 24/12, pois a unica tentativa do dia era recusada pelo limite de consultas do Clinicorp. Agora, se falhar, tenta de novo a cada 10 minutos (7h as 22h) e nunca se desliga por limite ou rede. Na Lumia, essa rotina rara tem prioridade: usa ate 21 das 25 consultas por hora (as outras automaticas param em 17). Na virada do mes o app avisa que falta a planilha nova e ela herda regras e horarios. Pendente: achar sozinho a planilha do mes dentro da pasta do Drive."
   }
 ]

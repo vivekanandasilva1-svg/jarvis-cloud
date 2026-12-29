@@ -30,13 +30,14 @@ async function credenciais(tenantId) {
 // O contador fica na memoria: reiniciar o servico zera a contagem (o 429 do Clinicorp continua protegendo).
 const LIMITE_HORA = 25;
 const RESERVA_MANUAL = 8;
+const RESERVA_PRIORIDADE = 4; // rotina rara e importante (planilha do financeiro, 1x por dia) passa na frente das que consultam o tempo todo
 const JANELA_MS = 3600000;
 const BLOQUEIO_PADRAO_MS = 5 * 60000;
 const contexto = new AsyncLocalStorage();
 const consumo = new Map(); // subscriberId -> { usos: [timestamps], bloqueadoAte, ultimaSonda }
 
 // roda fn como rotina automatica (a cota de reserva fica pro uso manual)
-export function comoAutomatico(fn) { return contexto.run({ automatico: true }, fn); }
+export function comoAutomatico(fn, { prioridade = false } = {}) { return contexto.run({ automatico: true, prioridade }, fn); }
 
 function estadoDe(chave) {
   let e = consumo.get(chave);
@@ -55,12 +56,13 @@ function reservarConsulta(chave) {
   const e = estadoDe(chave);
   const agora = Date.now();
   const automatico = !!contexto.getStore()?.automatico;
+  const reserva = contexto.getStore()?.prioridade ? RESERVA_PRIORIDADE : RESERVA_MANUAL;
   if (e.bloqueadoAte > agora) {
     const minutos = Math.max(1, Math.ceil((e.bloqueadoAte - agora) / 60000));
     if (automatico || agora - e.ultimaSonda < 60000) throw new ErroLimiteClinicorp(mensagemLimite(minutos));
     e.ultimaSonda = agora; // uso manual: deixa passar 1 consulta por minuto pra perceber que o limite voltou
   }
-  if (automatico && e.usos.length >= LIMITE_HORA - RESERVA_MANUAL) {
+  if (automatico && e.usos.length >= LIMITE_HORA - reserva) {
     throw new ErroLimiteClinicorp('Consulta automática do Clinicorp adiada: as consultas que restam na hora ficam reservadas para uso manual.');
   }
   e.usos.push(agora);

@@ -89,7 +89,7 @@ export function criarRouter(deps, { chave = process.env.FINANCEIRO_DIGITAL_API_K
   });
   r.get('/api/financeiro-digital/financeiro', async (req, res) => {
     const t = tenantOk(req.query.tenant, res); if (t === null) return undefined; const mes = String(req.query.mes || ''); const h = hoje(); if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(mes) || mes > h.slice(0, 7)) return res.status(400).json({ erro: 'Mês inválido.' });
-    const from = `${mes}-01`; const ultimo = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0)).toISOString().slice(0, 10); const to = ultimo > h ? h : ultimo; const rodar = req.query.auto === '1' ? deps.comoAutomatico : (f) => f();
+    const from = `${mes}-01`; const ultimo = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0)).toISOString().slice(0, 10); const to = ultimo > h ? h : ultimo; const rodar = req.query.auto === '1' ? (f) => deps.comoAutomatico(f, { prioridade: true }) : (f) => f();
     try { return res.json(await comCache(`fin|${t}|${mes}|${to}`, CACHE_RADAR_MS, () => rodar(async () => { const [resumo, pagamentos, agenda] = await Promise.all([deps.getFinancialSummary(t, { from, to }), deps.listPayments(t, { from, to, dateType: 'postDate' }), deps.listAppointments(t, { from, to })]); if (!Array.isArray(resumo?.values)) throw new Error('resumo financeiro sem lista'); return { ...montarFinanceiro({ resumo, pagamentos, agenda, mes }), ate: to }; }))); }
     catch (err) { console.error(`[financeiro-digital] financeiro: ${String(err.message).slice(0, 160)}`); return res.status(err.status === 429 ? 429 : 502).json({ erro: err.status === 429 ? String(err.message).slice(0, 200) : 'Não consegui ler o financeiro do Clinicorp agora.' }); }
   });
