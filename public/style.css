@@ -4652,3 +4652,16 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 @media (max-width: 720px) { .cenario-avatar { background-image: url('escritorio-fundo-m.webp'); } }
 @media (prefers-reduced-motion: reduce) { .cenario-avatar { animation: none; transform: scale(1.04); } }
 .vid-wrap { margin-left: 8px; }
+
+/* ---------- Indicacoes e Resgate: colunas sempre com rolagem propria, em qualquer tela ----------
+   O quadro tem a altura da tela (nunca a altura dos cards); se o cabecalho nao deixar espaco, a ABA rola.
+   Antes, o funil de pacientes das Indicacoes crescia junto com os cards e o excedente ficava cortado. */
+#tabIndicacoes, #tabResgate { overflow-y: auto; }
+#tabIndicacoes > .crm-board-wrap { flex: 0 0 auto; min-height: auto; }
+#tabIndicacoes .ind-pac { flex: 0 0 auto; }
+:is(#tabIndicacoes, #tabResgate) .crm-board { flex: 0 0 auto; height: clamp(400px, calc(100dvh - 200px), 900px); min-height: 0; }
+.crm-coluna-cards { scrollbar-color: rgb(var(--tr) var(--tg) var(--tb) / 0.6) rgba(255, 255, 255, 0.05); padding-right: 2px; }
+.crm-coluna-cards > * { flex-shrink: 0; }
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 500px) {
+  :is(#tabIndicacoes, #tabResgate) .crm-board { height: max(220px, calc(100dvh - 110px)); }
+}

@@ -2532,5 +2532,13 @@
     "tipo": "funcao",
     "titulo": "Extensão do Chrome Lumia Conciliação",
     "conteudo": "Extensão própria com chave liga/desliga que concilia na tela do Clinicorp, com login do Financeiro Digital e sem conta de IA. Só clica no que tem mesmo nome, valor e data, depois da confirmação da pessoa, e para no primeiro problema. O app guarda quem usou, quantidade e total, sem nomes. PORQUE: a integração não grava conciliação e a colaboradora do financeiro não deve depender do Claude. PENDENTE: criar o login dela, instalar no computador e fazer a primeira conciliação real com um lançamento só."
+  },
+  {
+    "chave": "crm:rolagem-colunas",
+    "modulo": "crm",
+    "data": "2026-12-29",
+    "tipo": "correcao",
+    "titulo": "Colunas de Indicações e Resgate voltam a rolar",
+    "conteudo": "No funil de pacientes das Indicações a coluna crescia com os cards e o excedente ficava cortado (regra do ajuste de celular impedia a área de encolher). Quadros de Indicações e Resgate agora têm a altura da tela, cada coluna rola sozinha e a aba rola quando o cabeçalho é alto. PENDENTE: conferir no celular e no tablet do dono."
   }
 ]
