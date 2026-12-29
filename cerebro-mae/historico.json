@@ -2468,5 +2468,21 @@
     "tipo": "funcao",
     "titulo": "Financeiro Digital acha sozinho a planilha de cada mes na pasta do Drive",
     "conteudo": "PORQUE: o dono nao quer escolher a planilha todo mes. Com uma autorizacao unica da conta Google da clinica, o app abre a pasta do financeiro, entra no ano e no mes correntes, liga a planilha e segue as regras e horarios da anterior. So aceita a planilha se o titulo de dentro tiver o mes e o ano certos e as mesmas abas; valor digitado por alguem nao e trocado. Procura de hora em hora (7h as 22h) enquanto faltar. O acesso pedido ao Google e amplo, mas o codigo so percorre a pasta guardada; a politica de privacidade foi atualizada. Pendente: login da clinica autorizando a busca."
+  },
+  {
+    "chave": "financeiro:radar-so-atendidos",
+    "modulo": "financeiro",
+    "data": "2026-12-29",
+    "tipo": "melhoria",
+    "titulo": "Radar lista só quem foi atendido e ficou sem registro",
+    "conteudo": "O Radar listava todo orçamento aprovado e não executado, inclusive os de quem só fez avaliação, no nome do avaliador. Agora entra só o paciente atendido para tratamento, sem execução lançada, no nome de quem atendeu. Avaliação sai pela categoria, pela anotação da agenda e pelo perfil do dentista que só avalia; moldagem, prova e ajuste também não contam. Quando a agenda não diz o que foi feito, o atendimento vai para uma lista separada, a confirmar. O orçamento pode ter até 62 dias antes do período. Limite: a agenda não informa o procedimento de forma oficial, então o dentista confirma."
+  },
+  {
+    "chave": "financeiro:fluxo-de-caixa",
+    "modulo": "financeiro",
+    "data": "2026-12-29",
+    "tipo": "funcao",
+    "titulo": "Aba Fluxo de caixa preenchida pelo app",
+    "conteudo": "Nova regra das planilhas automáticas: recebimentos por forma, pagamentos, lucro, a receber e total a pagar até o fim do mês, com a previsão do Clinicorp. A previsão de boletos e cartões vem somada, por isso fica em uma linha só. O quadro de saldo e o a receber da maquininha REDE continuam com a equipe. Valor digitado por alguém depois da primeira gravação é respeitado."
   }
 ]
