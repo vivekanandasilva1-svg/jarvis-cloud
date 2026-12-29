@@ -82,7 +82,9 @@ export async function listarInstancias() {
   }));
 }
 
-export async function criarInstancia(nome) {
+// soEnvio: numero que so manda (ex.: Financeiro Digital). Sem webhook, as conversas dele nao entram no CRM nem acionam a IA
+export async function criarInstancia(nome, { soEnvio = false } = {}) {
+  if (soEnvio) return chamar('POST', '/instance/create', { instanceName: nome, integration: 'WHATSAPP-BAILEYS', qrcode: true, groupsIgnore: true, syncFullHistory: false });
   return chamar('POST', '/instance/create', {
     instanceName: nome,
     integration: 'WHATSAPP-BAILEYS',
@@ -92,7 +94,7 @@ export async function criarInstancia(nome) {
 }
 
 export async function obterQrCode(nome) {
-  return chamar('GET', `/instance/connect/${nome}`);
+  return chamar('GET', `/instance/connect/${encodeURIComponent(nome)}`);
 }
 
 export async function statusConexaoInstancia(nome) {

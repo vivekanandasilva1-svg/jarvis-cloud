@@ -2436,5 +2436,21 @@
     "tipo": "melhoria",
     "titulo": "Oca: editar, tirar e apagar criativos direto nos cartoes da Biblioteca",
     "conteudo": "O dono perguntou se podia mudar ou remover videos ja enviados. Ja dava tocando na capa, mas ficava escondido no fim do Radar. Agora cada criativo tem os botoes Editar, apagar (com confirmacao) e Tirar da Biblioteca, e o topo do Radar ganhou o atalho Meus criativos. A ficha de um publicado mostra a categoria em que ele esta."
+  },
+  {
+    "chave": "financeiro:conectar-numero-novo",
+    "modulo": "financeiro",
+    "data": "2026-12-29",
+    "tipo": "melhoria",
+    "titulo": "Financeiro: conectar um numero novo de WhatsApp pelo app, com QR Code",
+    "conteudo": "O dono pediu para cadastrar o numero de envio sem sair do Financeiro. Na aba Dentistas e WhatsApp, Conectar numero novo pede um nome, mostra o QR Code e escolhe o numero quando conecta. O numero nasce so para envio: sem webhook, as conversas dele nao entram no CRM e a IA nao responde por ele. Teste e liberacao continuam obrigatorios; reconectar por QR invalida o teste, porque pode ser outro aparelho. Numeros da Lumia continuam reconectados na Lumia, para nao religar CRM e IA sem querer. Limite de 5 por clinica. Pendente: conectar um numero real da clinica."
+  },
+  {
+    "chave": "financeiro:radar-sem-avaliacao",
+    "modulo": "financeiro",
+    "data": "2026-12-29",
+    "tipo": "correcao",
+    "titulo": "Financeiro: avaliacao nao conta como execucao no Radar",
+    "conteudo": "A pedido do dono, a consulta de avaliacao deixou de aparecer como atendimento no Radar de Execucao: em dezembro/2026, 37 de 170 itens mostravam como atendido a propria avaliacao em que o orcamento foi aprovado. Procedimento chamado Avaliacao tambem fica fora da lista. O procedimento Ajuste de protese com retorno para nova avaliacao continua contando. As listas ja guardadas foram corrigidas."
   }
 ]
