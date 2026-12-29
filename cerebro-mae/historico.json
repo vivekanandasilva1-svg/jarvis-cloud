@@ -2460,5 +2460,13 @@
     "tipo": "correcao",
     "titulo": "Planilha automatica do Financeiro insiste ate conseguir e tem prioridade no Clinicorp",
     "conteudo": "PORQUE: a planilha TESTE parou em 24/12, pois a unica tentativa do dia era recusada pelo limite de consultas do Clinicorp. Agora, se falhar, tenta de novo a cada 10 minutos (7h as 22h) e nunca se desliga por limite ou rede. Na Lumia, essa rotina rara tem prioridade: usa ate 21 das 25 consultas por hora (as outras automaticas param em 17). Na virada do mes o app avisa que falta a planilha nova e ela herda regras e horarios. Pendente: achar sozinho a planilha do mes dentro da pasta do Drive."
+  },
+  {
+    "chave": "financeiro:busca-planilha-do-mes",
+    "modulo": "financeiro",
+    "data": "2026-12-29",
+    "tipo": "funcao",
+    "titulo": "Financeiro Digital acha sozinho a planilha de cada mes na pasta do Drive",
+    "conteudo": "PORQUE: o dono nao quer escolher a planilha todo mes. Com uma autorizacao unica da conta Google da clinica, o app abre a pasta do financeiro, entra no ano e no mes correntes, liga a planilha e segue as regras e horarios da anterior. So aceita a planilha se o titulo de dentro tiver o mes e o ano certos e as mesmas abas; valor digitado por alguem nao e trocado. Procura de hora em hora (7h as 22h) enquanto faltar. O acesso pedido ao Google e amplo, mas o codigo so percorre a pasta guardada; a politica de privacidade foi atualizada. Pendente: login da clinica autorizando a busca."
   }
 ]
