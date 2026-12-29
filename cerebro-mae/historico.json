@@ -2524,5 +2524,13 @@
     "tipo": "melhoria",
     "titulo": "Recepção: desligar o alerta exige senha também do gestor",
     "conteudo": "O login da clínica é de gestor, que desligava o alerta sonoro e visual sem senha. Agora só o dono desliga sem ela, e trocar a senha de controle exige a atual. PORQUE: ninguém na recepção deve silenciar o aviso de paciente esperando sem autorização. Senha gravada só como hash no servidor. PENDENTE: tempos, popup e botão Silenciar seguem sem senha."
+  },
+  {
+    "chave": "financeiro:extensao-conciliacao",
+    "modulo": "financeiro",
+    "data": "2026-12-29",
+    "tipo": "funcao",
+    "titulo": "Extensão do Chrome Lumia Conciliação",
+    "conteudo": "Extensão própria com chave liga/desliga que concilia na tela do Clinicorp, com login do Financeiro Digital e sem conta de IA. Só clica no que tem mesmo nome, valor e data, depois da confirmação da pessoa, e para no primeiro problema. O app guarda quem usou, quantidade e total, sem nomes. PORQUE: a integração não grava conciliação e a colaboradora do financeiro não deve depender do Claude. PENDENTE: criar o login dela, instalar no computador e fazer a primeira conciliação real com um lançamento só."
   }
 ]
