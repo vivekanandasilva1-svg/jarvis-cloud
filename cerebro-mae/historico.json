@@ -2548,5 +2548,13 @@
     "tipo": "melhoria",
     "titulo": "Recepção: conferência dos retornos, alerta de retorno e menu só na 1ª conversa do dia",
     "conteudo": "PORQUE: o clique \"Já marquei\" tirava o paciente da lista sem prova, e a API do Clinicorp não mostra o alerta de retorno. Agora o clique é conferido na agenda (30 min, senão volta ao alerta), \"Última consulta\" pede aprovação e há lembrete para colocar o alerta de retorno. Menu automático só na 1ª conversa do dia. Aviso quando param de chegar mensagens (o WhatsApp ficou \"conectado\" sem receber). Remover um número apaga as conversas dele; histórico restaurado do backup. PENDENTE: proteger o botão Remover número."
+  },
+  {
+    "chave": "recepcao:remover-numero-com-senha",
+    "modulo": "recepcao",
+    "data": "2026-12-29",
+    "tipo": "melhoria",
+    "titulo": "Recepção: remover número de WhatsApp exige a senha de controle",
+    "conteudo": "PORQUE: ao reconectar, o número foi removido e todas as conversas foram apagadas junto (restauradas do backup). Agora só o dono remove sem a senha, e o aviso orienta usar Mostrar QR."
   }
 ]
