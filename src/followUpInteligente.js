@@ -16,6 +16,8 @@ import * as crm from './crm.js';
 import { tabelasProntas as tenantsProntos } from './tenants.js';
 import { esperarVez, instanteDoReforco, horaLocalHHMM } from './ritmoEnvio.js';
 import { ehErroDeCredito, registrarFalhaCredito } from './alertaCreditos.js';
+import { proximoToque } from './funilSilencio.js';
+import * as avisoLeads from './avisoLeads.js';
 
 const MODEL = 'claude-sonnet-5';
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -95,6 +97,18 @@ async function garantirTabelas() {
     );
   `);
   await pool.query(`ALTER TABLE fui_execucoes ADD COLUMN IF NOT EXISTS reforcados INT NOT NULL DEFAULT 0`);
+  // modo 'silencio': o gatilho e o lead parar de responder. intervalos_horas[i] = horas entre o toque anterior (ou a nossa
+  // ultima mensagem, no 1o) e o toque i; perdido_apos_horas = sem resposta depois do ultimo, o card vai pra Perdido
+  await pool.query(`ALTER TABLE fui_cards ADD COLUMN IF NOT EXISTS modo TEXT NOT NULL DEFAULT 'etapa'`);
+  await pool.query(`ALTER TABLE fui_cards ADD COLUMN IF NOT EXISTS intervalos_horas INT[]`);
+  await pool.query(`ALTER TABLE fui_cards ADD COLUMN IF NOT EXISTS perdido_apos_horas INT`);
+  // restringe o card a alguns numeros de WhatsApp (NULL = todos da conta)
+  await pool.query(`ALTER TABLE fui_cards ADD COLUMN IF NOT EXISTS instancias TEXT[]`);
+  // somente_novos: so vale pra conversa/entrada na etapa DEPOIS de 'desde' (ligar o funil nao dispara pro historico)
+  await pool.query(`ALTER TABLE fui_cards ADD COLUMN IF NOT EXISTS somente_novos BOOLEAN NOT NULL DEFAULT false`);
+  await pool.query(`ALTER TABLE fui_cards ADD COLUMN IF NOT EXISTS desde TIMESTAMPTZ`);
+  // quando o lead responde: pausa a IA, etiqueta e avisa (a equipe assume)
+  await pool.query(`ALTER TABLE fui_cards ADD COLUMN IF NOT EXISTS pausar_ao_responder BOOLEAN NOT NULL DEFAULT false`);
 }
 const tabelasProntas = garantirTabelas().catch((err) => {
   console.error('Erro criando tabelas do Follow Up Inteligente:', err.message);
@@ -124,6 +138,8 @@ export async function salvarConfig(tenantId, { ativo, promptGeral, horaInicio, h
   if (!HORA_RE.test(hm) || !HORA_RE.test(ht)) throw new Error('Horario do reforco invalido (use o formato HH:MM).');
   if (hm >= ht) throw new Error('O horario da manha precisa ser antes do inicio da tarde.');
   await tabelasProntas;
+  const { rows: [antes] } = await pool.query('SELECT ativo FROM fui_config WHERE tenant_id = $1', [tenantId]);
+  if (ativo && !antes?.ativo) await pool.query('UPDATE fui_cards SET desde = now() WHERE tenant_id = $1 AND somente_novos', [tenantId]);
   await pool.query(
     `INSERT INTO fui_config (tenant_id, ativo, prompt_geral, hora_inicio, hora_fim, reforco_ativo, hora_manha, hora_tarde, atualizado_em) VALUES ($1, $2, $3, $4, $5, COALESCE($6, true), $7, $8, now())
      ON CONFLICT (tenant_id) DO UPDATE SET ativo = $2, prompt_geral = $3, hora_inicio = $4, hora_fim = $5, reforco_ativo = COALESCE($6, fui_config.reforco_ativo), hora_manha = $7, hora_tarde = $8, atualizado_em = now()`,
@@ -146,7 +162,7 @@ export async function listarCards(tenantId) {
   if (!pool) return [];
   await tabelasProntas;
   const { rows } = await pool.query(
-    `SELECT c.id, c.etapas, c.dias_envio, c.duracao_dias, c.instrucoes, c.parar_se_responder, c.inicio_imediato, c.ativo,
+    `SELECT c.id, c.etapas, c.dias_envio, c.duracao_dias, c.instrucoes, c.parar_se_responder, c.inicio_imediato, c.ativo, c.modo, c.intervalos_horas, c.perdido_apos_horas, c.instancias,
             (SELECT count(*) FROM fui_execucoes x WHERE x.card_id = c.id AND NOT x.finalizado)::int AS em_andamento,
             (SELECT COALESCE(sum(x.enviados), 0) FROM fui_execucoes x WHERE x.card_id = c.id)::int AS enviadas
      FROM fui_cards c WHERE c.tenant_id = $1 ORDER BY c.id ASC`,
@@ -159,6 +175,7 @@ export async function listarCards(tenantId) {
   return rows.map((r) => ({
     id: r.id, etapas: r.etapas, diasEnvio: r.dias_envio, duracaoDias: r.duracao_dias, instrucoes: r.instrucoes || '',
     pararSeResponder: r.parar_se_responder, inicioImediato: r.inicio_imediato, ativo: r.ativo, emAndamento: r.em_andamento, enviadas: r.enviadas,
+    modo: r.modo, intervalosHoras: r.intervalos_horas || [], perdidoAposHoras: r.perdido_apos_horas, instancias: r.instancias || [],
     arquivos: arqs.filter((a) => a.card_id === r.id).map((a) => ({ id: a.id, ordem: a.ordem, nome: a.nome_arquivo, tipo: a.media_type, tamanho: Number(a.tamanho) })),
   }));
 }
@@ -207,8 +224,15 @@ export async function salvarCard(tenantId, dados) {
   await checarConflito(tenantId, dados.id, v.etapas, ativo);
 
   if (dados.id) {
-    const { rows: [antes] } = await pool.query(`SELECT inicio_imediato FROM fui_cards WHERE id = $1 AND tenant_id = $2`, [Number(dados.id), tenantId]);
+    const { rows: [antes] } = await pool.query(`SELECT inicio_imediato, ativo, modo FROM fui_cards WHERE id = $1 AND tenant_id = $2`, [Number(dados.id), tenantId]);
     if (!antes) throw new Error('Follow-up nao encontrado.');
+    let intervalos = null;
+    if (antes.modo === 'silencio') {
+      intervalos = (Array.isArray(dados.intervalosHoras) ? dados.intervalosHoras : []).map(Number);
+      if (intervalos.length !== v.diasEnvio.length || intervalos.some((h) => !Number.isInteger(h) || h < 1 || h > 24 * MAX_DURACAO_DIAS)) throw new Error('Informe o intervalo em horas (1 ou mais) de cada mensagem.');
+    }
+    if (ativo && !antes.ativo) await pool.query('UPDATE fui_cards SET desde = now() WHERE id = $1 AND tenant_id = $2 AND somente_novos', [Number(dados.id), tenantId]);
+    if (intervalos) await pool.query('UPDATE fui_cards SET intervalos_horas = $3 WHERE id = $1 AND tenant_id = $2', [Number(dados.id), tenantId, intervalos]);
     const ligouAgora = inicioImediato && !antes.inicio_imediato;
     const { rows } = await pool.query(
       `UPDATE fui_cards SET etapas = $1, dias_envio = $2, duracao_dias = $3, instrucoes = $4, parar_se_responder = $5, ativo = $6, inicio_imediato = $9, atualizado_em = now(),
@@ -234,7 +258,7 @@ export async function salvarCard(tenantId, dados) {
 // o agendador (10 min) comeca sozinho quando o Follow Up Inteligente estiver ativo e dentro do horario de envio.
 async function iniciarPendentes(tenantId, cardId) {
   const { rows: [card] } = await pool.query(
-    `SELECT id, etapas, dias_envio, instrucoes, parar_se_responder, inicio_imediato, atualizado_em, iniciar_pendentes_em FROM fui_cards WHERE id = $1 AND tenant_id = $2`,
+    `SELECT id, etapas, dias_envio, instrucoes, parar_se_responder, inicio_imediato, atualizado_em, modo, intervalos_horas, perdido_apos_horas, instancias, somente_novos, desde, iniciar_pendentes_em FROM fui_cards WHERE id = $1 AND tenant_id = $2`,
     [cardId, tenantId],
   );
   if (!card) return { pendentes: 0 };
@@ -336,10 +360,12 @@ function formatarConversa(msgs) {
 }
 
 async function gerarMensagem({ tenantId, config, card, contato, numeroMensagem, totalMensagens, dia, nomeEtapa, reforco }) {
-  const conversa = await crm.ultimasMensagensRecentes(tenantId, contato.numero, contato.instancia, 14);
+  const silencio = card.modo === 'silencio';
+  const conversa = await crm.ultimasMensagensRecentes(tenantId, contato.numero, contato.instancia, 14, card.modo === 'silencio' || card.somente_novos ? 24 * 45 : 24);
   const texto = `${config.promptGeral ? `${config.promptGeral}\n\n` : ''}` +
     `Voce esta mandando uma mensagem automatica de FOLLOW-UP por WhatsApp. Etapa do lead no funil: ${nomeEtapa}. ` +
-    `Esta e a mensagem ${numeroMensagem} de ${totalMensagens} desse follow-up (enviada no dia ${dia} depois que o lead entrou na etapa).` +
+    `Esta e a mensagem ${numeroMensagem} de ${totalMensagens} desse follow-up${silencio ? ' (o lead parou de responder)' : ` (enviada no dia ${dia} depois que o lead entrou na etapa)`}.` +
+    (silencio ? '\n\nSe pela conversa o lead disse que nao quer mais, pediu pra nao receber mensagens, ja marcou dia e horario, ou esta aguardando um retorno da NOSSA equipe, use nao_enviar=true.' : '') +
     (reforco ? '\n\nREFORCO: esta e uma SEGUNDA mensagem pro mesmo lead (a anterior foi enviada hoje/ontem e ele nao respondeu). Escreva algo bem curto e leve, diferente da anterior, sem cobrar nem pressionar, com UMA pergunta simples e facil de responder.' : '') +
     (card.instrucoes ? `\n\nInstrucoes desse follow-up:\n${card.instrucoes}` : '') +
     `\n\nNome do lead (se souber): ${contato.nome || 'nao informado'}` +
@@ -348,11 +374,13 @@ async function gerarMensagem({ tenantId, config, card, contato, numeroMensagem, 
 
   const resp = await anthropic.messages.create({
     model: MODEL, max_tokens: 500,
-    tools: [TOOL_MENSAGEM], tool_choice: { type: 'tool', name: 'entregar_mensagem' },
+    tools: [silencio ? { ...TOOL_MENSAGEM, input_schema: { type: 'object', properties: { ...TOOL_MENSAGEM.input_schema.properties, nao_enviar: { type: 'boolean', description: 'true quando NAO se deve insistir com esse lead' } }, required: ['mensagem'] } } : TOOL_MENSAGEM],
+    tool_choice: { type: 'tool', name: 'entregar_mensagem' },
     messages: [{ role: 'user', content: texto }],
     _uso: { tenantId, modulo: 'follow-up-inteligente' },
   });
   const toolUse = resp.content.find((b) => b.type === 'tool_use');
+  if (silencio && toolUse?.input?.nao_enviar === true) return null;
   const mensagem = String(toolUse?.input?.mensagem || '').trim();
   if (!mensagem) throw new Error('a IA nao conseguiu gerar a mensagem de follow-up');
   return mensagem;
@@ -370,7 +398,118 @@ async function contatoBloqueado(tenantId, contatoId) {
   return !r || !!r.bloqueado;
 }
 
+// anexos programados pra ESSA mensagem (mesma posicao na cadencia), logo depois do texto
+async function enviarAnexos(tenantId, cardId, ordem, c) {
+  const { rows: anexos } = await pool.query('SELECT nome_arquivo, media_type, conteudo FROM fui_arquivos WHERE card_id = $1 AND ordem = $2 ORDER BY id ASC', [cardId, ordem]);
+  for (const anexo of anexos) {
+    try {
+      await enviarArquivoParaContato(c.instancia, c.numero, anexo);
+      await crm.registrarAnexoEnviado(tenantId, { numero: c.numero, instancia: c.instancia, nome: anexo.nome_arquivo, mediaType: anexo.media_type }).catch(() => {});
+    } catch (err) {
+      console.error(`Erro mandando anexo do follow-up inteligente (card ${cardId}):`, err.message);
+    }
+  }
+}
+
+// quem esta calado: a ultima mensagem de verdade (IA ou equipe) e nossa, o lead ja escreveu alguma vez e a IA nao esta pausada
+export async function candidatosSilencio(tenantId, card) {
+  const { rows } = await pool.query(
+    `SELECT c.id, c.numero, c.instancia, c.nome, c.etapa, c.ultima_entrada_em, m.nossa_em,
+            x.entrou_em AS x_entrou_em, x.enviados, x.ultima_em, x.finalizado
+       FROM crm_contatos c
+       JOIN LATERAL (SELECT max(criado_em) AS nossa_em FROM crm_mensagens WHERE tenant_id = c.tenant_id AND numero = c.numero AND instancia = c.instancia
+                      AND direcao = 'saida' AND autor IS DISTINCT FROM 'followup') m ON true
+       LEFT JOIN fui_execucoes x ON x.card_id = $3 AND x.contato_id = c.id
+      WHERE c.tenant_id = $1 AND c.etapa = ANY($2::text[]) AND c.oculto = false AND c.auto_pausado = false AND c.instancia NOT LIKE 'ig:%'
+        AND ($4::text[] IS NULL OR c.instancia = ANY($4::text[]))
+        AND c.ultima_entrada_em IS NOT NULL AND m.nossa_em > c.ultima_entrada_em
+        AND (c.retorno_em IS NULL OR c.retorno_em < now())
+        AND ($5::timestamptz IS NULL OR m.nossa_em >= $5)
+      ORDER BY m.nossa_em ASC`,
+    [tenantId, card.etapas, card.id, card.instancias || null, card.somente_novos ? card.desde || new Date() : null],
+  );
+  return rows;
+}
+
+async function processarSilencio(tenantId, card, config) {
+  const nomes = new Map(crm.ETAPAS.map((e) => [e.id, e.nome]));
+  for (const c of await candidatosSilencio(tenantId, card)) {
+    const trava = `${card.id}:${c.id}`;
+    if (emProcessamento.has(trava)) continue;
+    emProcessamento.add(trava);
+    try {
+      const acao = proximoToque({
+        intervalosHoras: card.intervalos_horas || [], perdidoAposHoras: card.perdido_apos_horas, agora: Date.now(),
+        ultimaEntrada: c.ultima_entrada_em, nossaEm: c.nossa_em,
+        estado: c.x_entrou_em ? { entrou: c.x_entrou_em, enviados: c.enviados, ultima: c.ultima_em, finalizado: c.finalizado } : null,
+      });
+      if (acao.tipo === 'nada') continue;
+      // o lead escreveu de novo desde o ciclo anterior (ou e o primeiro): zera a contagem
+      if (acao.reiniciar) {
+        await pool.query(
+          `INSERT INTO fui_execucoes (card_id, contato_id, tenant_id, entrou_em) VALUES ($1,$2,$3,$4)
+           ON CONFLICT (card_id, contato_id) DO UPDATE SET entrou_em = $4, enviados = 0, ultima_em = NULL, finalizado = false, motivo = NULL, reforcados = 0`,
+          [card.id, c.id, tenantId, c.ultima_entrada_em],
+        );
+      }
+      const finalizar = (motivo) => pool.query('UPDATE fui_execucoes SET finalizado = true, motivo = $3 WHERE card_id = $1 AND contato_id = $2', [card.id, c.id, motivo]);
+      if (acao.tipo === 'perdido') {
+        await crm.moverEtapa(tenantId, c.id, 'perdido');
+        await finalizar('perdido');
+        continue;
+      }
+      if (acao.tipo !== 'enviar') continue;
+      if (!dentroDoHorario(config)) return;
+      await esperarVez(c.instancia);
+      if (!dentroDoHorario(config)) return;
+      if (await contatoBloqueado(tenantId, c.id)) continue;
+      // o lead pode ter respondido enquanto esperava a vez
+      const { rows: [agora] } = await pool.query('SELECT ultima_entrada_em, etapa FROM crm_contatos WHERE id = $1 AND tenant_id = $2', [c.id, tenantId]);
+      if (!agora || new Date(agora.ultima_entrada_em).getTime() !== new Date(c.ultima_entrada_em).getTime() || !card.etapas.includes(agora.etapa)) continue;
+
+      const mensagem = await gerarMensagem({ tenantId, config, card, contato: c, numeroMensagem: acao.indice + 1, totalMensagens: card.intervalos_horas.length, dia: null, nomeEtapa: nomes.get(c.etapa) || c.etapa });
+      if (!mensagem) { await finalizar('nao_insistir'); continue; }
+      const resposta = await evolutionApi.enviarMensagemTextoPor(c.instancia, c.numero, mensagem);
+      await crm.registrarMensagem(tenantId, { numero: c.numero, instancia: c.instancia, direcao: 'saida', tipo: 'text', texto: mensagem, autor: 'followup', agente: 'anne', waId: resposta?.key?.id || null, manterEtapa: true });
+      await pool.query('UPDATE fui_execucoes SET enviados = enviados + 1, ultima_em = now() WHERE card_id = $1 AND contato_id = $2', [card.id, c.id]);
+      await enviarAnexos(tenantId, card.id, acao.indice, c);
+    } catch (err) {
+      if (evolutionApi.ehNumeroSemWhatsapp(err)) {
+        await pool.query(`UPDATE fui_execucoes SET finalizado = true, motivo = 'numero_sem_whatsapp' WHERE card_id = $1 AND contato_id = $2`, [card.id, c.id]).catch(() => {});
+        await crm.marcarSemWhatsapp(tenantId, c.numero, c.instancia).catch(() => {});
+      } else if (ehErroDeCredito(err)) {
+        registrarFalhaCredito().catch(() => {});
+        return;
+      } else {
+        console.error(`Erro no funil de silencio (card ${card.id}, contato ${c.id}, tenant ${tenantId}):`, err.message);
+      }
+    } finally {
+      emProcessamento.delete(trava);
+    }
+  }
+}
+
+// chamado pelo webhook quando o lead escreve: se ele esta respondendo a um funil "so sondagem", a IA para aqui
+// (antes de responder) e a equipe assume. Devolve true quando pausou.
+export async function assumirPelaEquipe(tenantId, contato, texto) {
+  if (!pool || !contato) return false;
+  await tabelasProntas;
+  const { rows: [x] } = await pool.query(
+    `UPDATE fui_execucoes x SET finalizado = true, motivo = 'respondeu_equipe' FROM fui_cards f
+      WHERE f.id = x.card_id AND f.pausar_ao_responder AND f.ativo AND x.tenant_id = $1 AND x.contato_id = $2 AND x.enviados > 0
+        AND x.motivo IS DISTINCT FROM 'respondeu_equipe' AND x.ultima_em > now() - interval '30 days'
+      RETURNING x.card_id`,
+    [tenantId, contato.id],
+  );
+  if (!x) return false;
+  await crm.alternarAutoAtendimento(tenantId, contato.id, true);
+  await crm.adicionarEtiqueta(tenantId, contato.id, 'Avaliar proposta').catch(() => {});
+  avisoLeads.avisar(tenantId, 'proposta', { numero: contato.numero, nome: contato.nome, resumo: `Respondeu a sondagem de quem não fechou: "${String(texto || '(áudio/mídia)').slice(0, 300)}". A IA foi pausada nessa conversa.`, instancia: contato.instancia });
+  return true;
+}
+
 export async function processarCard(tenantId, card, config, { somenteContatoId = null } = {}) {
+  if (card.modo === 'silencio') return processarSilencio(tenantId, card, config);
   const nomes = new Map(crm.ETAPAS.map((e) => [e.id, e.nome]));
   const { rows: contatos } = await pool.query(
     `SELECT c.id, c.numero, c.instancia, c.nome, c.etapa, c.criado_em, c.ultima_entrada_em,
@@ -381,9 +520,11 @@ export async function processarCard(tenantId, card, config, { somenteContatoId =
      WHERE c.tenant_id = $1 AND c.oculto = false AND c.auto_pausado = false AND c.etapa = ANY($2::text[])
        AND NOT (c.importado_em IS NOT NULL AND COALESCE(c.ultima_entrada_em, 'epoch'::timestamptz) <= c.importado_em)
        AND (c.ultima_mensagem_em IS NOT NULL OR $4::boolean) AND c.instancia NOT LIKE 'ig:%'
-       AND ($5::int IS NULL OR c.id = $5)`,
+       AND ($5::int IS NULL OR c.id = $5)
+       AND ($6::text[] IS NULL OR c.instancia = ANY($6::text[]))
+       AND ($7::timestamptz IS NULL OR (SELECT max(e.em) FROM crm_etapa_eventos e WHERE e.contato_id = c.id AND e.etapa = c.etapa) >= $7)`,
     // com Inicio imediato a IA tambem puxa a conversa de quem ainda nao tem nenhuma mensagem
-    [tenantId, card.etapas, card.id, !!card.inicio_imediato, somenteContatoId],
+    [tenantId, card.etapas, card.id, !!card.inicio_imediato, somenteContatoId, card.instancias || null, card.somente_novos ? card.desde || new Date() : null],
   );
 
   for (const c of contatos) {
@@ -473,20 +614,8 @@ export async function processarCard(tenantId, card, config, { somenteContatoId =
         numero: c.numero, instancia: c.instancia, direcao: 'saida', tipo: 'text', texto: mensagem,
         autor: 'followup', agente: 'anne', waId: resposta?.key?.id || null, manterEtapa: true,
       });
-      // anexos programados pra ESSA mensagem (mesma posicao na cadencia), logo depois do texto
-      const { rows: anexos } = await pool.query(
-        `SELECT nome_arquivo, media_type, conteudo FROM fui_arquivos WHERE card_id = $1 AND ordem = $2 ORDER BY id ASC`,
-        [card.id, estado.enviados],
-      );
       await pool.query(`UPDATE fui_execucoes SET enviados = enviados + 1, ultima_em = now() WHERE card_id = $1 AND contato_id = $2`, [card.id, c.id]);
-      for (const anexo of anexos) {
-        try {
-          await enviarArquivoParaContato(c.instancia, c.numero, anexo);
-          await crm.registrarAnexoEnviado(tenantId, { numero: c.numero, instancia: c.instancia, nome: anexo.nome_arquivo, mediaType: anexo.media_type }).catch(() => {});
-        } catch (err) {
-          console.error(`Erro mandando anexo do follow-up inteligente (card ${card.id}):`, err.message);
-        }
-      }
+      await enviarAnexos(tenantId, card.id, estado.enviados, c);
       if (!config.reforcoAtivo && estado.enviados + 1 >= card.dias_envio.length) await finalizar('concluido'); // com reforco, encerra depois dele
     } catch (err) {
       if (evolutionApi.ehNumeroSemWhatsapp(err)) {
@@ -517,7 +646,7 @@ export async function iniciarImediato(tenantId, contatoId, etapa) {
   const config = await obterConfig(tenantId);
   if (!config.ativo || !dentroDoHorario(config)) return;
   const { rows: cards } = await pool.query(
-    `SELECT id, etapas, dias_envio, instrucoes, parar_se_responder, inicio_imediato, atualizado_em
+    `SELECT id, etapas, dias_envio, instrucoes, parar_se_responder, inicio_imediato, modo, intervalos_horas, perdido_apos_horas, instancias, somente_novos, desde, atualizado_em
      FROM fui_cards WHERE tenant_id = $1 AND ativo = true AND inicio_imediato = true AND $2 = ANY(etapas)`,
     [tenantId, etapa],
   );
@@ -539,7 +668,7 @@ export function iniciarSchedulerFollowUpInteligente() {
           const config = await obterConfig(tenantId);
           if (!config.ativo || !dentroDoHorario(config)) continue;
           const { rows: cards } = await pool.query(
-            `SELECT id, etapas, dias_envio, instrucoes, parar_se_responder, inicio_imediato, atualizado_em, iniciar_pendentes_em FROM fui_cards WHERE tenant_id = $1 AND ativo = true`,
+            `SELECT id, etapas, dias_envio, instrucoes, parar_se_responder, inicio_imediato, atualizado_em, modo, intervalos_horas, perdido_apos_horas, instancias, somente_novos, desde, iniciar_pendentes_em FROM fui_cards WHERE tenant_id = $1 AND ativo = true`,
             [tenantId],
           );
           for (const card of cards) await processarCard(tenantId, card, config);

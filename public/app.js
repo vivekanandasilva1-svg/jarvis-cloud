@@ -10174,7 +10174,9 @@ function criarCardFollowUpInteligente(dados) {
     id: dados.id, etapas: [...dados.etapas], diasEnvio: [...dados.diasEnvio], duracaoDias: dados.duracaoDias,
     instrucoes: dados.instrucoes || '', pararSeResponder: dados.pararSeResponder, inicioImediato: !!dados.inicioImediato, ativo: dados.ativo,
     arquivos: [...(dados.arquivos || [])],
+    intervalosHoras: [...(dados.intervalosHoras || [])],
   };
+  const silencio = dados.modo === 'silencio'; // gatilho: horas sem resposta, em vez de dias na etapa
   const nomeEtapa = (id) => fuiEtapas.find((e) => e.id === id)?.nome || id;
 
   const card = document.createElement('div');
@@ -10218,7 +10220,8 @@ function criarCardFollowUpInteligente(dados) {
 
   const atualizarCabecalho = () => {
     titulo.textContent = estado.etapas.length ? estado.etapas.map(nomeEtapa).join(', ') : 'Novo follow-up';
-    const partes = [`${estado.diasEnvio.length} msgs / ${estado.duracaoDias} dias`];
+    const partes = [silencio ? `${estado.diasEnvio.length} msgs quando o lead para de responder` : `${estado.diasEnvio.length} msgs / ${estado.duracaoDias} dias`];
+    if (dados.instancias?.length) partes.push(`só ${dados.instancias.join(', ')}`);
     if (dados.id) partes.push(`${dados.emAndamento} lead(s) em andamento`, `${dados.enviadas} enviada(s)`);
     resumo.textContent = partes.join(' · ');
   };
@@ -10275,12 +10278,15 @@ function criarCardFollowUpInteligente(dados) {
   colDur.appendChild(durInput);
   linha.appendChild(colQtd);
   linha.appendChild(colDur);
+  linha.hidden = silencio;
   card.appendChild(linha);
 
   // ----- em que dia cada mensagem sai (editavel) -----
   const rotDias = document.createElement('label');
   rotDias.className = 'auto-label';
-  rotDias.textContent = 'Dia de envio de cada mensagem (contado a partir da entrada do lead na etapa) e anexos de cada uma';
+  rotDias.textContent = silencio
+    ? `Horas de espera de cada mensagem (a 1ª conta da nossa última mensagem sem resposta; as outras, da mensagem anterior) e anexos.${dados.perdidoAposHoras ? ` Sem resposta ${dados.perdidoAposHoras} h depois da última, vai para Perdido.` : ''}`
+    : 'Dia de envio de cada mensagem (contado a partir da entrada do lead na etapa) e anexos de cada uma';
   card.appendChild(rotDias);
   const diasWrap = document.createElement('div');
   diasWrap.className = 'fui-dias';
@@ -10293,13 +10299,13 @@ function criarCardFollowUpInteligente(dados) {
 
       const chip = document.createElement('label');
       chip.className = 'fui-dia';
-      chip.appendChild(document.createTextNode(`${i + 1}ª · dia `));
+      chip.appendChild(document.createTextNode(`${i + 1}ª · ${silencio ? 'horas' : 'dia'} `));
       const inp = document.createElement('input');
       inp.type = 'number';
-      inp.min = '0';
-      inp.max = '365';
-      inp.value = dia;
-      inp.addEventListener('input', () => { estado.diasEnvio[i] = Number(inp.value); });
+      inp.min = silencio ? '1' : '0';
+      inp.max = silencio ? '8760' : '365';
+      inp.value = silencio ? estado.intervalosHoras[i] : dia;
+      inp.addEventListener('input', () => { (silencio ? estado.intervalosHoras : estado.diasEnvio)[i] = Number(inp.value); });
       chip.appendChild(inp);
       linhaMsg.appendChild(chip);
 
@@ -10469,7 +10475,7 @@ function criarCardFollowUpInteligente(dados) {
         headers: { 'Content-Type': 'application/json', 'x-app-password': appPassword },
         body: JSON.stringify({
           id: estado.id, etapas: estado.etapas, diasEnvio: estado.diasEnvio, duracaoDias: estado.duracaoDias,
-          instrucoes: estado.instrucoes, pararSeResponder: estado.pararSeResponder, inicioImediato: estado.inicioImediato, ativo: estado.ativo,
+          instrucoes: estado.instrucoes, pararSeResponder: estado.pararSeResponder, inicioImediato: estado.inicioImediato, ativo: estado.ativo, intervalosHoras: estado.intervalosHoras,
         }),
       });
       const d = await res.json();

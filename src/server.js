@@ -1675,6 +1675,8 @@ async function processarMensagemEvolution(instanciaDoWebhook, data) {
   // a usar o auto-atendimento normal se o lead demonstrar interesse (o proprio followUp.js move
   // o card pra "em_atendimento" nesse caso) ou for movido manualmente pra outra coluna.
   const cardCrm = await crm.obterContato(tenantId, numero, instanciaDoWebhook).catch(() => null);
+  // funil "so sondagem" do Follow Up Inteligente: a resposta vai pra equipe, a IA nao responde
+  if (await followUpInteligente.assumirPelaEquipe(tenantId, cardCrm, texto).catch((err) => { console.error('Erro passando conversa pra equipe:', err.message); return false; })) return;
   if (cardCrm?.etapa === 'follow_up') {
     if (cardCrm.auto_pausado) return;
     return processarEmFila(`${tenantId}:${numero}`, async () => {

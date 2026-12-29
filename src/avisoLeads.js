@@ -12,6 +12,7 @@ export const TIPOS = {
   quer_agendar: { campo: 'quer_agendar', titulo: '📅 *Lead quer agendar*', janelaH: 12 },
   agendamento: { campo: 'agendamento', titulo: '✅ *Agendamento feito*', janelaH: 0 },
   interesse: { campo: 'interesse', titulo: '🔥 *Lead com interesse genuíno*', janelaH: 24 },
+  proposta: { campo: 'proposta', titulo: '🤝 *Lead respondeu: avaliar proposta*', janelaH: 12 },
 };
 const PADRAO = { ativo: false, novoLead: true, querAgendar: true, agendamento: true, interesse: true, instancia: null };
 
@@ -69,7 +70,7 @@ export async function avisar(tenantId, tipo, dados) {
     if (!pool || !TIPOS[tipo]) return { enviado: false, motivo: 'tipo invalido' };
     await tabelasProntas; const cfg = await obterConfig(tenantId);
     if (!cfg.ativo) return { enviado: false, motivo: 'desligado' };
-    const flag = { novo_lead: cfg.novoLead, quer_agendar: cfg.querAgendar, agendamento: cfg.agendamento, interesse: cfg.interesse }[tipo]; if (!flag) return { enviado: false, motivo: 'tipo desligado' };
+    const flag = { novo_lead: cfg.novoLead, quer_agendar: cfg.querAgendar, agendamento: cfg.agendamento, interesse: cfg.interesse, proposta: true }[tipo]; if (!flag) return { enviado: false, motivo: 'tipo desligado' };
     const numero = String(dados.numero || ''); if (!numero) return { enviado: false, motivo: 'sem numero' };
     // nao repete: o mesmo aviso para o mesmo lead dentro da janela; "interesse" tambem nao repete se ja avisou que quer agendar/agendou
     const jan = TIPOS[tipo].janelaH;
