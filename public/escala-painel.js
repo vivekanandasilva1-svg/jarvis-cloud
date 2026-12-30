@@ -138,11 +138,13 @@
       el('span', null, g);
       for (const h of HORAS) el('span', 'ep-eixo', g, `${h}h`);
       for (const x of dia.dentistas) {
-        el('span', 'ep-nome', g, x.nome);
+        el('span', 'ep-nome', g, x.cap > 1 ? `${x.nome} (${x.cap}/h)` : x.nome);
         for (const h of HORAS) {
           const na = (x.horas || []).includes(h), cheia = (x.ocupadas || []).includes(h);
-          const q = el('span', `ep-cel ${!na ? 'ep-fora' : cheia ? 'ep-cheia' : 'ep-livre'}`, g, !na ? '' : cheia ? '●' : 'livre');
-          comDica(q, `${x.nome}, ${h}h: ${!na ? 'fora da escala' : cheia ? 'com paciente' : 'vaga livre'}`);
+          const sobra = x.restam?.[h] ?? 1;
+          const texto = !na ? '' : cheia ? '●' : x.cap > 1 ? `${sobra} livre${sobra > 1 ? 's' : ''}` : 'livre';
+          const q = el('span', `ep-cel ${!na ? 'ep-fora' : cheia ? 'ep-cheia' : 'ep-livre'}`, g, texto);
+          comDica(q, `${x.nome}, ${h}h: ${!na ? 'fora da escala' : cheia ? 'sem vaga' : x.cap > 1 ? `${sobra} de ${x.cap} vagas livres` : 'vaga livre'}`);
         }
       }
       if (!dia.dentistas.length) el('p', 'ep-ajuda', c2, 'Ninguém escalado neste dia.');
@@ -235,7 +237,7 @@
     }).sort((a, b) => (b.v - b.p) - (a.v - a.p));
     for (const r of linhas) {
       const tr = el('tr', null, t);
-      const b = el('button', 'ep-nome-botao', el('th', 'ep-fixa', tr), r.nome);
+      const b = el('button', 'ep-nome-botao', el('th', 'ep-fixa', tr), r.l.some((x) => x?.cap > 1) ? `${r.nome} (${r.l.find((x) => x?.cap > 1).cap}/h)` : r.nome);
       b.type = 'button';
       b.addEventListener('click', () => abrir(r.nome));
       r.l.forEach((x, i) => {

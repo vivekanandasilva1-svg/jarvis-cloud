@@ -129,15 +129,15 @@ async function garantirTabela() {
     );
   `);
   // planilha de escala da propria clinica (so leitura) e o ultimo painel de vagas calculado
-  await pool.query('ALTER TABLE escala_dentistas_config ADD COLUMN IF NOT EXISTS fonte_id TEXT, ADD COLUMN IF NOT EXISTS fonte_url TEXT, ADD COLUMN IF NOT EXISTS painel JSONB');
+  await pool.query('ALTER TABLE escala_dentistas_config ADD COLUMN IF NOT EXISTS fonte_id TEXT, ADD COLUMN IF NOT EXISTS fonte_url TEXT, ADD COLUMN IF NOT EXISTS painel JSONB, ADD COLUMN IF NOT EXISTS pacientes_por_hora JSONB');
 }
 const tabelaPronta = garantirTabela().catch((err) => console.error('Erro criando tabela escala_dentistas_config:', err.message));
 
 async function obterConfig(tenantId) {
   await tabelaPronta;
-  const { rows } = await pool.query('SELECT planilha_id, planilha_url, ativo, ultima_sync, fonte_id, fonte_url, painel FROM escala_dentistas_config WHERE tenant_id = $1', [tenantId]);
+  const { rows } = await pool.query('SELECT planilha_id, planilha_url, ativo, ultima_sync, fonte_id, fonte_url, painel, pacientes_por_hora FROM escala_dentistas_config WHERE tenant_id = $1', [tenantId]);
   const r = rows[0];
-  return r ? { fonteId: r.fonte_id, fonteUrl: r.fonte_url, painel: r.painel, planilhaId: r.planilha_id, planilhaUrl: r.planilha_url, ativo: r.ativo, ultimaSync: r.ultima_sync } : { planilhaId: null, planilhaUrl: null, ativo: true, ultimaSync: null };
+  return r ? { porHoraDentista: r.pacientes_por_hora || {}, fonteId: r.fonte_id, fonteUrl: r.fonte_url, painel: r.painel, planilhaId: r.planilha_id, planilhaUrl: r.planilha_url, ativo: r.ativo, ultimaSync: r.ultima_sync } : { planilhaId: null, planilhaUrl: null, ativo: true, ultimaSync: null };
 }
 
 async function salvarPlanilha(tenantId, id, url) {
@@ -388,7 +388,7 @@ async function atualizarPainel(tenantId, config, motivo) {
   for (const a of comEscala) {
     const dias = new Date(Date.UTC(a.ano, a.mes, 0)).getUTCDate();
     const agendamentos = await consulta(() => clinicorp.listAppointments(tenantId, { from: iso(a.ano, a.mes, 1), to: iso(a.ano, a.mes, dias) }));
-    meses.push(calcularMes({ ano: a.ano, mes: a.mes, escala: a.escala, agendamentos, profissionais }));
+    meses.push(calcularMes({ ano: a.ano, mes: a.mes, escala: a.escala, agendamentos, profissionais, porHoraDentista: config.porHoraDentista }));
   }
   await pool.query('UPDATE escala_dentistas_config SET painel = $2 WHERE tenant_id = $1', [tenantId, JSON.stringify({ quando: new Date().toISOString(), meses })]);
   const info = { quando: new Date().toISOString(), ok: true, motivo, meses: comEscala.length, dentistas: new Set(meses.flatMap((m) => m.dentistas.map((d) => d.nome))).size, avisos: comEscala.length ? [] : ['Nenhum mês com dentista marcado na planilha.'] };

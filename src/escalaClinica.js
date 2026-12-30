@@ -2,6 +2,8 @@
 // com os dias nas colunas e um codigo por dentista: T, M, M2...), cruza com a agenda do Clinicorp e devolve
 // vagas preenchidas/livres por dentista, dia, semana e mes, e o uso das cadeiras.
 // Vaga = 1 hora. Dia cheio = 08-12 e 14-18 (8 vagas por dentista). Conta de segunda a sexta.
+// Quem atende mais de um paciente por hora (regra da clinica, ex.: { thales: 2 }) tem essa quantidade de
+// vagas em cada hora, mas continua ocupando 1 cadeira.
 export const HORAS = [8, 9, 10, 11, 14, 15, 16, 17];
 const MANHA = [8, 9, 10, 11];
 const TARDE = [14, 15, 16, 17];
@@ -63,7 +65,7 @@ export function acharProfissional(nome, profs, comAgenda = new Set()) {
   return cand[0] || null;
 }
 
-export function calcularMes({ ano, mes, escala, agendamentos, profissionais }) {
+export function calcularMes({ ano, mes, escala, agendamentos, profissionais, porHoraDentista = {} }) {
   const nDias = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
   const porDentDia = new Map(); // `${id}|${dia}` -> [[ini,fim]]
   const nomeAg = new Map();
@@ -86,7 +88,9 @@ export function calcularMes({ ano, mes, escala, agendamentos, profissionais }) {
   const dentistas = escala.dentistas.filter((d) => Object.keys(d.dias).length).map((d) => {
     const prof = acharProfissional(d.nome, profissionais, comAgenda);
     if (!prof) avisos.push(`"${d.nome}" está na escala mas não foi achado no Clinicorp (contando como sem paciente).`);
-    return { ...d, id: prof ? String(prof.id) : null, nomeClinicorp: prof?.nome || null, vagas: 0, preenchidas: 0, livres: 0, porDia: {} };
+    const partes = limpar(d.nome).split(' ');
+    const cap = Number(Object.entries(porHoraDentista || {}).find(([k]) => partes.includes(limpar(k)))?.[1]) || 1;
+    return { ...d, cap, id: prof ? String(prof.id) : null, nomeClinicorp: prof?.nome || null, vagas: 0, preenchidas: 0, livres: 0, porDia: {} };
   });
 
   const dias = [];
@@ -102,15 +106,22 @@ export function calcularMes({ ano, mes, escala, agendamentos, profissionais }) {
       const ags = d.id ? porDentDia.get(`${d.id}|${dia}`) || [] : [];
       let ocup = 0;
       const ocupadas = [];
+      const restam = {}; // hora -> vagas livres nela
       for (const h of horas) {
         porHora[h].dent++;
-        if (ags.some(([a, b]) => a < (h + 1) * 60 && b > h * 60)) { ocup++; porHora[h].pac++; ocupadas.push(h); }
+        const pacientes = ags.filter(([a, b]) => a < (h + 1) * 60 && b > h * 60).length;
+        const usadas = Math.min(d.cap, pacientes);
+        ocup += usadas;
+        restam[h] = d.cap - usadas;
+        if (pacientes) porHora[h].pac++;
+        if (usadas === d.cap) ocupadas.push(h);
       }
+      const vagas = horas.length * d.cap;
       item.escalados++;
-      item.vagas += horas.length; item.preenchidas += ocup; item.livres += horas.length - ocup;
-      d.vagas += horas.length; d.preenchidas += ocup; d.livres += horas.length - ocup;
-      d.porDia[dia] = { vagas: horas.length, preenchidas: ocup };
-      item.dentistas.push({ nome: d.nome, turno: d.dias[dia], vagas: horas.length, preenchidas: ocup, horas, ocupadas });
+      item.vagas += vagas; item.preenchidas += ocup; item.livres += vagas - ocup;
+      d.vagas += vagas; d.preenchidas += ocup; d.livres += vagas - ocup;
+      d.porDia[dia] = { vagas, preenchidas: ocup };
+      item.dentistas.push({ nome: d.nome, turno: d.dias[dia], cap: d.cap, vagas, preenchidas: ocup, horas, ocupadas, restam });
     }
     item.horas = {};
     for (const h of HORAS) {
@@ -146,7 +157,7 @@ export function calcularMes({ ano, mes, escala, agendamentos, profissionais }) {
     total: somar(dias),
     semanas: [...semanas.values()].map((l) => ({ de: l[0].dia, ate: l[l.length - 1].dia, ...somar(l) })),
     dias,
-    dentistas: dentistas.map((d) => ({ nome: d.nome, nomeClinicorp: d.nomeClinicorp, vagas: d.vagas, preenchidas: d.preenchidas, livres: d.livres })).filter((d) => d.vagas).sort((a, b) => b.livres - a.livres),
+    dentistas: dentistas.map((d) => ({ cap: d.cap, nome: d.nome, nomeClinicorp: d.nomeClinicorp, vagas: d.vagas, preenchidas: d.preenchidas, livres: d.livres })).filter((d) => d.vagas).sort((a, b) => b.livres - a.livres),
     foraDaEscala: fora,
     avisos: [...new Set(avisos)].slice(0, 20),
   };
