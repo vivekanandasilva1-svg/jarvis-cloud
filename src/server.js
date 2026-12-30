@@ -63,6 +63,7 @@ import * as gestaoRotina from './gestaoRotina.js';
 import * as gestaoFontes from './gestaoFontes.js';
 import * as gestaoLembretes from './gestaoLembretes.js';
 import { iniciarSchedulerSecretaria } from './secretaria.js';
+import { router as concienciaRouter } from './conciencia.js';
 import { iniciarCerebroMae } from './cerebroMae.js';
 import { ehErroDeCredito, creditoEsgotado, registrarFalhaCredito } from './alertaCreditos.js';
 import * as saldoIA from './saldoIA.js';
@@ -1074,6 +1075,8 @@ function sessionIdDoTenant(req, sessionId) {
   return `t${req.tenantId}:${sessionId}`;
 }
 
+app.use(concienciaRouter); // aba ConciencIA (so o dono, ver conciencia.js)
+
 app.post('/api/chat', async (req, res) => {
   const { message, sessionId, attachments } = req.body || {};
   const temAnexo = Array.isArray(attachments) && attachments.length > 0;
@@ -1638,9 +1641,16 @@ async function processarMensagemEvolution(instanciaDoWebhook, data) {
   // memoria persistente, personalidade completa). Midia do dono continua so texto por
   // enquanto (esse caminho ja tinha essa limitacao antes do auto-atendimento existir).
   if (instanciaDoWebhook === instanciaAtiva && ehNumeroAdmin) {
-    if (tipo !== 'text') return;
+    // no canal do dono: texto, audio (transcrito) e foto (comprovante, recado)
+    if (!['text', 'audio', 'image'].includes(tipo)) return;
     try {
-      const resultado = await chat(tenantId, `t${tenantId}:whatsapp-evo:${numero}`, texto, []);
+      const anexos = [];
+      if (tipo !== 'text') {
+        const midia = await evolutionApi.baixarMidiaMensagem(instanciaDoWebhook, data);
+        if (!midia?.base64) throw new Error('não consegui baixar o arquivo que você mandou.');
+        anexos.push({ kind: tipo, base64: midia.base64, mediaType: String(midia.mimetype || '').split(';')[0] });
+      }
+      const resultado = await chat(tenantId, `t${tenantId}:whatsapp-evo:${numero}`, texto, anexos);
       if (resultado.localAction) {
         lembrarEnviada(await enviarMensagemTexto(tenantId, numero, 'Isso aí envolve mexer no seu computador, e isso só funciona pelo app no próprio PC (não dá pra fazer por aqui pelo WhatsApp).'));
         return;

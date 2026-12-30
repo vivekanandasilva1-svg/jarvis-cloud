@@ -99,6 +99,8 @@ const tabBtnResultados = document.getElementById('tabBtnResultados');
 const tabInstagram = document.getElementById('tabInstagram');
 const tabBtnInstagram = document.getElementById('tabBtnInstagram');
 const tabEmpresa = document.getElementById('tabEmpresa');
+const tabConciencia = document.getElementById('tabConciencia');
+const tabBtnConciencia = document.getElementById('tabBtnConciencia');
 const tabBtnEmpresa = document.getElementById('tabBtnEmpresa');
 const tabAuto = document.getElementById('tabAuto');
 const tabFollowUp = document.getElementById('tabFollowUp');
@@ -430,6 +432,9 @@ function aplicarMenuPermitido() {
   tabBtnGeradorRelatorios.hidden = !abaLiberada('geradorRelatorios');
   tabBtnIntegracoes.hidden = !abaLiberada('integracoes');
   tabBtnCerebro.hidden = !meuCerebroLiberado;
+  // ConciencIA e pessoal: so o dono, na conta administradora ou em cliente com a aba marcada
+  tabBtnConciencia.hidden = !(meuEhDono && (meusDadosMe?.superAdmin || minhasTabsHabilitadas?.includes('conciencia')));
+  tabBtnConciencia.addEventListener('click', abrirConciencia);
   atualizarGruposMenu();
   // a aba aberta pode ter deixado de valer (trocou a visao): vai pra primeira liberada
   const ativo = document.querySelector('.nav-btn.active');
@@ -438,6 +443,8 @@ function aplicarMenuPermitido() {
     if (primeira) mudarAba(primeira.dataset.tab);
   }
 }
+
+function abrirConciencia() { mudarAba('conciencia'); }
 
 function mostrarApp() {
   loginScreen.hidden = true;
@@ -2045,6 +2052,7 @@ const CABECALHOS_ABA = {
   followUp: ['Atendimento', 'Follow Up', 'Retome automaticamente os leads que pararam de responder.'],
   aniversariantes: ['Clientes', 'Aniversariantes do mês', 'Parabéns automático, no dia, para os pacientes que fazem aniversário (integrado ao Clinicorp).'],
   escalaDentistas: ['Clientes', 'Escala dos Dentistas', 'Escala mensal de cada dentista e as vagas que restam na agenda do Clinicorp, numa planilha do Google atualizada às 12h e 18h.'],
+  conciencia: ['Pessoal', 'ConciencIA', 'Seu canal direto: finanças, lembretes e compromissos.'],
   resgateOrcamentos: ['Clientes', 'Resgate de orçamentos', 'Pacientes com orçamento aprovado inacabado ou sem iniciar, para a equipe retomar e fechar o restante.'],
   indicacoes: ['Clientes', 'Indicações', 'Pacientes que indicam, os indicados, a pesquisa de satisfação e o funil de contato da CRM de indicações.'],
   funilFollowUp: ['Clientes', 'Funil Follow Up', 'Dia 0 a Dia 5: uma tarefa por dia, com alerta de retorno programado pra cada lead.'],
@@ -2103,6 +2111,8 @@ function mudarAba(aba) {
   tabResultados.hidden = aba !== 'resultados';
   tabInstagram.hidden = aba !== 'instagram';
   tabEmpresa.hidden = aba !== 'empresa';
+  tabConciencia.hidden = aba !== 'conciencia';
+  tabBtnConciencia.classList.toggle('active', aba === 'conciencia');
   empresaAoMudarAba(aba);
   tabAuto.hidden = aba !== 'auto';
   tabFollowUp.hidden = aba !== 'followUp';
@@ -9883,7 +9893,7 @@ async function selecionarCliente(id, nome, username) {
   tabsAviso.textContent = 'Nenhuma marcada = tudo liberado (padrão). Marque só pra restringir.';
   clienteIntegracoesPainel.appendChild(tabsAviso);
 
-  const TABS_LABELS = { painel: 'Painel (Lumia/Chat)', agenda: 'Agenda', whatsapp: 'WhatsApp', crm: 'CRM', auto: 'Auto Atendimento', followUp: 'Follow Up', aniversariantes: 'Aniversariantes', gestaoGeral: 'Lumia Gestão Geral (app de gestão)', followUpInteligente: 'Follow Up Inteligente', funilFollowUp: 'Funil Follow Up', indicacoes: 'Indicações', resgateOrcamentos: 'Resgate de orçamentos', escalaDentistas: 'Escala dos Dentistas', disparos: 'Disparos', relatorios: 'Relatórios', geradorRelatorios: 'Gerador de Relatórios', integracoes: 'Integrações', instagram: 'Instagram' };
+  const TABS_LABELS = { painel: 'Painel (Lumia/Chat)', agenda: 'Agenda', whatsapp: 'WhatsApp', crm: 'CRM', auto: 'Auto Atendimento', followUp: 'Follow Up', aniversariantes: 'Aniversariantes', gestaoGeral: 'Lumia Gestão Geral (app de gestão)', followUpInteligente: 'Follow Up Inteligente', funilFollowUp: 'Funil Follow Up', indicacoes: 'Indicações', resgateOrcamentos: 'Resgate de orçamentos', escalaDentistas: 'Escala dos Dentistas', conciencia: 'ConciencIA (pessoal)', disparos: 'Disparos', relatorios: 'Relatórios', geradorRelatorios: 'Gerador de Relatórios', integracoes: 'Integrações', instagram: 'Instagram' };
   const tabsForm = document.createElement('div');
   tabsForm.className = 'cliente-form';
   const tabsCheckboxes = {};
@@ -12321,7 +12331,7 @@ document.getElementById('crmEspelharBtn').addEventListener('click', () => {
 // ---------- Ferramentas de cada colaborador (so o acesso principal edita) ----------
 const FERRAMENTAS_COLAB = [
   ['painel', 'Painel (Lumia/Chat)'], ['agenda', 'Agenda'], ['whatsapp', 'WhatsApp'], ['crm', 'CRM, Conversas, Contatos, Resultados e Origem dos leads'],
-  ['auto', 'Auto Atendimento'], ['followUp', 'Follow Up'], ['aniversariantes', 'Aniversariantes do mês'], ['gestaoGeral', 'Lumia Gestão Geral'], ['followUpInteligente', 'Follow Up Inteligente'], ['funilFollowUp', 'Funil Follow Up'], ['indicacoes', 'Indicações'], ['resgateOrcamentos', 'Resgate de orçamentos'], ['escalaDentistas', 'Escala dos Dentistas'],
+  ['auto', 'Auto Atendimento'], ['followUp', 'Follow Up'], ['aniversariantes', 'Aniversariantes do mês'], ['gestaoGeral', 'Lumia Gestão Geral'], ['followUpInteligente', 'Follow Up Inteligente'], ['funilFollowUp', 'Funil Follow Up'], ['indicacoes', 'Indicações'], ['resgateOrcamentos', 'Resgate de orçamentos'], ['escalaDentistas', 'Escala dos Dentistas'], ['conciencia', 'ConciencIA (pessoal)'],
   ['disparos', 'Disparos'], ['relatorios', 'Relatórios automáticos'], ['geradorRelatorios', 'Gerador de Relatórios'], ['integracoes', 'Integrações'], ['instagram', 'Instagram'], ['empresa', 'Minha Empresa'],
 ];
 function abrirFerramentasColab(c) {

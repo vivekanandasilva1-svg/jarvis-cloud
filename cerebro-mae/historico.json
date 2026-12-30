@@ -2556,5 +2556,13 @@
     "tipo": "melhoria",
     "titulo": "Recepção: remover número de WhatsApp exige a senha de controle",
     "conteudo": "PORQUE: ao reconectar, o número foi removido e todas as conversas foram apagadas junto (restauradas do backup). Agora só o dono remove sem a senha, e o aviso orienta usar Mostrar QR."
+  },
+  {
+    "chave": "assistente:conciencia",
+    "modulo": "assistente",
+    "data": "2026-12-30",
+    "tipo": "funcao",
+    "titulo": "Aba ConciencIA: canal pessoal com a IA",
+    "conteudo": "Aba pessoal com núcleo holográfico, conversa por texto e voz, planilha financeira (mês e ano, previsto e real, Excel) alimentada pela IA, lembretes que se repetem e alertas de risco. No WhatsApp do dono falando consigo mesmo a IA entende texto, áudio e foto; lembretes e alertas vão para o número pessoal de avisos, porque mensagem para si mesmo não toca. PORQUE: o dono quer um lugar único para organizar finanças e compromissos. PENDENTE: primeiro teste real pelo WhatsApp."
   }
 ]

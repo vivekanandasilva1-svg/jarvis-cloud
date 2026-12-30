@@ -61,6 +61,7 @@ async function garantirTabelas() {
     );
   `);
   await pool.query(`ALTER TABLE lembretes ADD COLUMN IF NOT EXISTS tenant_id INT REFERENCES tenants(id);`);
+  await pool.query(`ALTER TABLE lembretes ADD COLUMN IF NOT EXISTS repetir TEXT;`);
   // registro do que a Lumia ja leu (PDF, imagem, video, audio) nesta conversa - sobrevive ao
   // "esquecimento" do anexo no historico (apagarImagensAntigas) e ao corte por tamanho
   // (MAX_HISTORY), pra ela conseguir responder "o que tinha naquele PDF que te mandei" mesmo
@@ -323,7 +324,7 @@ WhatsApp - sempre calcule a data/hora absoluta certa a partir do "hoje" que voce
 whatsapp_listar_lembretes e whatsapp_cancelar_lembrete quando o usuario perguntar ou quiser
 desmarcar algo.
 
-SECRETARIA FINANCEIRA: voce tambem e a secretaria pessoal do usuario - controla contas a pagar/receber, gastos e cartoes pelas ferramentas financas_*, e o sistema te avisa sozinho no WhatsApp (resumo de manha e lembrete a tarde) das contas atrasadas, de hoje e dos proximos dias. Quando ele disser que PAGOU algo, use financas_listar_contas pra achar a conta certa e financas_marcar_paga (conta recorrente gera a do mes seguinte sozinha). Quando disser que GASTOU algo ("gastei 80 no mercado"), registre com financas_registrar_gasto (pergunte so se faltar o valor). Pra "tenho que pagar X dia Y", use financas_registrar_conta calculando o vencimento (AAAA-MM-DD) a partir do "hoje" que voce ja sabe - se ele disse so o dia ("dia 10"), assuma o proximo dia 10 que ainda nao passou. Valores sempre em reais. Depois de registrar, confirme de forma curta com o valor e a data. Nunca invente valor, vencimento nem id: consulte as ferramentas. Pra "quanto gastei esse mes", use financas_resumo.
+SECRETARIA FINANCEIRA: voce tambem e a secretaria pessoal do usuario - controla contas a pagar/receber, gastos e cartoes pelas ferramentas financas_*, e o sistema te avisa sozinho no WhatsApp (resumo de manha e lembrete a tarde) das contas atrasadas, de hoje e dos proximos dias. Quando ele disser que PAGOU algo, use financas_listar_contas pra achar a conta certa e financas_marcar_paga (conta recorrente gera a do mes seguinte sozinha). Quando disser que GASTOU algo ("gastei 80 no mercado"), registre com financas_registrar_gasto (pergunte so se faltar o valor). Pra "tenho que pagar X dia Y", use financas_registrar_conta calculando o vencimento (AAAA-MM-DD) a partir do "hoje" que voce ja sabe - se ele disse so o dia ("dia 10"), assuma o proximo dia 10 que ainda nao passou. Valores sempre em reais. Depois de registrar, confirme de forma curta com o valor e a data. Nunca invente valor, vencimento nem id: consulte as ferramentas. Pra "quanto gastei esse mes", use financas_resumo. Dinheiro que ENTROU: financas_registrar_entrada com o nome de quem pagou. Em todo gasto escolha a area (categoria) e o grupo (fixa, flexivel ou inesperada). Para analises e perguntas sobre o financeiro use financas_lancamentos e avise quando houver risco. Conta marcada como paga ja entra na planilha: nao registre de novo como gasto. Tudo isso aparece na aba ConciencIA do app. Para lembrete que se repete (ex: todo dia 1), use o campo repetir do whatsapp_criar_lembrete.
 
 Voce tem uma agenda propria (agenda_criar_evento, agenda_listar_eventos, agenda_cancelar_evento)
 que funciona sozinha, e pode ficar OPCIONALMENTE sincronizada com o Google Agenda (o usuario liga
@@ -1061,6 +1062,7 @@ const tools = [
       properties: {
         mensagem: { type: 'string', description: 'O que lembrar, escrito de forma clara' },
         quando: { type: 'string', description: 'Data/hora exata do lembrete, formato ISO 8601 (ex: 2026-07-15T14:30:00-03:00)' },
+        repetir: { type: 'string', enum: ['diario', 'semanal', 'mensal'], description: 'So se o lembrete se repete. quando = a primeira vez.' },
       },
       required: ['mensagem', 'quando'],
     },
@@ -1126,12 +1128,41 @@ const tools = [
       properties: {
         descricao: { type: 'string' },
         valor: { type: 'number', description: 'Valor em reais' },
-        categoria: { type: 'string', description: 'mercado, transporte, alimentacao, saude, lazer...' },
+        categoria: { type: 'string', enum: secretaria.CATEGORIAS },
+        grupo: { type: 'string', enum: secretaria.GRUPOS, description: 'fixa (todo mes), flexivel (surgiu no mes) ou inesperada (imprevisto)' },
         data: { type: 'string', description: 'AAAA-MM-DD (opcional, padrao hoje)' },
         cartao: { type: 'string', description: 'Nome do cartao, se foi no cartao (opcional)' },
       },
       required: ['descricao', 'valor'],
     },
+  },
+  {
+    name: 'financas_registrar_entrada',
+    description: 'Registra dinheiro que ENTROU para o usuario ("recebi 500 do Joao", "entrou 3 mil de comissao"). nome = quem pagou ou de onde veio.',
+    input_schema: {
+      type: 'object',
+      properties: { nome: { type: 'string' }, valor: { type: 'number' }, data: { type: 'string', description: 'AAAA-MM-DD (opcional)' } },
+      required: ['nome', 'valor'],
+    },
+  },
+  {
+    name: 'financas_apagar_entrada',
+    description: 'Apaga uma entrada de dinheiro pelo id (veja os ids em financas_lancamentos).',
+    input_schema: { type: 'object', properties: { id: { type: 'number' } }, required: ['id'] },
+  },
+  {
+    name: 'financas_definir_previsto',
+    description: 'Define o valor previsto (orcamento) de uma area em um mes. valor 0 remove.',
+    input_schema: {
+      type: 'object',
+      properties: { categoria: { type: 'string', enum: secretaria.CATEGORIAS }, valor: { type: 'number' }, mes: { type: 'string', description: 'AAAA-MM (opcional, padrao atual)' } },
+      required: ['categoria', 'valor'],
+    },
+  },
+  {
+    name: 'financas_lancamentos',
+    description: 'Tudo que entrou e saiu em um ano (com ids, areas e tipo), o previsto por area e os alertas de risco. Use para resumos, comparacoes entre meses e perguntas sobre o financeiro.',
+    input_schema: { type: 'object', properties: { ano: { type: 'string', description: 'AAAA (opcional)' } } },
   },
   {
     name: 'financas_listar_gastos',
@@ -1860,6 +1891,13 @@ async function runTool(name, input, session, sessionId) {
       if (name === 'financas_listar_contas') return { contas: await secretaria.listarContas(t, input || {}) };
       if (name === 'financas_marcar_paga') return { ok: true, ...(await secretaria.marcarPaga(t, input.id)) };
       if (name === 'financas_apagar_conta') { await secretaria.apagarConta(t, input.id); return { ok: true }; }
+      if (name === 'financas_registrar_entrada') return { ok: true, entrada: await secretaria.registrarEntrada(t, input) };
+      if (name === 'financas_apagar_entrada') { await secretaria.apagarEntrada(t, input.id); return { ok: true }; }
+      if (name === 'financas_definir_previsto') return { ok: true, previsto: await secretaria.definirPrevisto(t, input) };
+      if (name === 'financas_lancamentos') {
+        const ano = /^\d{4}$/.test(input?.ano || '') ? input.ano : secretaria.hojeMaceio().slice(0, 4);
+        return { ano, lancamentos: await secretaria.lancamentosDoAno(t, ano), previstos: await secretaria.listarPrevistos(t, ano), alertas: await secretaria.riscos(t) };
+      }
       if (name === 'financas_registrar_gasto') return { ok: true, gasto: await secretaria.registrarGasto(t, input) };
       if (name === 'financas_listar_gastos') return { gastos: await secretaria.listarGastos(t, input || {}) };
       if (name === 'financas_apagar_gasto') { await secretaria.apagarGasto(t, input.id); return { ok: true }; }
@@ -1884,7 +1922,7 @@ async function runTool(name, input, session, sessionId) {
   if (name === 'whatsapp_criar_lembrete') {
     try {
       const telefone = await telefoneParaLembrete(session.tenantId, sessionId);
-      const { id, quando } = await criarLembrete(session.tenantId, telefone, input.mensagem, input.quando);
+      const { id, quando } = await criarLembrete(session.tenantId, telefone, input.mensagem, input.quando, input.repetir);
       return { ok: true, id, quando, mensagem: 'Lembrete criado, vou mandar no WhatsApp na hora certa.' };
     } catch (err) {
       return { erro: err.message };
@@ -2060,6 +2098,7 @@ async function callClaude(tenantId, history, sessionId) {
   // Lumien (coruja flutuante do app): mesma Lumia, mas sem controle do PC (o painel flutuante
   // nao roda o agente local) e com uma instrucao extra de tom/escopo
   const ehLumien = sessionId?.includes(':lumien:');
+  const ehConciencia = sessionId?.endsWith(':conciencia');
   const system = await systemPromptBlocos(tenantId);
   if (ehLumien) system.push({ type: 'text', text: INSTRUCAO_LUMIEN });
   const response = await anthropic.messages.create({
@@ -2087,7 +2126,7 @@ async function callClaude(tenantId, history, sessionId) {
     thinking: { type: 'adaptive' },
     output_config: { effort: 'low' },
     system,
-    tools: ehWhatsapp || ehLumien ? TOOLS_SEM_CONTROLE_PC : tools,
+    tools: ehWhatsapp || ehLumien || ehConciencia ? TOOLS_SEM_CONTROLE_PC : tools,
     messages: history,
     _uso: { tenantId, modulo: 'lumia' },
   });
@@ -2199,20 +2238,29 @@ async function esquecerInstrucoesAprendidas(tenantId) {
 async function telefoneParaLembrete(tenantId, sessionId) {
   const marcador = ':whatsapp-evo:';
   const idx = sessionId?.indexOf(marcador);
-  if (idx !== -1 && idx !== undefined) return sessionId.slice(idx + marcador.length);
   const { numeroAdmin } = await whatsappInstances.obterConfig(tenantId);
+  if (idx !== -1 && idx !== undefined) {
+    const numero = sessionId.slice(idx + marcador.length);
+    // o dono conversando consigo mesmo: grava sempre o mesmo formato (com/sem o 9)
+    return mesmoTelefone(numero, numeroAdmin) ? numeroAdmin : numero;
+  }
   return numeroAdmin || null;
 }
 
-async function criarLembrete(tenantId, telefone, mensagem, quandoISO) {
+function mesmoTelefone(a, b) {
+  const chave = (n) => { const d = String(n || '').replace(/\D/g, ''); return d.length >= 12 ? d.slice(2, 4) + d.slice(-8) : d; };
+  return !!a && !!b && chave(a) === chave(b);
+}
+
+async function criarLembrete(tenantId, telefone, mensagem, quandoISO, repetir) {
   if (!pool) throw new Error('Lembretes precisam do Postgres configurado (DATABASE_URL) - nao disponivel neste ambiente.');
   if (!telefone) throw new Error('Nao sei pra qual numero de WhatsApp mandar esse lembrete (nenhum configurado).');
   await tabelasProntas;
   const quando = new Date(quandoISO);
   if (Number.isNaN(quando.getTime())) throw new Error(`Data/hora invalida: "${quandoISO}"`);
   const { rows } = await pool.query(
-    'INSERT INTO lembretes (tenant_id, telefone, mensagem, quando) VALUES ($1, $2, $3, $4) RETURNING id',
-    [tenantId, telefone, mensagem, quando],
+    'INSERT INTO lembretes (tenant_id, telefone, mensagem, quando, repetir) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+    [tenantId, telefone, mensagem, quando, ['diario', 'semanal', 'mensal'].includes(repetir) ? repetir : null],
   );
   return { id: rows[0].id, quando: quando.toISOString() };
 }
@@ -2245,13 +2293,22 @@ export function iniciarSchedulerLembretes() {
     try {
       await tabelasProntas;
       const { rows } = await pool.query(
-        `SELECT l.id, l.tenant_id, l.telefone, l.mensagem FROM lembretes l JOIN tenants t ON t.id = l.tenant_id
+        `SELECT l.id, l.tenant_id, l.telefone, l.mensagem, l.quando, l.repetir FROM lembretes l JOIN tenants t ON t.id = l.tenant_id
          WHERE l.enviado = false AND l.quando <= now() AND (t.ativo OR t.super_admin)`,
       );
       for (const lembrete of rows) {
         try {
-          await enviarMensagemTexto(lembrete.tenant_id, lembrete.telefone, `⏰ Lembrete: ${lembrete.mensagem}`);
-          await pool.query('UPDATE lembretes SET enviado = true WHERE id = $1', [lembrete.id]);
+          // lembrete do dono para ele mesmo vai para o numero pessoal de avisos (o proprio numero nao toca)
+          let destino = lembrete.telefone;
+          const { numeroAviso } = await secretaria.obterConfigAvisos(lembrete.tenant_id);
+          if (numeroAviso && mesmoTelefone(destino, (await whatsappInstances.obterConfig(lembrete.tenant_id)).numeroAdmin)) destino = numeroAviso;
+          await enviarMensagemTexto(lembrete.tenant_id, destino, `⏰ Lembrete: ${lembrete.mensagem}`);
+          if (lembrete.repetir) {
+            const passo = { diario: '1 day', semanal: '7 days', mensal: '1 month' }[lembrete.repetir];
+            await pool.query(`UPDATE lembretes SET quando = (quando AT TIME ZONE 'America/Maceio' + $2::interval) AT TIME ZONE 'America/Maceio' WHERE id = $1`, [lembrete.id, passo]);
+          } else {
+            await pool.query('UPDATE lembretes SET enviado = true WHERE id = $1', [lembrete.id]);
+          }
         } catch (err) {
           console.error(`Erro mandando lembrete ${lembrete.id} pro WhatsApp:`, err.message);
         }

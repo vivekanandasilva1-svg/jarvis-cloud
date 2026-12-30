@@ -59,6 +59,29 @@ async function garantirTabelas() {
       ultimo_aviso_tarde_data DATE
     );
   `);
+  // ConciencIA: tipo de despesa (fixa/flexivel/inesperada), entradas de dinheiro, previsto do mes e numero que recebe os avisos
+  await pool.query(`ALTER TABLE sec_gastos ADD COLUMN IF NOT EXISTS grupo TEXT`);
+  await pool.query(`ALTER TABLE sec_config ADD COLUMN IF NOT EXISTS numero_aviso TEXT`);
+  await pool.query(`ALTER TABLE sec_config ADD COLUMN IF NOT EXISTS ultimo_risco TEXT`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS sec_entradas (
+      id SERIAL PRIMARY KEY,
+      tenant_id INT NOT NULL REFERENCES tenants(id),
+      nome TEXT NOT NULL,
+      valor NUMERIC(14,2) NOT NULL,
+      data DATE NOT NULL,
+      criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS sec_previstos (
+      tenant_id INT NOT NULL REFERENCES tenants(id),
+      mes TEXT NOT NULL,
+      categoria TEXT NOT NULL,
+      valor NUMERIC(14,2) NOT NULL,
+      PRIMARY KEY (tenant_id, mes, categoria)
+    );
+  `);
   await pool.query(`CREATE INDEX IF NOT EXISTS sec_contas_tenant_idx ON sec_contas (tenant_id, status, vencimento);`);
   await pool.query(`CREATE INDEX IF NOT EXISTS sec_gastos_tenant_idx ON sec_gastos (tenant_id, data);`);
 }
@@ -111,6 +134,106 @@ async function resolverCartao(tenantId, nome) {
   const { rows } = await pool.query('SELECT id, nome FROM sec_cartoes WHERE tenant_id = $1 AND lower(nome) LIKE $2 ORDER BY id LIMIT 1', [tenantId, `%${String(nome).toLowerCase().trim()}%`]);
   if (!rows[0]) throw new Error(`Nao achei nenhum cartao chamado "${nome}" - cadastre antes com financas_salvar_cartao.`);
   return rows[0];
+}
+
+// areas da planilha pessoal do dono
+export const CATEGORIAS = ['Moradia', 'Alimentação', 'Transporte', 'Comunicação', 'Saúde', 'Educação', 'Lazer', 'Vestuário', 'Pet', 'Artigos Residenciais', 'Financeiro', 'Investimentos', 'Outros'];
+export const GRUPOS = ['fixa', 'flexivel', 'inesperada'];
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const APELIDOS = { mercado: 'Alimentação', supermercado: 'Alimentação', restaurante: 'Alimentação', comida: 'Alimentação', combustivel: 'Transporte', gasolina: 'Transporte', etanol: 'Transporte', uber: 'Transporte', aluguel: 'Moradia', energia: 'Moradia', agua: 'Moradia', casa: 'Moradia', internet: 'Comunicação', celular: 'Comunicação', farmacia: 'Saúde', academia: 'Saúde', faculdade: 'Educação', curso: 'Educação', roupa: 'Vestuário', cartao: 'Financeiro', emprestimo: 'Financeiro' };
+export function areaDe(categoria) {
+  const c = semAcento(categoria);
+  return CATEGORIAS.find((x) => semAcento(x) === c) || APELIDOS[c] || 'Outros';
+}
+
+// ---------- entradas, previsto e planilha ----------
+
+export async function registrarEntrada(tenantId, { nome, valor, data }) {
+  if (!pool) throw new Error('A secretaria precisa do Postgres configurado.');
+  if (!nome || !String(nome).trim()) throw new Error('Falta o nome de quem pagou ou a origem do dinheiro.');
+  await tabelasProntas;
+  const { rows } = await pool.query(
+    `INSERT INTO sec_entradas (tenant_id, nome, valor, data) VALUES ($1, $2, $3, $4) RETURNING id, nome, valor::float8 AS valor, to_char(data, 'YYYY-MM-DD') AS data`,
+    [tenantId, String(nome).trim(), validarValor(valor), data ? validarData(data, 'Data') : hojeMaceio()],
+  );
+  return rows[0];
+}
+
+export async function apagarEntrada(tenantId, id) {
+  await tabelasProntas;
+  const { rowCount } = await pool.query('DELETE FROM sec_entradas WHERE id = $1 AND tenant_id = $2', [id, tenantId]);
+  if (!rowCount) throw new Error(`Nao achei nenhuma entrada com id ${id}.`);
+}
+
+export async function definirPrevisto(tenantId, { mes, categoria, valor }) {
+  const m = mes || hojeMaceio().slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(m)) throw new Error('mes invalido - use AAAA-MM.');
+  const area = areaDe(categoria);
+  await tabelasProntas;
+  if (!Number(valor)) {
+    await pool.query('DELETE FROM sec_previstos WHERE tenant_id = $1 AND mes = $2 AND categoria = $3', [tenantId, m, area]);
+    return { mes: m, categoria: area, valor: 0 };
+  }
+  const v = validarValor(valor);
+  await pool.query('INSERT INTO sec_previstos (tenant_id, mes, categoria, valor) VALUES ($1, $2, $3, $4) ON CONFLICT (tenant_id, mes, categoria) DO UPDATE SET valor = $4', [tenantId, m, area, v]);
+  return { mes: m, categoria: area, valor: v };
+}
+
+export async function listarPrevistos(tenantId, ano) {
+  await tabelasProntas;
+  const { rows } = await pool.query('SELECT mes, categoria, valor::float8 AS valor FROM sec_previstos WHERE tenant_id = $1 AND mes LIKE $2', [tenantId, `${ano}-%`]);
+  return rows;
+}
+
+// tudo que entrou e saiu no ano: gastos, entradas e contas baixadas (paga = saida, recebida = entrada)
+export async function lancamentosDoAno(tenantId, ano) {
+  await tabelasProntas;
+  const { rows } = await pool.query(
+    `SELECT * FROM (
+       SELECT 'gasto' AS origem, 'saida' AS tipo, id, descricao, valor::float8 AS valor, to_char(data, 'YYYY-MM-DD') AS data, categoria, grupo FROM sec_gastos WHERE tenant_id = $1
+       UNION ALL
+       SELECT 'entrada', 'entrada', id, nome, valor::float8, to_char(data, 'YYYY-MM-DD'), NULL, NULL FROM sec_entradas WHERE tenant_id = $1
+       UNION ALL
+       SELECT 'conta', CASE WHEN tipo = 'receber' THEN 'entrada' ELSE 'saida' END, id, descricao, valor::float8, to_char(pago_em AT TIME ZONE 'America/Maceio', 'YYYY-MM-DD'), categoria, CASE WHEN recorrente_mensal THEN 'fixa' ELSE 'flexivel' END FROM sec_contas WHERE tenant_id = $1 AND status = 'pago'
+     ) t WHERE data LIKE $2 ORDER BY data, id`,
+    [tenantId, `${ano}-%`],
+  );
+  return rows.map((r) => (r.tipo === 'saida' ? { ...r, categoria: areaDe(r.categoria), grupo: r.grupo || 'flexivel' } : { ...r, categoria: null, grupo: null }));
+}
+
+// alertas de risco do mes: saiu mais do que entrou e areas acima do previsto
+export async function riscos(tenantId) {
+  const mes = hojeMaceio().slice(0, 7);
+  const doMes = (await lancamentosDoAno(tenantId, mes.slice(0, 4))).filter((l) => l.data.startsWith(mes));
+  const soma = (f) => doMes.filter(f).reduce((s, l) => s + l.valor, 0);
+  const entrou = soma((l) => l.tipo === 'entrada');
+  const saiu = soma((l) => l.tipo === 'saida');
+  const alertas = [];
+  if (entrou > 0 && saiu > entrou) alertas.push(`Este mês já saiu ${brl(saiu)} e entrou ${brl(entrou)}: faltam ${brl(saiu - entrou)}.`);
+  for (const p of await listarPrevistos(tenantId, mes.slice(0, 4))) {
+    if (p.mes !== mes) continue;
+    const real = soma((l) => l.tipo === 'saida' && l.categoria === p.categoria);
+    if (real > p.valor) alertas.push(`${p.categoria} passou do previsto: ${brl(real)} de ${brl(p.valor)}.`);
+  }
+  return alertas;
+}
+
+export async function obterConfigAvisos(tenantId) {
+  await tabelasProntas;
+  await pool.query('INSERT INTO sec_config (tenant_id) VALUES ($1) ON CONFLICT (tenant_id) DO NOTHING', [tenantId]);
+  const { rows: [c] } = await pool.query('SELECT avisos_ativos, numero_aviso FROM sec_config WHERE tenant_id = $1', [tenantId]);
+  return { avisosAtivos: c.avisos_ativos, numeroAviso: c.numero_aviso || '' };
+}
+
+export async function salvarConfigAvisos(tenantId, { avisosAtivos, numeroAviso }) {
+  await obterConfigAvisos(tenantId);
+  if (numeroAviso !== undefined) {
+    const n = String(numeroAviso).replace(/\D/g, '');
+    if (n && (n.length < 12 || n.length > 13)) throw new Error('Informe o número com 55 e o DDD (ex.: 5582999990000).');
+    await pool.query('UPDATE sec_config SET numero_aviso = $2 WHERE tenant_id = $1', [tenantId, n || null]);
+  }
+  if (avisosAtivos !== undefined) await pool.query('UPDATE sec_config SET avisos_ativos = $2 WHERE tenant_id = $1', [tenantId, !!avisosAtivos]);
+  return obterConfigAvisos(tenantId);
 }
 
 // ---------- contas ----------
@@ -170,15 +293,15 @@ export async function apagarConta(tenantId, id) {
 
 // ---------- gastos ----------
 
-export async function registrarGasto(tenantId, { descricao, valor, categoria, data, cartao }) {
+export async function registrarGasto(tenantId, { descricao, valor, categoria, data, cartao, grupo }) {
   if (!pool) throw new Error('A secretaria precisa do Postgres configurado.');
   if (!descricao || !String(descricao).trim()) throw new Error('Falta a descricao do gasto.');
   await tabelasProntas;
   const c = await resolverCartao(tenantId, cartao);
   const { rows } = await pool.query(
-    `INSERT INTO sec_gastos (tenant_id, descricao, valor, categoria, data, cartao_id) VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO sec_gastos (tenant_id, descricao, valor, categoria, data, cartao_id, grupo) VALUES ($1, $2, $3, $4, $5, $6, $7)
      RETURNING id, descricao, valor::float8 AS valor, categoria, to_char(data, 'YYYY-MM-DD') AS data, cartao_id`,
-    [tenantId, String(descricao).trim(), validarValor(valor), categoria || null, data ? validarData(data, 'Data') : hojeMaceio(), c?.id || null],
+    [tenantId, String(descricao).trim(), validarValor(valor), categoria || null, data ? validarData(data, 'Data') : hojeMaceio(), c?.id || null, GRUPOS.includes(grupo) ? grupo : 'flexivel'],
   );
   return { ...rows[0], cartao: c?.nome || null };
 }
@@ -335,30 +458,39 @@ async function checarAvisos() {
     const agora = new Date();
     const hora = agora.toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit', hour12: false });
     const hoje = hojeMaceio();
-    const { rows: tenantsComConta } = await pool.query(`SELECT DISTINCT c.tenant_id FROM sec_contas c JOIN tenants t ON t.id = c.tenant_id WHERE c.status = 'pendente' AND (t.ativo OR t.super_admin)`);
+    const { rows: tenantsComConta } = await pool.query(`SELECT DISTINCT c.tenant_id FROM (SELECT tenant_id FROM sec_contas WHERE status = 'pendente' UNION SELECT tenant_id FROM sec_gastos UNION SELECT tenant_id FROM sec_previstos) c JOIN tenants t ON t.id = c.tenant_id WHERE (t.ativo OR t.super_admin)`);
     for (const { tenant_id: tenantId } of tenantsComConta) {
       try {
         await pool.query('INSERT INTO sec_config (tenant_id) VALUES ($1) ON CONFLICT (tenant_id) DO NOTHING', [tenantId]);
         const { rows: [cfg] } = await pool.query(
-          `SELECT avisos_ativos, hora_resumo, hora_aviso_tarde, to_char(ultimo_resumo_data, 'YYYY-MM-DD') AS resumo, to_char(ultimo_aviso_tarde_data, 'YYYY-MM-DD') AS tarde FROM sec_config WHERE tenant_id = $1`,
+          `SELECT avisos_ativos, hora_resumo, hora_aviso_tarde, to_char(ultimo_resumo_data, 'YYYY-MM-DD') AS resumo, to_char(ultimo_aviso_tarde_data, 'YYYY-MM-DD') AS tarde, numero_aviso, ultimo_risco FROM sec_config WHERE tenant_id = $1`,
           [tenantId],
         );
         if (!cfg.avisos_ativos) continue;
-        const { numeroAdmin } = await whatsappInstances.obterConfig(tenantId);
-        if (!numeroAdmin) continue;
+        const destino = cfg.numero_aviso || (await whatsappInstances.obterConfig(tenantId)).numeroAdmin;
+        if (!destino) continue;
+
+        // risco: avisa uma vez por situacao nova, so em horario comercial
+        if (hora >= '08:00' && hora < '20:00') {
+          const alertas = await riscos(tenantId);
+          // a assinatura ignora os valores: so avisa de novo quando muda o tipo de risco ou o mes
+          const marca = alertas.length ? `${hoje.slice(0, 7)}|${alertas.map((a) => a.replace(/R\$\s?[\d.,]+/g, '')).join('|')}` : '';
+          if (marca && marca !== cfg.ultimo_risco) await enviarMensagemTexto(tenantId, destino, `⚠️ ConciencIA - atenção:\n${alertas.map((a) => `• ${a}`).join('\n')}`);
+          if (marca !== (cfg.ultimo_risco || '')) await pool.query('UPDATE sec_config SET ultimo_risco = $2 WHERE tenant_id = $1', [tenantId, marca]);
+        }
 
         // resumo da manha: atrasadas + hoje + proximos 3 dias. Marca o dia como feito mesmo se nao
         // havia nada, pra nao ficar reconsultando; vale ate o fim do dia (se o servidor ficou fora
         // do ar as 8h, manda assim que voltar)
         if (hora >= cfg.hora_resumo && cfg.resumo !== hoje) {
           const texto = await textoDeAvisos(tenantId, { diasAFrente: 3, titulo: '☀️ Bom dia! Seu resumo financeiro:' });
-          if (texto) await enviarMensagemTexto(tenantId, numeroAdmin, texto);
+          if (texto) await enviarMensagemTexto(tenantId, destino, texto);
           await pool.query('UPDATE sec_config SET ultimo_resumo_data = $2 WHERE tenant_id = $1', [tenantId, hoje]);
         }
         // aviso da tarde: so o que ainda esta atrasado ou vence HOJE e continua pendente
-        if (hora >= cfg.hora_aviso_tarde && hora < '21:00' && cfg.tarde !== hoje) {
+        if (hora >= cfg.hora_aviso_tarde && hora < '20:00' && cfg.tarde !== hoje) {
           const texto = await textoDeAvisos(tenantId, { diasAFrente: 0, titulo: '🔔 Lembrete: ainda tem conta pendente pra hoje:' });
-          if (texto) await enviarMensagemTexto(tenantId, numeroAdmin, texto);
+          if (texto) await enviarMensagemTexto(tenantId, destino, texto);
           await pool.query('UPDATE sec_config SET ultimo_aviso_tarde_data = $2 WHERE tenant_id = $1', [tenantId, hoje]);
         }
       } catch (err) {
