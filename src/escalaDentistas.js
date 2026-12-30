@@ -11,12 +11,13 @@ import { tabelasProntas as tenantsProntos } from './tenants.js';
 import * as clinicorp from './clinicorp.js';
 import * as sheets from './googleSheets.js';
 import { estaConectado as googleConectado } from './googleAuth.js';
+import { lerAbaEscala, calcularMes, mesDaAba } from './escalaClinica.js';
 
 // ---------- periodo e layout da planilha ----------
 const MES_INICIO = { ano: 2026, mes: 12 };
 const QTD_MESES = 13; // dez/2026 a dez/2027
 const MAX_DENT = 15; // linhas reservadas por bloco
-const HORARIOS_ATUALIZACAO = ['12:00', '18:00'];
+const HORARIOS_ATUALIZACAO = ['07:00', '12:00', '18:00'];
 const DUR_PADRAO = 30;
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -127,14 +128,16 @@ async function garantirTabela() {
       atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
     );
   `);
+  // planilha de escala da propria clinica (so leitura) e o ultimo painel de vagas calculado
+  await pool.query('ALTER TABLE escala_dentistas_config ADD COLUMN IF NOT EXISTS fonte_id TEXT, ADD COLUMN IF NOT EXISTS fonte_url TEXT, ADD COLUMN IF NOT EXISTS painel JSONB');
 }
 const tabelaPronta = garantirTabela().catch((err) => console.error('Erro criando tabela escala_dentistas_config:', err.message));
 
 async function obterConfig(tenantId) {
   await tabelaPronta;
-  const { rows } = await pool.query('SELECT planilha_id, planilha_url, ativo, ultima_sync FROM escala_dentistas_config WHERE tenant_id = $1', [tenantId]);
+  const { rows } = await pool.query('SELECT planilha_id, planilha_url, ativo, ultima_sync, fonte_id, fonte_url, painel FROM escala_dentistas_config WHERE tenant_id = $1', [tenantId]);
   const r = rows[0];
-  return r ? { planilhaId: r.planilha_id, planilhaUrl: r.planilha_url, ativo: r.ativo, ultimaSync: r.ultima_sync } : { planilhaId: null, planilhaUrl: null, ativo: true, ultimaSync: null };
+  return r ? { fonteId: r.fonte_id, fonteUrl: r.fonte_url, painel: r.painel, planilhaId: r.planilha_id, planilhaUrl: r.planilha_url, ativo: r.ativo, ultimaSync: r.ultima_sync } : { planilhaId: null, planilhaUrl: null, ativo: true, ultimaSync: null };
 }
 
 async function salvarPlanilha(tenantId, id, url) {
@@ -353,12 +356,63 @@ export async function vincularPlanilha(tenantId, url) {
   return { planilhaId: id, planilhaUrl: meta.spreadsheetUrl };
 }
 
-// ---------- atualizacao (12h / 18h / botao) ----------
+// ---------- painel de vagas a partir da planilha da clinica ----------
+// se a clinica ligou uma conta so para a escala, a leitura usa ela; senao, a conta principal
+const contaDaEscala = async (tenantId) => ((await googleConectado(tenantId, 'escala')) ? 'escala' : 'principal');
+export async function definirFonte(tenantId, url) {
+  const conta = await contaDaEscala(tenantId);
+  if (!(await googleConectado(tenantId, conta))) throw new Error('Conecte a conta Google da planilha primeiro.');
+  const id = sheets.idDaPlanilha(String(url || '').trim());
+  if (!id) throw new Error('Cole o link da planilha de escala.');
+  try { await sheets.metadados(tenantId, id, conta); } catch (err) {
+    throw new Error(`Não consegui abrir essa planilha: conecte aqui a conta Google dona dela, ou compartilhe-a com a conta já conectada. (${err.message})`);
+  }
+  await tabelaPronta;
+  await pool.query(
+    `INSERT INTO escala_dentistas_config (tenant_id, fonte_id, fonte_url) VALUES ($1,$2,$3)
+     ON CONFLICT (tenant_id) DO UPDATE SET fonte_id = $2, fonte_url = $3, painel = NULL, ultima_sync = NULL, atualizado_em = now()`,
+    [tenantId, id, `https://docs.google.com/spreadsheets/d/${id}/edit`],
+  );
+}
+
+async function atualizarPainel(tenantId, config, motivo) {
+  const agora = agoraMaceio();
+  const atual = agora.ano * 100 + agora.mes;
+  const conta = await contaDaEscala(tenantId);
+  const meta = await sheets.metadados(tenantId, config.fonteId, conta);
+  const abas = (meta.sheets || []).map((s) => ({ titulo: s.properties.title, ...mesDaAba(s.properties.title) }))
+    .filter((a) => a.ano && a.ano * 100 + a.mes >= atual).sort((a, b) => a.ano - b.ano || a.mes - b.mes);
+  if (!abas.length) throw new Error('A planilha não tem aba de mês atual ou futuro (ex.: "Janeiro 2027").');
+  const valores = await sheets.lerVarios(tenantId, config.fonteId, abas.map((a) => `${q(a.titulo)}!A1:AM60`), conta);
+  const comEscala = abas.map((a, i) => ({ ...a, escala: lerAbaEscala(valores[i] || []) }))
+    .filter((a) => a.escala?.dentistas.some((d) => Object.keys(d.dias).length)).slice(0, 3);
+  const profissionais = comEscala.length ? await profissionaisClinicorp(tenantId) : [];
+  // meses que ja passaram ficam com o ultimo valor calculado
+  const meses = (config.painel?.meses || []).filter((m) => m.ano * 100 + m.mes < atual).slice(-12);
+  for (const a of comEscala) {
+    const dias = new Date(Date.UTC(a.ano, a.mes, 0)).getUTCDate();
+    const agendamentos = await consulta(() => clinicorp.listAppointments(tenantId, { from: iso(a.ano, a.mes, 1), to: iso(a.ano, a.mes, dias) }));
+    meses.push(calcularMes({ ano: a.ano, mes: a.mes, escala: a.escala, agendamentos, profissionais }));
+  }
+  await pool.query('UPDATE escala_dentistas_config SET painel = $2 WHERE tenant_id = $1', [tenantId, JSON.stringify({ quando: new Date().toISOString(), meses })]);
+  const info = { quando: new Date().toISOString(), ok: true, motivo, meses: comEscala.length, dentistas: new Set(meses.flatMap((m) => m.dentistas.map((d) => d.nome))).size, avisos: comEscala.length ? [] : ['Nenhum mês com dentista marcado na planilha.'] };
+  await salvarSync(tenantId, info);
+  return info;
+}
+
+// ---------- atualizacao (07h / 12h / 18h / botao) ----------
 const rodando = new Set();
 
 export async function atualizar(tenantId, { motivo = 'manual' } = {}) {
   if (rodando.has(tenantId)) throw new Error('Já existe uma atualização em andamento - aguarde terminar.');
   const config = await obterConfig(tenantId);
+  if (config.fonteId) {
+    rodando.add(tenantId);
+    try { return await atualizarPainel(tenantId, config, motivo); } catch (err) {
+      await salvarSync(tenantId, { quando: new Date().toISOString(), ok: false, motivo, erro: err.message }).catch(() => {});
+      throw err;
+    } finally { rodando.delete(tenantId); }
+  }
   if (!config.planilhaId) throw new Error('Nenhuma planilha configurada.');
   rodando.add(tenantId);
   const inicio = Date.now();
@@ -521,7 +575,7 @@ export function iniciarSchedulerEscalaDentistas() {
       const marco = new Date(`${agora.data}T${vencido}:00-03:00`).getTime();
       const { rows } = await pool.query(
         `SELECT c.tenant_id, c.ultima_sync FROM escala_dentistas_config c JOIN tenants t ON t.id = c.tenant_id
-         WHERE c.ativo = true AND c.planilha_id IS NOT NULL AND (t.ativo OR t.super_admin)`,
+         WHERE c.ativo = true AND (c.planilha_id IS NOT NULL OR c.fonte_id IS NOT NULL) AND (t.ativo OR t.super_admin)`,
       );
       for (const r of rows) {
         const ultima = r.ultima_sync?.quando ? new Date(r.ultima_sync.quando).getTime() : 0;
@@ -547,7 +601,13 @@ const erro = (res, err) => res.status(err.status || 400).json({ erro: err.messag
 router.get('/api/escala-dentistas/status', async (req, res) => {
   try {
     const config = await obterConfig(req.tenantId);
-    res.json({ ...config, googleConectado: await googleConectado(req.tenantId), emAndamento: rodando.has(req.tenantId), horarios: HORARIOS_ATUALIZACAO, periodo: 'dez/2026 a dez/2027' });
+    res.json({ ...config, contaEscala: await googleConectado(req.tenantId, 'escala'), googleConectado: await googleConectado(req.tenantId), emAndamento: rodando.has(req.tenantId), horarios: HORARIOS_ATUALIZACAO, periodo: 'dez/2026 a dez/2027' });
+  } catch (err) { erro(res, err); }
+});
+router.post('/api/escala-dentistas/fonte', async (req, res) => {
+  try {
+    await definirFonte(req.tenantId, req.body?.url);
+    res.json({ ok: true, ...(await atualizar(req.tenantId, { motivo: 'primeira' })) });
   } catch (err) { erro(res, err); }
 });
 router.post('/api/escala-dentistas/criar', async (req, res) => {

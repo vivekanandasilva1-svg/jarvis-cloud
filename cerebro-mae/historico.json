@@ -2572,5 +2572,13 @@
     "tipo": "correcao",
     "titulo": "Escala dos Dentistas: \"Atualizar agora\" usa a cota manual do Clinicorp",
     "conteudo": "PORQUE: o botão era tratado como rotina automática e era adiado pelo limite de consultas por hora; a aba Dentistas também ficava vazia se a lista não viesse na criação. Agora só o 12h/18h é automático (com prioridade) e a lista é preenchida na atualização. PENDENTE: preencher os horários de cada dentista (bloco ESCALA) para calcular as vagas."
+  },
+  {
+    "chave": "escala-dentistas:painel-vagas-pela-escala-da-clinica",
+    "modulo": "auto-atendimento",
+    "data": "2026-12-30",
+    "tipo": "melhoria",
+    "titulo": "Painel de vagas pela escala da própria clínica",
+    "conteudo": "A aba lê a planilha de escala que a clínica preenche (T/M/M2), cruza com o Clinicorp e mostra vagas de 1 hora (8 por dia, seg a sex) por dentista, dia, semana e mês, e cadeiras cheias/ociosas. Atualiza 07h, 12h e 18h. Conta Google separada, opcional, só para ler a escala. Pendente: dono conectar a conta da planilha."
   }
 ]

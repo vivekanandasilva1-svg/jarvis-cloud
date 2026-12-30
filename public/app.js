@@ -2051,7 +2051,7 @@ const CABECALHOS_ABA = {
   disparos: ['Automação', 'Disparos', 'Campanhas de mensagens no WhatsApp: listas, programação, anexos, relatório e IA.'],
   followUp: ['Atendimento', 'Follow Up', 'Retome automaticamente os leads que pararam de responder.'],
   aniversariantes: ['Clientes', 'Aniversariantes do mês', 'Parabéns automático, no dia, para os pacientes que fazem aniversário (integrado ao Clinicorp).'],
-  escalaDentistas: ['Clientes', 'Escala dos Dentistas', 'Escala mensal de cada dentista e as vagas que restam na agenda do Clinicorp, numa planilha do Google atualizada às 12h e 18h.'],
+  escalaDentistas: ['Clientes', 'Escala dos Dentistas', 'Vagas preenchidas e livres por dentista, dia, semana e mês, e o uso das cadeiras, pela escala da clínica e a agenda do Clinicorp'],
   conciencia: ['Pessoal', 'ConciencIA', 'Seu canal direto: finanças, lembretes e compromissos.'],
   resgateOrcamentos: ['Clientes', 'Resgate de orçamentos', 'Pacientes com orçamento aprovado inacabado ou sem iniciar, para a equipe retomar e fechar o restante.'],
   indicacoes: ['Clientes', 'Indicações', 'Pacientes que indicam, os indicados, a pesquisa de satisfação e o funil de contato da CRM de indicações.'],
@@ -14323,8 +14323,9 @@ async function edCarregar() {
   try {
     const s = await edChamar('/api/escala-dentistas/status');
     edEls.edGoogleAviso.hidden = !!s.googleConectado;
-    const tem = !!s.planilhaId && !edTrocando;
-    edEls.edSemPlanilha.hidden = tem || !s.googleConectado;
+    edPainelMostrar(s);
+    const tem = !!s.planilhaId && !edTrocando && !s.fonteId;
+    edEls.edSemPlanilha.hidden = tem || !s.googleConectado || !!s.fonteId;
     edEls.edComPlanilha.hidden = !tem;
     if (s.planilhaUrl) edEls.edAbrir.href = s.planilhaUrl;
     edEls.edAtivo.checked = s.ativo !== false;
@@ -14335,11 +14336,77 @@ async function edCarregar() {
     for (const a of (u && u.avisos) || []) { const li = document.createElement('li'); li.textContent = a; edEls.edAvisos.appendChild(li); }
   } catch (err) { edErro(`Não consegui carregar: ${err.message}`); }
 }
+let edPainelDados = null;
+function edPainelMostrar(s) {
+  const g = (id) => document.getElementById(id);
+  g('edFonteBox').hidden = !!s.fonteId || (!s.googleConectado && !s.contaEscala);
+  g('edContaConectar').textContent = s.contaEscala ? 'Trocar a conta Google da planilha de escala' : 'Conectar a conta Google da planilha de escala';
+  g('edContaInfo').textContent = s.contaEscala ? 'Conta da planilha de escala: conectada.' : 'Use quando a planilha é de outro e-mail. A conexão da Agenda continua como está.';
+  g('edPainelBox').hidden = !s.fonteId && !s.painel;
+  if (s.fonteUrl) g('edFonteAbrir').href = s.fonteUrl;
+  g('edFonteAbrir').hidden = !s.fonteUrl;
+  g('edPainelAtualizar').hidden = !s.fonteId;
+  edPainelDados = s.painel || null;
+  const u = s.ultimaSync;
+  g('edPainelQuando').textContent = u && !u.ok ? `Última tentativa falhou: ${u.erro}` : edPainelDados ? `Calculado em ${edDataHora(edPainelDados.quando)}` : 'Ainda não calculou';
+  const sel = g('edMes');
+  const meses = edPainelDados?.meses || [];
+  const antes = sel.value;
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Maceio' }).slice(0, 7);
+  sel.innerHTML = '';
+  for (const m of meses) sel.add(new Option(m.nome, m.chave));
+  sel.value = meses.some((m) => m.chave === antes) ? antes : (meses.find((m) => m.chave >= hoje) || meses[meses.length - 1])?.chave || '';
+  sel.hidden = !meses.length;
+  edPainelDesenhar();
+}
+function edPainelDesenhar() {
+  const alvo = document.getElementById('edPainel');
+  alvo.innerHTML = '';
+  const m = (edPainelDados?.meses || []).find((x) => x.chave === document.getElementById('edMes').value);
+  if (!m) return;
+  const el = (tag, texto, pai, css) => { const e = document.createElement(tag); if (texto !== null) e.textContent = texto; if (css) e.style.cssText = css; pai.appendChild(e); return e; };
+  const tabela = (titulo, cab, linhas) => {
+    el('h4', titulo, alvo, 'margin:18px 0 6px');
+    const wrap = el('div', null, alvo, 'overflow-x:auto');
+    const t = el('table', null, wrap, 'width:100%;border-collapse:collapse;font-size:13px');
+    const tr = el('tr', null, t);
+    cab.forEach((c, i) => el('th', c, tr, `padding:5px;text-align:${i ? 'center' : 'left'};border-bottom:1px solid currentColor`));
+    for (const l of linhas) { const r = el('tr', null, t); l.forEach((c, i) => el('td', String(c), r, `padding:5px;text-align:${i ? 'center' : 'left'};border-bottom:1px solid rgba(128,128,128,.25)`)); }
+  };
+  const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '-');
+  const t = m.total;
+  const cards = el('div', null, alvo, 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px');
+  for (const [rotulo, valor] of [['Vagas livres no mês', t.livres], ['Vagas preenchidas', t.preenchidas], ['Total de vagas', t.vagas], ['Ocupação das vagas', pct(t.preenchidas, t.vagas)], ['Horas de cadeira cheias', t.cheias], ['Horas de cadeira ociosas', t.ociosas]]) {
+    const c = el('div', null, cards, 'flex:1 1 120px;border:1px solid rgba(128,128,128,.35);border-radius:10px;padding:10px');
+    el('div', String(valor), c, 'font-size:22px;font-weight:700');
+    el('div', rotulo, c, 'font-size:12px;opacity:.75');
+  }
+  el('p', `${m.cadeiras} cadeiras · vaga = 1 hora (08h-12h e 14h-18h), segunda a sexta. Das ${t.ociosas} horas de cadeira ociosas, ${t.semDentista} são sem dentista na escala.`, alvo, 'font-size:12px;opacity:.75');
+  const dd = (n) => String(n).padStart(2, '0');
+  tabela('Por semana', ['Semana', 'Vagas livres', 'Preenchidas', 'Cadeiras cheias (h)', 'Cadeiras ociosas (h)'], m.semanas.map((s) => [`${dd(s.de)} a ${dd(s.ate)}`, s.livres, s.preenchidas, s.cheias, s.ociosas]));
+  tabela('Por dentista no mês', ['Dentista', 'Vagas', 'Preenchidas', 'Livres', 'Ocupação'], m.dentistas.map((d) => [d.nome, d.vagas, d.preenchidas, d.livres, pct(d.preenchidas, d.vagas)]));
+  tabela('Por dia', ['Dia', 'Dentistas', 'Vagas', 'Preenchidas', 'Livres', 'Cadeiras cheias (h)', 'Ociosas (h)'], m.dias.map((d) => [`${dd(d.dia)} ${d.sem}`, d.escalados, d.vagas, d.preenchidas, d.livres, d.cheias, d.ociosas]));
+  el('h4', 'Cada dentista em cada dia (preenchidas/vagas)', alvo, 'margin:18px 0 6px');
+  for (const d of m.dias) el('p', `${dd(d.dia)} ${d.sem}: ${d.dentistas.map((x) => `${x.nome} ${x.preenchidas}/${x.vagas}`).join(' · ') || 'ninguém escalado'}`, alvo, 'font-size:12px;margin:3px 0');
+  if (m.foraDaEscala.length || m.avisos.length) {
+    el('h4', 'Conferir: agenda e escala não batem', alvo, 'margin:18px 0 6px');
+    for (const f of m.foraDaEscala) el('p', `${dd(f.dia)}: ${f.nome} tem ${f.agendamentos} agendamento(s) no Clinicorp sem estar na escala.`, alvo, 'font-size:12px;margin:3px 0');
+    for (const a of m.avisos) el('p', a, alvo, 'font-size:12px;margin:3px 0');
+  }
+}
+document.getElementById('edMes').addEventListener('change', edPainelDesenhar);
+document.getElementById('edContaConectar').addEventListener('click', () => {
+  window.location.href = `/api/agenda/google/conectar?para=escala&token=${encodeURIComponent(anivHeaders(false)['x-app-password'] || '')}`;
+});
+document.getElementById('edFonteSalvar').addEventListener('click', (e) => edAcao(e.currentTarget, 'Lendo a escala...', () => edChamar('/api/escala-dentistas/fonte', { url: document.getElementById('edFonteLink').value })));
+document.getElementById('edPainelAtualizar').addEventListener('click', (e) => edAcao(e.currentTarget, 'Atualizando com o Clinicorp...', () => edChamar('/api/escala-dentistas/atualizar', {})));
 async function edAcao(botao, texto, fn) {
   const antes = botao.textContent;
   botao.disabled = true; botao.textContent = texto; edErro('');
-  try { await fn(); } catch (err) { edErro(err.message); } finally { botao.disabled = false; botao.textContent = antes; }
-  edCarregar();
+  let falha = '';
+  try { await fn(); } catch (err) { falha = err.message; } finally { botao.disabled = false; botao.textContent = antes; }
+  await edCarregar();
+  if (falha) edErro(falha);
 }
 edEls.edCriar.addEventListener('click', () => edAcao(edEls.edCriar, 'Criando a planilha...', async () => {
   const r = await edChamar('/api/escala-dentistas/criar', {});

@@ -11,8 +11,8 @@ function idDaPlanilha(urlOuId) {
   return match ? match[1] : urlOuId;
 }
 
-async function chamarApi(tenantId, method, path, body) {
-  const token = await tokenValido(tenantId);
+async function chamarApi(tenantId, method, path, body, conta) {
+  const token = await tokenValido(tenantId, conta);
   const res = await fetch(`${SHEETS_API}${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -83,9 +83,9 @@ export async function atualizarEstrutura(tenantId, planilha, requests) {
 }
 
 // le varios intervalos de uma vez - devolve uma matriz por intervalo, na mesma ordem
-export async function lerVarios(tenantId, planilha, intervalos) {
+export async function lerVarios(tenantId, planilha, intervalos, conta) {
   const q = intervalos.map((r) => `ranges=${encodeURIComponent(r)}`).join('&');
-  const data = await chamarApi(tenantId, 'GET', `/${idDaPlanilha(planilha)}/values:batchGet?${q}`);
+  const data = await chamarApi(tenantId, 'GET', `/${idDaPlanilha(planilha)}/values:batchGet?${q}`, undefined, conta);
   return (data.valueRanges || []).map((v) => v.values || []);
 }
 
@@ -95,8 +95,8 @@ export async function escreverVarios(tenantId, planilha, dados) {
   return chamarApi(tenantId, 'POST', `/${idDaPlanilha(planilha)}/values:batchUpdate`, { valueInputOption: 'USER_ENTERED', data: dados });
 }
 
-export async function metadados(tenantId, planilha) {
-  return chamarApi(tenantId, 'GET', `/${idDaPlanilha(planilha)}?fields=spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(sheetId,title)`);
+export async function metadados(tenantId, planilha, conta) {
+  return chamarApi(tenantId, 'GET', `/${idDaPlanilha(planilha)}?fields=spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(sheetId,title)`, undefined, conta);
 }
 
 export { idDaPlanilha };

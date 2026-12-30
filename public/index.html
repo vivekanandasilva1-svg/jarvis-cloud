@@ -2121,15 +2121,29 @@
     <div class="window-body tab-auto" id="tabEscalaDent" hidden>
       <div class="auto-coluna-esq" style="max-width:780px">
         <div class="auto-aviso">
-          Planilha no Google Sheets (na conta Google conectada na aba Agenda) com uma aba por mês, de dezembro/2026
-          a dezembro/2027. Todo mês você preenche, na aba do mês, os horários de atendimento de cada dentista. Às
-          12h e às 18h a Lumia confere a agenda de cada dentista no Clinicorp e escreve na planilha quantas vagas
-          restam por dia e quantos agendamentos existem. Na aba "Dentistas" da planilha você coloca a duração da
-          consulta de cada um, que define o tamanho de cada vaga.
+          Ligue a planilha de escala que a clínica preenche todo mês (uma aba por mês, com T, M e M2). A Lumia cruza
+          a escala com a agenda do Clinicorp e mostra aqui as vagas de 1 hora preenchidas e livres por dentista, dia,
+          semana e mês, além das cadeiras cheias e ociosas.
         </div>
         <div class="auto-aviso" id="edGoogleAviso" hidden>
           A conta Google ainda não está conectada nesta clínica. Abra a aba <b>Agenda</b>, conecte o Google com a
           conta onde a planilha deve ficar e volte aqui.
+        </div>
+        <div id="edContaBox">
+          <button type="button" id="edContaConectar">Conectar a conta Google da planilha de escala</button>
+          <p class="auto-label" id="edContaInfo">Use quando a planilha é de outro e-mail. A conexão da Agenda continua como está.</p>
+        </div>
+        <div id="edFonteBox">
+          <label class="auto-label">Planilha de escala da clínica (a que você preenche todo mês). Conecte acima a conta dona dela e cole o link.</label>
+          <input type="text" id="edFonteLink" placeholder="https://docs.google.com/spreadsheets/d/..." />
+          <button type="button" id="edFonteSalvar">Ligar esta escala</button>
+        </div>
+        <div id="edPainelBox" hidden>
+          <p><a id="edFonteAbrir" href="#" target="_blank" rel="noopener">Abrir a planilha de escala</a> · atualiza sozinho às 07h, 12h e 18h</p>
+          <button type="button" id="edPainelAtualizar">Atualizar agora</button>
+          <p id="edPainelQuando" class="auto-label"></p>
+          <select id="edMes"></select>
+          <div id="edPainel"></div>
         </div>
         <div id="edSemPlanilha" hidden>
           <button type="button" id="edCriar">Criar a planilha no Google Drive</button>

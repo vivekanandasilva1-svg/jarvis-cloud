@@ -34,9 +34,14 @@ async function garantirTabela() {
   await pool.query(`ALTER TABLE google_calendar_tokens DROP CONSTRAINT IF EXISTS google_calendar_tokens_id_check;`);
   await pool.query(`ALTER TABLE google_calendar_tokens DROP COLUMN IF EXISTS id;`);
 }
-const tabelaPronta = garantirTabela().catch((err) => {
+const tabelaPronta = garantirTabela().then(async () => {
+  // segunda conta Google, opcional: so para ler a planilha de escala quando ela e de outro e-mail
+  if (pool) await pool.query('CREATE TABLE IF NOT EXISTS google_escala_tokens (LIKE google_calendar_tokens INCLUDING ALL)');
+}).catch((err) => {
   console.error('Erro criando tabela google_calendar_tokens:', err.message);
 });
+const TABELAS = { principal: 'google_calendar_tokens', escala: 'google_escala_tokens' };
+const tabela = (conta) => TABELAS[conta] || TABELAS.principal;
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -58,19 +63,19 @@ function redirectUri() {
   return process.env.GOOGLE_CALENDAR_REDIRECT_URI || 'https://lumia-marketing.com/api/agenda/google/callback';
 }
 
-export function urlAutorizacao() {
+export function urlAutorizacao(conta = 'principal') {
   const params = new URLSearchParams({
     client_id: clientId(),
     redirect_uri: redirectUri(),
     response_type: 'code',
-    scope: SCOPE,
+    scope: conta === 'escala' ? 'https://www.googleapis.com/auth/spreadsheets' : SCOPE,
     access_type: 'offline',
-    prompt: 'consent',
+    prompt: conta === 'escala' ? 'consent select_account' : 'consent',
   });
   return `${AUTH_URL}?${params.toString()}`;
 }
 
-export async function trocarCodigoPorToken(tenantId, code) {
+export async function trocarCodigoPorToken(tenantId, code, conta = 'principal') {
   const res = await fetch(TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -87,26 +92,26 @@ export async function trocarCodigoPorToken(tenantId, code) {
 
   await tabelaPronta;
   await pool.query(
-    `INSERT INTO google_calendar_tokens (tenant_id, access_token, refresh_token, expiry_date, atualizado_em)
+    `INSERT INTO ${tabela(conta)} (tenant_id, access_token, refresh_token, expiry_date, atualizado_em)
      VALUES ($1, $2, $3, $4, now())
      ON CONFLICT (tenant_id) DO UPDATE SET
        access_token = $2,
-       refresh_token = COALESCE($3, google_calendar_tokens.refresh_token),
+       refresh_token = COALESCE($3, ${tabela(conta)}.refresh_token),
        expiry_date = $4,
        atualizado_em = now()`,
     [tenantId, data.access_token, data.refresh_token || null, Date.now() + data.expires_in * 1000],
   );
 }
 
-async function obterTokens(tenantId) {
+async function obterTokens(tenantId, conta) {
   if (!pool) return null;
   await tabelaPronta;
-  const { rows } = await pool.query('SELECT access_token, refresh_token, expiry_date FROM google_calendar_tokens WHERE tenant_id = $1', [tenantId]);
+  const { rows } = await pool.query(`SELECT access_token, refresh_token, expiry_date FROM ${tabela(conta)} WHERE tenant_id = $1`, [tenantId]);
   return rows[0] || null;
 }
 
-export async function estaConectado(tenantId) {
-  const tokens = await obterTokens(tenantId);
+export async function estaConectado(tenantId, conta = 'principal') {
+  const tokens = await obterTokens(tenantId, conta);
   return !!(tokens && tokens.refresh_token);
 }
 
@@ -119,8 +124,8 @@ export async function desconectar(tenantId) {
 // renova o access token via refresh token quando necessario (ou na primeira vez) - o Google so
 // da um access token novo de tempos em tempos (~1h), o refresh token e o que fica valendo pra
 // sempre ate o usuario desconectar
-export async function tokenValido(tenantId) {
-  const tokens = await obterTokens(tenantId);
+export async function tokenValido(tenantId, conta = 'principal') {
+  const tokens = await obterTokens(tenantId, conta);
   if (!tokens || !tokens.refresh_token) throw new Error('Google nao esta conectado (conecte na aba Agenda do app).');
   if (tokens.access_token && tokens.expiry_date && Date.now() < tokens.expiry_date - 60000) {
     return tokens.access_token;
@@ -137,7 +142,7 @@ export async function tokenValido(tenantId) {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error_description || data.error || 'Erro renovando token do Google');
-  await pool.query('UPDATE google_calendar_tokens SET access_token = $1, expiry_date = $2, atualizado_em = now() WHERE tenant_id = $3', [
+  await pool.query(`UPDATE ${tabela(conta)} SET access_token = $1, expiry_date = $2, atualizado_em = now() WHERE tenant_id = $3`, [
     data.access_token,
     Date.now() + data.expires_in * 1000,
     tenantId,

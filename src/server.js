@@ -4425,8 +4425,9 @@ app.get('/api/agenda/google/conectar', (req, res) => {
   if (!req.tenantId) return res.status(401).send('Sessao invalida - abre essa tela de dentro do app, nao direto pela URL.');
   try {
     const state = crypto.randomUUID();
-    estadosOAuthPendentes.set(state, { criadoEm: Date.now(), tenantId: req.tenantId });
-    res.redirect(`${googleCalendar.urlAutorizacao()}&state=${state}`);
+    const conta = req.query.para === 'escala' ? 'escala' : 'principal';
+    estadosOAuthPendentes.set(state, { criadoEm: Date.now(), tenantId: req.tenantId, conta });
+    res.redirect(`${googleCalendar.urlAutorizacao(conta)}&state=${state}`);
   } catch (err) {
     res.status(500).send(`Erro iniciando conexao com o Google: ${err.message}`);
   }
@@ -4440,8 +4441,8 @@ app.get('/api/agenda/google/callback', async (req, res) => {
   estadosOAuthPendentes.delete(String(state));
 
   try {
-    await googleCalendar.trocarCodigoPorToken(pendente.tenantId, code);
-    res.redirect('/?agenda_google=conectado');
+    await googleCalendar.trocarCodigoPorToken(pendente.tenantId, code, pendente.conta);
+    res.redirect(pendente.conta === 'escala' ? '/?escala_google=conectado' : '/?agenda_google=conectado');
   } catch (err) {
     res.redirect(`/?agenda_google=erro&msg=${encodeURIComponent(err.message)}`);
   }
