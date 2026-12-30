@@ -44,7 +44,7 @@ const CORES = {
   bordo: { red: 0.49, green: 0.122, blue: 0.18 },
   bordoClaro: { red: 0.949, green: 0.839, blue: 0.855 },
   ouroClaro: { red: 0.957, green: 0.906, blue: 0.769 },
-  verdeClaro: { red: 0.875, green: 0.941, blue: 0.89 },
+  azulClaro: { red: 0.81, green: 0.89, blue: 0.98 },
   cinza: { red: 0.9, green: 0.9, blue: 0.9 },
   branco: { red: 1, green: 1, blue: 1 },
 };
@@ -192,8 +192,7 @@ function estruturaMes(sheetId, m) {
   // vagas restantes: 0 bordo, 1-3 dourado, 4+ verde
   const rangeVagas = { sheetId, startRowIndex: L.vagIni - 1, endRowIndex: L.vagIni - 1 + MAX_DENT, startColumnIndex: COL_DIA1, endColumnIndex: COL_DIA1 + 31 };
   const regra = (tipo, valores, fundo, texto) => ({ addConditionalFormatRule: { index: 0, rule: { ranges: [rangeVagas], booleanRule: { condition: { type: tipo, values: valores.map((v) => ({ userEnteredValue: v })) }, format: { backgroundColor: fundo, textFormat: { bold: true, foregroundColor: texto } } } } } });
-  r.push(regra('NUMBER_GREATER_THAN_EQ', ['4'], CORES.verdeClaro, { red: 0.12, green: 0.4, blue: 0.2 }));
-  r.push(regra('NUMBER_BETWEEN', ['1', '3'], CORES.ouroClaro, { red: 0.5, green: 0.38, blue: 0.08 }));
+  r.push(regra('NUMBER_GREATER_THAN_EQ', ['1'], CORES.azulClaro, { red: 0.06, green: 0.27, blue: 0.55 }));
   r.push(regra('NUMBER_EQ', ['0'], CORES.bordoClaro, CORES.bordo));
   r.push(reqRepetir(sheetId, L.vagIni - 1, L.vagIni - 1 + MAX_DENT, COL_TOT + 2, COL_TOT + 3, { numberFormat: { type: 'PERCENT', pattern: '0%' } }, 'numberFormat'));
   // larguras e congelamento
@@ -372,6 +371,55 @@ export async function definirFonte(tenantId, url) {
   );
 }
 
+// repete na planilha "da Lumia" (se a clinica tiver uma) exatamente os numeros do painel
+const HORARIO_TURNO = { T: '08-12 14-18', A: '08-12 14-18', ORT: '08-12 14-18', M: '08-12', M2: '14-18' };
+export async function espelharNaPlanilha(tenantId, planilha, painelMeses) {
+  const meta = await sheets.metadados(tenantId, planilha);
+  const abas = new Set((meta.sheets || []).map((s) => s.properties.title));
+  const agora = agoraMaceio();
+  const quando = `${agora.data.split('-').reverse().join('/')} às ${agora.hora}`;
+  const col = letra(ULTIMA_COL);
+  const completar = (linhas, largura) => Array.from({ length: MAX_DENT }, (_, i) => linhas[i] || Array(largura).fill(''));
+  const resumo = new Map(); // nome -> { aba: { livres, preenchidas } }
+  const escrever = [];
+  for (const m of meses()) {
+    const p = painelMeses.find((x) => x.ano === m.ano && x.mes === m.mes);
+    if (!p || !abas.has(m.aba)) continue;
+    const dentistas = [...p.dentistas].sort((a, b) => (a.nomeClinicorp || a.nome).localeCompare(b.nomeClinicorp || b.nome)).slice(0, MAX_DENT);
+    const escala = [], livres = [], cheias = [];
+    for (const d of dentistas) {
+      const nome = d.nomeClinicorp || d.nome;
+      const porDia = Array.from({ length: 31 }, (_, i) => p.dias.find((x) => x.dia === i + 1)?.dentistas.find((x) => x.nome === d.nome));
+      escala.push([nome, ...porDia.map((x) => (x ? HORARIO_TURNO[x.turno] || '' : ''))]);
+      livres.push([nome, ...porDia.map((x) => (x ? x.vagas - x.preenchidas : '')), d.livres, d.vagas, d.vagas ? d.preenchidas / d.vagas : '']);
+      cheias.push([nome, ...porDia.map((x) => (x ? x.preenchidas : '')), d.preenchidas, '', '']);
+      resumo.set(nome, { ...(resumo.get(nome) || {}), [m.aba]: d });
+    }
+    escrever.push(
+      { range: `${q(m.aba)}!A${L.atualizado}`, values: [[`Atualizado pela Lumia em ${quando} com a escala da clínica e a agenda do Clinicorp (mesmos números do painel)`]] },
+      { range: `${q(m.aba)}!A${L.escTitulo}`, values: [['ESCALA · copiada da planilha da clínica (não editar aqui)']] },
+      { range: `${q(m.aba)}!A${L.escIni}:${letra(COL_DIA1 + 30)}${L.escIni + MAX_DENT - 1}`, values: completar(escala, 32) },
+      { range: `${q(m.aba)}!A${L.vagTitulo}`, values: [['VAGAS LIVRES · 1 vaga por hora de atendimento (quem atende mais de um paciente por hora tem mais)']] },
+      { range: `${q(m.aba)}!A${L.vagCab}:${col}${L.vagCab}`, values: [[...cabecalhoMes(m), 'Livres no mês', 'Vagas no mês', 'Ocupação']] },
+      { range: `${q(m.aba)}!A${L.vagIni}:${col}${L.vagIni + MAX_DENT - 1}`, values: completar(livres, ULTIMA_COL + 1) },
+      { range: `${q(m.aba)}!A${L.agTitulo}`, values: [['VAGAS PREENCHIDAS · pela agenda do Clinicorp']] },
+      { range: `${q(m.aba)}!A${L.agIni}:${col}${L.agIni + MAX_DENT - 1}`, values: completar(cheias, ULTIMA_COL + 1) },
+    );
+  }
+  if (!escrever.length) return;
+  const nomes = [...resumo.keys()].slice(0, MAX_DENT);
+  const linhas = (campo) => completar(nomes.map((n) => [n, ...meses().map((m) => resumo.get(n)[m.aba]?.[campo] ?? '')]), QTD_MESES + 1);
+  const i2 = 4 + MAX_DENT + 3;
+  escrever.push(
+    { range: `${q(ABA_RESUMO)}!A2`, values: [[`Atualizado pela Lumia em ${quando}`]] },
+    { range: `${q(ABA_RESUMO)}!A4`, values: [['VAGAS LIVRES POR MÊS']] },
+    { range: `${q(ABA_RESUMO)}!A6:${letra(QTD_MESES)}${5 + MAX_DENT}`, values: linhas('livres') },
+    { range: `${q(ABA_RESUMO)}!A${i2}`, values: [['VAGAS PREENCHIDAS POR MÊS']] },
+    { range: `${q(ABA_RESUMO)}!A${i2 + 2}:${letra(QTD_MESES)}${i2 + 1 + MAX_DENT}`, values: linhas('preenchidas') },
+  );
+  await sheets.escreverVarios(tenantId, planilha, escrever);
+}
+
 async function atualizarPainel(tenantId, config, motivo) {
   const agora = agoraMaceio();
   const atual = agora.ano * 100 + agora.mes;
@@ -391,7 +439,11 @@ async function atualizarPainel(tenantId, config, motivo) {
     meses.push(calcularMes({ ano: a.ano, mes: a.mes, escala: a.escala, agendamentos, profissionais, porHoraDentista: config.porHoraDentista }));
   }
   await pool.query('UPDATE escala_dentistas_config SET painel = $2 WHERE tenant_id = $1', [tenantId, JSON.stringify({ quando: new Date().toISOString(), meses })]);
-  const info = { quando: new Date().toISOString(), ok: true, motivo, meses: comEscala.length, dentistas: new Set(meses.flatMap((m) => m.dentistas.map((d) => d.nome))).size, avisos: comEscala.length ? [] : ['Nenhum mês com dentista marcado na planilha.'] };
+  let avisoPlanilha = null;
+  if (config.planilhaId && config.planilhaId !== config.fonteId) {
+    try { await espelharNaPlanilha(tenantId, config.planilhaId, meses); } catch (err) { avisoPlanilha = `Não consegui copiar os números para a planilha da Lumia: ${err.message}`; }
+  }
+  const info = { quando: new Date().toISOString(), ok: true, motivo, meses: comEscala.length, dentistas: new Set(meses.flatMap((m) => m.dentistas.map((d) => d.nome))).size, avisos: [...(comEscala.length ? [] : ['Nenhum mês com dentista marcado na planilha.']), ...(avisoPlanilha ? [avisoPlanilha] : [])] };
   await salvarSync(tenantId, info);
   return info;
 }
