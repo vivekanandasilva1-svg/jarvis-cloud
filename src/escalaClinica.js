@@ -101,19 +101,22 @@ export function calcularMes({ ano, mes, escala, agendamentos, profissionais }) {
       if (!horas) continue;
       const ags = d.id ? porDentDia.get(`${d.id}|${dia}`) || [] : [];
       let ocup = 0;
+      const ocupadas = [];
       for (const h of horas) {
         porHora[h].dent++;
-        if (ags.some(([a, b]) => a < (h + 1) * 60 && b > h * 60)) { ocup++; porHora[h].pac++; }
+        if (ags.some(([a, b]) => a < (h + 1) * 60 && b > h * 60)) { ocup++; porHora[h].pac++; ocupadas.push(h); }
       }
       item.escalados++;
       item.vagas += horas.length; item.preenchidas += ocup; item.livres += horas.length - ocup;
       d.vagas += horas.length; d.preenchidas += ocup; d.livres += horas.length - ocup;
       d.porDia[dia] = { vagas: horas.length, preenchidas: ocup };
-      item.dentistas.push({ nome: d.nome, turno: d.dias[dia], vagas: horas.length, preenchidas: ocup });
+      item.dentistas.push({ nome: d.nome, turno: d.dias[dia], vagas: horas.length, preenchidas: ocup, horas, ocupadas });
     }
+    item.horas = {};
     for (const h of HORAS) {
       const cheias = Math.min(escala.cadeiras, porHora[h].pac);
       item.cheias += cheias;
+      item.horas[h] = { cheias, escalados: porHora[h].dent };
       item.ociosas += escala.cadeiras - cheias;
       item.semDentista += Math.max(0, escala.cadeiras - porHora[h].dent);
       if (porHora[h].dent > escala.cadeiras) avisos.push(`${dois(dia)}/${dois(mes)} às ${h}h: ${porHora[h].dent} dentistas para ${escala.cadeiras} cadeiras.`);

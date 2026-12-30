@@ -2580,5 +2580,13 @@
     "tipo": "melhoria",
     "titulo": "Painel de vagas pela escala da própria clínica",
     "conteudo": "A aba lê a planilha de escala que a clínica preenche (T/M/M2), cruza com o Clinicorp e mostra vagas de 1 hora (8 por dia, seg a sex) por dentista, dia, semana e mês, e cadeiras cheias/ociosas. Atualiza 07h, 12h e 18h. Conta Google separada, opcional, só para ler a escala. Pendente: dono conectar a conta da planilha."
+  },
+  {
+    "chave": "escala-dentistas:painel-interativo",
+    "modulo": "auto-atendimento",
+    "data": "2026-12-30",
+    "tipo": "melhoria",
+    "titulo": "Painel de vagas interativo com gráficos",
+    "conteudo": "Tela em largura total: filtros por mês, semana e dentista, gráfico de vagas por dia, grade hora a hora, barras por dentista e mapa das cadeiras. O dono pediu algo fácil de conferir; tabelas estreitas não serviam."
   }
 ]

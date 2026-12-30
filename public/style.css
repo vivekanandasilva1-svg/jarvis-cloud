@@ -4665,3 +4665,55 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 @media (max-width: 900px) and (orientation: landscape) and (max-height: 500px) {
   :is(#tabIndicacoes, #tabResgate) .crm-board { height: max(220px, calc(100dvh - 110px)); }
 }
+
+/* ---------- Painel de vagas (Escala dos Dentistas) ---------- */
+#tabEscalaDent .auto-coluna-esq { width: 100%; max-width: 1200px !important; flex: 1 1 auto; min-width: 0; margin: 0 auto; }
+#tabEscalaDent .auto-coluna-esq > * { flex: 0 0 auto; }
+.ep { --ep-cheia: #3987e5; --ep-livre: #c98500; display: flex; flex-direction: column; gap: 14px; min-width: 0; color: var(--text); }
+.ep-cheia { background: var(--ep-cheia); }
+.ep-livre { background: var(--ep-livre); }
+.ep-fora { background: rgba(255, 255, 255, 0.05); }
+.ep h4 { margin: 0 0 2px; font-size: 15px; }
+.ep-ajuda { margin: 4px 0; font-size: 12px; color: var(--text-dim); }
+.ep-filtros { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ep-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+.ep .ep-chip { width: auto; margin: 0; padding: 6px 12px; font-size: 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; }
+.ep .ep-chip.ativo { background: var(--gold); border-color: var(--gold); color: #1c1a14; font-weight: 700; }
+.ep .ep-select { width: auto; margin: 0; }
+.ep-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.ep-kpi, .ep-cartao { background: var(--panel-flat); border: 1px solid var(--border); border-radius: 12px; padding: 14px; min-width: 0; }
+.ep-kpi.livre { border-color: var(--ep-livre); border-width: 2px; }
+.ep-kpi-rotulo { font-size: 12px; color: var(--text-dim); }
+.ep-kpi-valor { font-size: 32px; font-weight: 700; line-height: 1.2; }
+.ep-medidor { height: 6px; border-radius: 3px; background: rgba(57, 135, 229, 0.22); margin: 4px 0; overflow: hidden; }
+.ep-medidor i { display: block; height: 100%; background: var(--ep-cheia); }
+.ep-legenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin: 6px 0 10px; }
+.ep-legenda > span { display: flex; align-items: center; gap: 6px; }
+.ep-legenda i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+.ep-barras { display: flex; gap: 4px; overflow-x: auto; align-items: stretch; }
+.ep .ep-barra { flex: 1 0 34px; max-width: 70px; width: auto; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 2px; background: transparent; border: 1px solid transparent; border-radius: 8px; color: var(--text); cursor: pointer; }
+.ep .ep-barra:hover { background: rgba(255, 255, 255, 0.05); }
+.ep .ep-barra.ativo { border-color: var(--gold); background: rgba(255, 255, 255, 0.07); }
+.ep-topo { font-size: 12px; font-weight: 700; }
+.ep-pilha { height: 140px; width: 70%; max-width: 24px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
+.ep-pilha i { display: block; width: 100%; }
+.ep-pilha i:first-child { border-radius: 4px 4px 0 0; }
+.ep-eixo { font-size: 10.5px; color: var(--text-dim); text-align: center; white-space: nowrap; align-self: center; }
+.ep-rola { overflow-x: auto; }
+.ep-grade { display: grid; gap: 2px; align-items: stretch; }
+.ep-nome { font-size: 12px; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.ep .ep-cel { display: flex; align-items: center; justify-content: center; min-height: 30px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+.ep .ep-cel.ep-cheia { color: #fff; }
+.ep .ep-cel.ep-livre { color: #1c1a14; }
+.ep-mapa button.ep-cel { width: 100%; margin: 0; padding: 0; border: 0; color: #fff; cursor: pointer; }
+.ep .ep-linha { display: grid; grid-template-columns: minmax(90px, 130px) 1fr minmax(96px, auto); gap: 10px; align-items: center; width: 100%; margin: 0; padding: 6px; background: transparent; border: 1px solid transparent; border-radius: 8px; color: var(--text); cursor: pointer; }
+.ep .ep-linha:hover { background: rgba(255, 255, 255, 0.05); }
+.ep .ep-linha.ativo { border-color: var(--gold); }
+.ep-trilho { display: flex; gap: 2px; height: 14px; min-width: 0; }
+.ep-trilho i { display: block; height: 100%; }
+.ep-trilho i:last-child { border-radius: 0 4px 4px 0; }
+.ep-valor { font-size: 12px; text-align: right; white-space: nowrap; }
+.ep summary { cursor: pointer; font-weight: 700; font-size: 13px; }
+.ep-tabela { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 10px; }
+.ep-tabela th, .ep-tabela td { padding: 6px; text-align: left; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+.ep-dica { position: fixed; z-index: 99999; background: #17181b; color: #f5f5f2; border: 1px solid #4b4e55; border-radius: 8px; padding: 6px 10px; font-size: 12px; pointer-events: none; max-width: 280px; }
