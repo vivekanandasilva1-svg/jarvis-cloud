@@ -4717,3 +4717,13 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 .ep-tabela { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 10px; }
 .ep-tabela th, .ep-tabela td { padding: 6px; text-align: left; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
 .ep-dica { position: fixed; z-index: 99999; background: #17181b; color: #f5f5f2; border: 1px solid #4b4e55; border-radius: 8px; padding: 6px 10px; font-size: 12px; pointer-events: none; max-width: 280px; }
+
+.ep-geral { border-collapse: separate; border-spacing: 2px; width: 100%; font-size: 12px; }
+.ep-geral th, .ep-geral td { padding: 0; text-align: center; font-weight: 700; }
+.ep-geral th { font-size: 10.5px; color: var(--text-dim); white-space: nowrap; }
+.ep-geral .ep-fixa { position: sticky; left: 0; z-index: 1; background: var(--superficie); text-align: left; padding-right: 8px; min-width: 104px; }
+.ep-geral .ep-total { padding: 0 6px; white-space: nowrap; }
+.ep-geral .ep-soma td, .ep-geral .ep-soma .ep-fixa { border-top: 1px solid var(--border); padding-top: 6px; color: var(--text); }
+.ep .ep-geral button.ep-cel { width: 100%; min-width: 27px; margin: 0; padding: 0; border: 0; cursor: pointer; }
+.ep .ep-geral button.ep-fora { background: rgba(255, 255, 255, 0.05); }
+.ep .ep-nome-botao { width: auto; margin: 0; padding: 2px 0; background: none; border: 0; color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }

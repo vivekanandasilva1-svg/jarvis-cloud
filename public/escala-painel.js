@@ -2,7 +2,7 @@
 (() => {
   const HORAS = [8, 9, 10, 11, 14, 15, 16, 17];
   const SEM = { seg: 'Seg', ter: 'Ter', qua: 'Qua', qui: 'Qui', sex: 'Sex' };
-  const estado = { mes: null, semana: 'tudo', dentista: '', dia: null };
+  const estado = { visao: 'geral', mes: null, semana: 'tudo', dentista: '', dia: null };
   let painel = null;
   let alvo = null;
   const dd = (n) => String(n).padStart(2, '0');
@@ -67,6 +67,9 @@
     const dias = diasDoPeriodo(m);
 
     // filtros
+    const abas = el('div', 'ep-filtros', alvo);
+    chip(abas, 'Visão geral (todos)', estado.visao === 'geral', () => { estado.visao = 'geral'; estado.dentista = ''; redesenhar(); });
+    chip(abas, 'Gráficos e detalhes', estado.visao === 'detalhe', () => { estado.visao = 'detalhe'; redesenhar(); });
     const f = el('div', 'ep-filtros', alvo);
     for (const x of meses) chip(f, x.nome, x.chave === m.chave, () => { estado.mes = x.chave; estado.semana = 'tudo'; estado.dia = null; redesenhar(); });
     el('span', 'ep-sep', f);
@@ -77,7 +80,7 @@
     sel.add(new Option('Todos os dentistas', ''));
     for (const d of m.dentistas) sel.add(new Option(d.nome, d.nome));
     sel.value = estado.dentista;
-    sel.addEventListener('change', () => { estado.dentista = sel.value; redesenhar(); });
+    sel.addEventListener('change', () => { estado.dentista = sel.value; if (sel.value) estado.visao = 'detalhe'; redesenhar(); });
 
     // indicadores
     const vagas = soma(dias, 'vagas'), preenchidas = soma(dias, 'preenchidas'), livres = vagas - preenchidas;
@@ -97,6 +100,12 @@
     if (!estado.dentista) {
       kpi(cheias, 'Cadeiras cheias (horas)', `${pct(cheias, capacidade)}% da capacidade da clínica`, pct(cheias, capacidade));
       kpi(capacidade - cheias, 'Cadeiras ociosas (horas)', `de ${capacidade} horas (${m.cadeiras} cadeiras)`);
+    }
+
+    if (estado.visao === 'geral') {
+      geral(m, dias);
+      if (rolagem) rolagem.scrollTop = posicao;
+      return;
     }
 
     // vagas por dia
@@ -200,6 +209,52 @@
     for (const d of dias) linha([`${SEM[d.sem]} ${dd(d.dia)}`, d.vagas, d.preenchidas, d.livres, d.dentistas.map((x) => `${x.nome} ${x.preenchidas}/${x.vagas}`).join(' · ') || 'ninguém'], 'td');
 
     if (rolagem) rolagem.scrollTop = posicao;
+  }
+
+  // todos os dentistas x todos os dias do periodo: cada celula = vagas livres
+  function geral(m, dias) {
+    const c = cartao(alvo, 'Todos os dentistas', 'Cada quadro mostra as vagas livres daquele dia. Clique no nome do dentista ou em um dia para ver os horários.');
+    legenda(c, [['ep-livre', 'Tem vaga livre (o número é a quantidade)'], ['ep-cheia', 'Agenda cheia'], ['ep-fora', 'Não atende']]);
+    const t = el('table', 'ep-geral', el('div', 'ep-rola', c));
+    const cab = el('tr', null, t);
+    el('th', 'ep-fixa', cab, 'Dentista');
+    for (const d of dias) el('th', null, cab, `${SEM[d.sem]} ${dd(d.dia)}`);
+    for (const x of ['Livres', 'Preench.', 'Ocup.']) el('th', 'ep-total', cab, x);
+    const abrir = (dentista, dia) => { estado.visao = 'detalhe'; estado.dentista = dentista; if (dia) estado.dia = dia; redesenhar(); };
+    const celula = (tr, cls, texto, dica, aoClicar) => {
+      const b = el('button', `ep-cel ${cls}`, el('td', null, tr), texto);
+      b.type = 'button';
+      comDica(b, dica);
+      b.addEventListener('click', aoClicar);
+    };
+    const nomes = m.dentistas.map((d) => d.nome).filter((n) => dias.some((d) => d.dentistas.some((x) => x.nome === n)));
+    const linhas = nomes.map((nome) => {
+      const l = dias.map((d) => d.dentistas.find((x) => x.nome === nome));
+      const v = soma(l.filter(Boolean), 'vagas'), p = soma(l.filter(Boolean), 'preenchidas');
+      return { nome, l, v, p };
+    }).sort((a, b) => (b.v - b.p) - (a.v - a.p));
+    for (const r of linhas) {
+      const tr = el('tr', null, t);
+      const b = el('button', 'ep-nome-botao', el('th', 'ep-fixa', tr), r.nome);
+      b.type = 'button';
+      b.addEventListener('click', () => abrir(r.nome));
+      r.l.forEach((x, i) => {
+        const d = dias[i];
+        const quando = `${r.nome}, ${SEM[d.sem]} ${dd(d.dia)}`;
+        if (!x) { celula(tr, 'ep-fora', '', `${quando}: não atende`, () => abrir('', d.dia)); return; }
+        const livres = x.vagas - x.preenchidas;
+        celula(tr, livres ? 'ep-livre' : 'ep-cheia', String(livres), `${quando}: ${livres} livres, ${x.preenchidas} preenchidas`, () => abrir(r.nome, d.dia));
+      });
+      el('td', 'ep-total', tr, String(r.v - r.p));
+      el('td', 'ep-total', tr, String(r.p));
+      el('td', 'ep-total', tr, `${pct(r.p, r.v)}%`);
+    }
+    const fim = el('tr', 'ep-soma', t);
+    el('th', 'ep-fixa', fim, 'Total livres no dia');
+    for (const d of dias) el('td', null, fim, String(d.livres));
+    el('td', 'ep-total', fim, String(soma(dias, 'livres')));
+    el('td', 'ep-total', fim, String(soma(dias, 'preenchidas')));
+    el('td', 'ep-total', fim, `${pct(soma(dias, 'preenchidas'), soma(dias, 'vagas'))}%`);
   }
 
   window.escalaPainel = (destino, dados) => {
