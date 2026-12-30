@@ -2604,5 +2604,13 @@
     "tipo": "correcao",
     "titulo": "Auto atendimento sabe o dia da semana",
     "conteudo": "PORQUE: a IA recebia só a data e podia oferecer sábado a quem atende de segunda a sexta. No mesmo dia: a Evolution 2.4.0 passou a exigir licença e a IA ficou sem responder até a ativação. PENDENTE: fixar a versão da Evolution."
+  },
+  {
+    "chave": "assistente:labartis-funis-ligados",
+    "modulo": "assistente",
+    "data": "2026-12-30",
+    "tipo": "decisao",
+    "titulo": "Labartis: funil de quem parou de responder, lembretes e avisos ligados",
+    "conteudo": "Funil de silêncio (só casos novos), lembretes da consulta (sem os agendados à mão) e avisos de lead ligados; agenda só de segunda a sexta, sem boleto; memória da conversa em 30 dias. PORQUE: leads paravam sem retorno. PENDENTE: acompanhar os primeiros envios; revisar os funis Comprou, Compareceu e Não compareceu (desligados); número para os avisos tocarem."
   }
 ]
