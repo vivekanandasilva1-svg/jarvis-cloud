@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="icon" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=20261230c" />
+  <link rel="stylesheet" href="style.css?v=20261230d" />
   <link rel="stylesheet" href="conciencia.css?v=20261230a" />
 </head>
 <body>
@@ -548,6 +548,12 @@
             <p class="agenda-google-status" id="agendaGoogleStatus">Verificando conexao...</p>
           </div>
           <button type="button" id="agendaGoogleBtn">Conectar</button>
+        </div>
+
+        <div class="google-contas">
+          <strong>Contas Google (Drive, Planilhas e Agenda)</strong>
+          <ul class="google-contas-lista"></ul>
+          <button type="button" class="google-contas-add">Conectar outra conta Google</button>
         </div>
 
         <form class="agenda-form" id="agendaForm">
@@ -2129,12 +2135,13 @@
           A conta Google ainda não está conectada nesta clínica. Abra a aba <b>Agenda</b>, conecte o Google com a
           conta onde a planilha deve ficar e volte aqui.
         </div>
-        <div id="edContaBox">
-          <button type="button" id="edContaConectar">Conectar a conta Google da planilha de escala</button>
-          <p class="auto-label" id="edContaInfo">Use quando a planilha é de outro e-mail. A conexão da Agenda continua como está.</p>
+        <div class="google-contas">
+          <strong>Contas Google (Drive, Planilhas e Agenda)</strong>
+          <ul class="google-contas-lista"></ul>
+          <button type="button" class="google-contas-add">Conectar outra conta Google</button>
         </div>
         <div id="edFonteBox">
-          <label class="auto-label">Planilha de escala da clínica (a que você preenche todo mês). Conecte acima a conta dona dela e cole o link.</label>
+          <label class="auto-label">Planilha de escala da clínica (a que você preenche todo mês). Conecte acima a conta Google que tem acesso a ela e cole o link.</label>
           <input type="text" id="edFonteLink" placeholder="https://docs.google.com/spreadsheets/d/..." />
           <button type="button" id="edFonteSalvar">Ligar esta escala</button>
         </div>
@@ -2612,8 +2619,8 @@
   </div>
   <script src="fundo-lumia.js?v=20261210f"></script>
   <script src="fundo-avatar.js?v=20261214c"></script>
-  <script src="escala-painel.js?v=20261230c"></script>
-  <script src="app.js?v=20261230b"></script>
+  <script src="escala-painel.js?v=20261230d"></script>
+  <script src="app.js?v=20261230d"></script>
   <script src="tribo.js?v=20261214b"></script>
   <script src="copiar-nome.js?v=20261123a"></script>
   <script src="rolagem.js?v=20261123b"></script>

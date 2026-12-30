@@ -2303,6 +2303,7 @@ tabBtnTribo.addEventListener('click', () => mudarAba('tribo'));
 // ---------- Agenda: Google Agenda (conectar/desconectar) ----------
 async function carregarStatusGoogleAgenda() {
   try {
+    carregarContasGoogle();
     const res = await fetch('/api/agenda/google/status', { headers: { 'x-app-password': appPassword } });
     const data = await res.json();
     if (data.conectado) {
@@ -14339,9 +14340,8 @@ async function edCarregar() {
 let edPainelDados = null;
 function edPainelMostrar(s) {
   const g = (id) => document.getElementById(id);
-  g('edFonteBox').hidden = !!s.fonteId || (!s.googleConectado && !s.contaEscala);
-  g('edContaConectar').textContent = s.contaEscala ? 'Trocar a conta Google da planilha de escala' : 'Conectar a conta Google da planilha de escala';
-  g('edContaInfo').textContent = s.contaEscala ? 'Conta da planilha de escala: conectada.' : 'Use quando a planilha é de outro e-mail. A conexão da Agenda continua como está.';
+  g('edFonteBox').hidden = !!s.fonteId || !s.temGoogle;
+  carregarContasGoogle();
   g('edPainelBox').hidden = !s.fonteId && !s.painel;
   if (s.fonteUrl) g('edFonteAbrir').href = s.fonteUrl;
   g('edFonteAbrir').hidden = !s.fonteUrl;
@@ -14351,9 +14351,6 @@ function edPainelMostrar(s) {
   g('edPainelQuando').textContent = u && !u.ok ? `Última tentativa falhou: ${u.erro}` : edPainelDados ? `Calculado em ${edDataHora(edPainelDados.quando)}` : 'Ainda não calculou';
   window.escalaPainel(g('edPainel'), edPainelDados);
 }
-document.getElementById('edContaConectar').addEventListener('click', () => {
-  window.location.href = `/api/agenda/google/conectar?para=escala&token=${encodeURIComponent(anivHeaders(false)['x-app-password'] || '')}`;
-});
 document.getElementById('edFonteSalvar').addEventListener('click', (e) => edAcao(e.currentTarget, 'Lendo a escala...', () => edChamar('/api/escala-dentistas/fonte', { url: document.getElementById('edFonteLink').value })));
 document.getElementById('edPainelAtualizar').addEventListener('click', (e) => edAcao(e.currentTarget, 'Atualizando com o Clinicorp...', () => edChamar('/api/escala-dentistas/atualizar', {})));
 async function edAcao(botao, texto, fn) {
@@ -14376,3 +14373,36 @@ edEls.edVincular.addEventListener('click', () => edAcao(edEls.edVincular, 'Prepa
 edEls.edAtualizar.addEventListener('click', () => edAcao(edEls.edAtualizar, 'Atualizando com o Clinicorp...', () => edChamar('/api/escala-dentistas/atualizar', {})));
 edEls.edAtivo.addEventListener('change', () => edAcao(edEls.edAtualizar, edEls.edAtualizar.textContent, () => edChamar('/api/escala-dentistas/ativo', { ativo: edEls.edAtivo.checked })));
 edEls.edTrocar.addEventListener('click', () => { edTrocando = true; edCarregar(); });
+
+// ---------- contas Google extras (aba Agenda e Escala dos Dentistas) ----------
+async function carregarContasGoogle() {
+  let dados;
+  try {
+    const res = await fetch('/api/google/contas', { headers: { 'x-app-password': appPassword } });
+    dados = await res.json();
+    if (!res.ok) return;
+  } catch { return; }
+  for (const caixa of document.querySelectorAll('.google-contas')) {
+    const lista = caixa.querySelector('.google-contas-lista');
+    lista.innerHTML = '';
+    if (!dados.contas.length) lista.appendChild(Object.assign(document.createElement('li'), { textContent: 'Nenhuma conta extra conectada.' }));
+    for (const email of dados.contas) {
+      const li = document.createElement('li');
+      li.appendChild(Object.assign(document.createElement('span'), { textContent: email }));
+      if (dados.podeEditar) {
+        const tirar = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Remover' });
+        tirar.addEventListener('click', async () => {
+          if (!confirm(`Remover ${email}? A Lumia deixa de acessar o Drive e as planilhas dessa conta.`)) return;
+          await fetch('/api/google/contas/remover', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-app-password': appPassword }, body: JSON.stringify({ email }) });
+          carregarContasGoogle();
+        });
+        li.appendChild(tirar);
+      }
+      lista.appendChild(li);
+    }
+    caixa.querySelector('.google-contas-add').hidden = !dados.podeEditar;
+  }
+}
+for (const botao of document.querySelectorAll('.google-contas-add')) {
+  botao.addEventListener('click', () => { window.location.href = `/api/agenda/google/conectar?para=extra&token=${encodeURIComponent(appPassword)}`; });
+}

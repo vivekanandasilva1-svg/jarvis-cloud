@@ -35,13 +35,16 @@ async function garantirTabela() {
   await pool.query(`ALTER TABLE google_calendar_tokens DROP COLUMN IF EXISTS id;`);
 }
 const tabelaPronta = garantirTabela().then(async () => {
-  // segunda conta Google, opcional: so para ler a planilha de escala quando ela e de outro e-mail
-  if (pool) await pool.query('CREATE TABLE IF NOT EXISTS google_escala_tokens (LIKE google_calendar_tokens INCLUDING ALL)');
+  // contas Google extras (quantas a clinica quiser), com acesso a Drive, Planilhas e Agenda
+  if (pool) await pool.query(`CREATE TABLE IF NOT EXISTS google_contas (
+    tenant_id INT NOT NULL REFERENCES tenants(id), email TEXT NOT NULL, access_token TEXT, refresh_token TEXT,
+    expiry_date BIGINT, atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (tenant_id, email))`);
 }).catch((err) => {
   console.error('Erro criando tabela google_calendar_tokens:', err.message);
 });
-const TABELAS = { principal: 'google_calendar_tokens', escala: 'google_escala_tokens' };
-const tabela = (conta) => TABELAS[conta] || TABELAS.principal;
+// conta = 'principal' (a da aba Agenda) ou o e-mail de uma conta extra
+const ehExtra = (conta) => String(conta || '').includes('@');
+const SCOPE_EXTRA = 'openid email https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/calendar.events';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -68,9 +71,9 @@ export function urlAutorizacao(conta = 'principal') {
     client_id: clientId(),
     redirect_uri: redirectUri(),
     response_type: 'code',
-    scope: conta === 'escala' ? 'https://www.googleapis.com/auth/spreadsheets' : SCOPE,
+    scope: conta === 'extra' ? SCOPE_EXTRA : SCOPE,
     access_type: 'offline',
-    prompt: conta === 'escala' ? 'consent select_account' : 'consent',
+    prompt: conta === 'extra' ? 'consent select_account' : 'consent',
   });
   return `${AUTH_URL}?${params.toString()}`;
 }
@@ -91,12 +94,23 @@ export async function trocarCodigoPorToken(tenantId, code, conta = 'principal') 
   if (!res.ok) throw new Error(data.error_description || data.error || 'Erro trocando codigo por token do Google');
 
   await tabelaPronta;
+  if (conta === 'extra') {
+    const email = String(JSON.parse(Buffer.from(String(data.id_token || '').split('.')[1] || '', 'base64url').toString() || '{}').email || '').toLowerCase();
+    if (!email) throw new Error('O Google não informou o e-mail da conta.');
+    if (!String(data.scope || '').includes('/auth/drive')) throw new Error('Faltou marcar a permissão do Drive na tela do Google. Conecte de novo e marque todas.');
+    await pool.query(
+      `INSERT INTO google_contas (tenant_id, email, access_token, refresh_token, expiry_date) VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (tenant_id, email) DO UPDATE SET access_token = $3, refresh_token = COALESCE($4, google_contas.refresh_token), expiry_date = $5, atualizado_em = now()`,
+      [tenantId, email, data.access_token, data.refresh_token || null, Date.now() + data.expires_in * 1000],
+    );
+    return email;
+  }
   await pool.query(
-    `INSERT INTO ${tabela(conta)} (tenant_id, access_token, refresh_token, expiry_date, atualizado_em)
+    `INSERT INTO google_calendar_tokens (tenant_id, access_token, refresh_token, expiry_date, atualizado_em)
      VALUES ($1, $2, $3, $4, now())
      ON CONFLICT (tenant_id) DO UPDATE SET
        access_token = $2,
-       refresh_token = COALESCE($3, ${tabela(conta)}.refresh_token),
+       refresh_token = COALESCE($3, google_calendar_tokens.refresh_token),
        expiry_date = $4,
        atualizado_em = now()`,
     [tenantId, data.access_token, data.refresh_token || null, Date.now() + data.expires_in * 1000],
@@ -106,7 +120,9 @@ export async function trocarCodigoPorToken(tenantId, code, conta = 'principal') 
 async function obterTokens(tenantId, conta) {
   if (!pool) return null;
   await tabelaPronta;
-  const { rows } = await pool.query(`SELECT access_token, refresh_token, expiry_date FROM ${tabela(conta)} WHERE tenant_id = $1`, [tenantId]);
+  const { rows } = ehExtra(conta)
+    ? await pool.query('SELECT access_token, refresh_token, expiry_date FROM google_contas WHERE tenant_id = $1 AND email = $2', [tenantId, conta])
+    : await pool.query('SELECT access_token, refresh_token, expiry_date FROM google_calendar_tokens WHERE tenant_id = $1', [tenantId]);
   return rows[0] || null;
 }
 
@@ -142,10 +158,26 @@ export async function tokenValido(tenantId, conta = 'principal') {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error_description || data.error || 'Erro renovando token do Google');
-  await pool.query(`UPDATE ${tabela(conta)} SET access_token = $1, expiry_date = $2, atualizado_em = now() WHERE tenant_id = $3`, [
-    data.access_token,
-    Date.now() + data.expires_in * 1000,
-    tenantId,
-  ]);
+  const validade = Date.now() + data.expires_in * 1000;
+  if (ehExtra(conta)) await pool.query('UPDATE google_contas SET access_token = $1, expiry_date = $2, atualizado_em = now() WHERE tenant_id = $3 AND email = $4', [data.access_token, validade, tenantId, conta]);
+  else await pool.query('UPDATE google_calendar_tokens SET access_token = $1, expiry_date = $2, atualizado_em = now() WHERE tenant_id = $3', [data.access_token, validade, tenantId]);
   return data.access_token;
+}
+
+export async function listarContas(tenantId) {
+  if (!pool) return [];
+  await tabelaPronta;
+  const { rows } = await pool.query('SELECT email FROM google_contas WHERE tenant_id = $1 AND refresh_token IS NOT NULL ORDER BY email', [tenantId]);
+  return rows;
+}
+
+export async function removerConta(tenantId, email) {
+  await tabelaPronta;
+  await pool.query('DELETE FROM google_contas WHERE tenant_id = $1 AND email = $2', [tenantId, String(email || '').toLowerCase()]);
+}
+
+// todas as conexoes da clinica, a principal primeiro
+export async function conexoes(tenantId) {
+  const extras = (await listarContas(tenantId)).map((c) => c.email);
+  return (await estaConectado(tenantId)) ? ['principal', ...extras] : extras;
 }

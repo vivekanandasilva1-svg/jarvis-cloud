@@ -10,7 +10,7 @@ import { pool } from './db.js';
 import { tabelasProntas as tenantsProntos } from './tenants.js';
 import * as clinicorp from './clinicorp.js';
 import * as sheets from './googleSheets.js';
-import { estaConectado as googleConectado } from './googleAuth.js';
+import { estaConectado as googleConectado, conexoes } from './googleAuth.js';
 import { lerAbaEscala, calcularMes, mesDaAba } from './escalaClinica.js';
 
 // ---------- periodo e layout da planilha ----------
@@ -357,14 +357,11 @@ export async function vincularPlanilha(tenantId, url) {
 }
 
 // ---------- painel de vagas a partir da planilha da clinica ----------
-// se a clinica ligou uma conta so para a escala, a leitura usa ela; senao, a conta principal
-const contaDaEscala = async (tenantId) => ((await googleConectado(tenantId, 'escala')) ? 'escala' : 'principal');
 export async function definirFonte(tenantId, url) {
-  const conta = await contaDaEscala(tenantId);
-  if (!(await googleConectado(tenantId, conta))) throw new Error('Conecte a conta Google da planilha primeiro.');
+  if (!(await conexoes(tenantId)).length) throw new Error('Conecte a conta Google da planilha primeiro.');
   const id = sheets.idDaPlanilha(String(url || '').trim());
   if (!id) throw new Error('Cole o link da planilha de escala.');
-  try { await sheets.metadados(tenantId, id, conta); } catch (err) {
+  try { await sheets.metadados(tenantId, id); } catch (err) {
     throw new Error(`Não consegui abrir essa planilha: conecte aqui a conta Google dona dela, ou compartilhe-a com a conta já conectada. (${err.message})`);
   }
   await tabelaPronta;
@@ -378,12 +375,11 @@ export async function definirFonte(tenantId, url) {
 async function atualizarPainel(tenantId, config, motivo) {
   const agora = agoraMaceio();
   const atual = agora.ano * 100 + agora.mes;
-  const conta = await contaDaEscala(tenantId);
-  const meta = await sheets.metadados(tenantId, config.fonteId, conta);
+  const meta = await sheets.metadados(tenantId, config.fonteId);
   const abas = (meta.sheets || []).map((s) => ({ titulo: s.properties.title, ...mesDaAba(s.properties.title) }))
     .filter((a) => a.ano && a.ano * 100 + a.mes >= atual).sort((a, b) => a.ano - b.ano || a.mes - b.mes);
   if (!abas.length) throw new Error('A planilha não tem aba de mês atual ou futuro (ex.: "Janeiro 2027").');
-  const valores = await sheets.lerVarios(tenantId, config.fonteId, abas.map((a) => `${q(a.titulo)}!A1:AM60`), conta);
+  const valores = await sheets.lerVarios(tenantId, config.fonteId, abas.map((a) => `${q(a.titulo)}!A1:AM60`));
   const comEscala = abas.map((a, i) => ({ ...a, escala: lerAbaEscala(valores[i] || []) }))
     .filter((a) => a.escala?.dentistas.some((d) => Object.keys(d.dias).length)).slice(0, 3);
   const profissionais = comEscala.length ? await profissionaisClinicorp(tenantId) : [];
@@ -601,7 +597,7 @@ const erro = (res, err) => res.status(err.status || 400).json({ erro: err.messag
 router.get('/api/escala-dentistas/status', async (req, res) => {
   try {
     const config = await obterConfig(req.tenantId);
-    res.json({ ...config, contaEscala: await googleConectado(req.tenantId, 'escala'), googleConectado: await googleConectado(req.tenantId), emAndamento: rodando.has(req.tenantId), horarios: HORARIOS_ATUALIZACAO, periodo: 'dez/2026 a dez/2027' });
+    res.json({ ...config, temGoogle: (await conexoes(req.tenantId)).length > 0, googleConectado: await googleConectado(req.tenantId), emAndamento: rodando.has(req.tenantId), horarios: HORARIOS_ATUALIZACAO, periodo: 'dez/2026 a dez/2027' });
   } catch (err) { erro(res, err); }
 });
 router.post('/api/escala-dentistas/fonte', async (req, res) => {

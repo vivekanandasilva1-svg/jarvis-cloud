@@ -2,7 +2,7 @@
 // so funciona se o usuario ja tiver conectado o Google na aba Agenda do app (com o escopo de
 // planilhas incluso). Cada funcao aceita tanto o ID puro da planilha quanto a URL inteira que o
 // usuario costuma colar (ex: "https://docs.google.com/spreadsheets/d/ABC123/edit#gid=0").
-import { tokenValido } from './googleAuth.js';
+import { tokenValido, conexoes } from './googleAuth.js';
 
 const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets';
 
@@ -11,7 +11,21 @@ function idDaPlanilha(urlOuId) {
   return match ? match[1] : urlOuId;
 }
 
-async function chamarApi(tenantId, method, path, body, conta) {
+// tenta cada conta Google conectada ate achar uma com acesso a planilha
+async function chamarApi(tenantId, method, path, body) {
+  const contas = await conexoes(tenantId);
+  if (!contas.length) return chamarComConta(tenantId, undefined, method, path, body);
+  let ultimo;
+  for (const conta of contas) {
+    try { return await chamarComConta(tenantId, conta, method, path, body); } catch (err) {
+      if (err.status !== 403 && err.status !== 404) throw err;
+      ultimo = err;
+    }
+  }
+  throw ultimo;
+}
+
+async function chamarComConta(tenantId, conta, method, path, body) {
   const token = await tokenValido(tenantId, conta);
   const res = await fetch(`${SHEETS_API}${path}`, {
     method,
@@ -19,7 +33,7 @@ async function chamarApi(tenantId, method, path, body, conta) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error?.message || `Google Sheets API erro ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data?.error?.message || `Google Sheets API erro ${res.status}`), { status: res.status });
   return data;
 }
 
@@ -83,9 +97,9 @@ export async function atualizarEstrutura(tenantId, planilha, requests) {
 }
 
 // le varios intervalos de uma vez - devolve uma matriz por intervalo, na mesma ordem
-export async function lerVarios(tenantId, planilha, intervalos, conta) {
+export async function lerVarios(tenantId, planilha, intervalos) {
   const q = intervalos.map((r) => `ranges=${encodeURIComponent(r)}`).join('&');
-  const data = await chamarApi(tenantId, 'GET', `/${idDaPlanilha(planilha)}/values:batchGet?${q}`, undefined, conta);
+  const data = await chamarApi(tenantId, 'GET', `/${idDaPlanilha(planilha)}/values:batchGet?${q}`);
   return (data.valueRanges || []).map((v) => v.values || []);
 }
 
@@ -95,8 +109,8 @@ export async function escreverVarios(tenantId, planilha, dados) {
   return chamarApi(tenantId, 'POST', `/${idDaPlanilha(planilha)}/values:batchUpdate`, { valueInputOption: 'USER_ENTERED', data: dados });
 }
 
-export async function metadados(tenantId, planilha, conta) {
-  return chamarApi(tenantId, 'GET', `/${idDaPlanilha(planilha)}?fields=spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(sheetId,title)`, undefined, conta);
+export async function metadados(tenantId, planilha) {
+  return chamarApi(tenantId, 'GET', `/${idDaPlanilha(planilha)}?fields=spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(sheetId,title)`);
 }
 
 export { idDaPlanilha };

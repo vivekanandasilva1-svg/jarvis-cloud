@@ -17,6 +17,7 @@ import * as evolutionApi from './evolutionApi.js';
 import { enviarMensagemTexto } from './evolutionApi.js';
 import * as agenda from './agenda.js';
 import * as googleCalendar from './googleCalendar.js';
+import { listarContas as listarContasGoogle, removerConta as removerContaGoogle } from './googleAuth.js';
 import * as instagram from './instagram.js';
 import * as empresa from './empresa.js';
 import * as importarConversas from './importarConversas.js';
@@ -4425,7 +4426,8 @@ app.get('/api/agenda/google/conectar', (req, res) => {
   if (!req.tenantId) return res.status(401).send('Sessao invalida - abre essa tela de dentro do app, nao direto pela URL.');
   try {
     const state = crypto.randomUUID();
-    const conta = req.query.para === 'escala' ? 'escala' : 'principal';
+    const conta = req.query.para === 'extra' ? 'extra' : 'principal';
+    if (conta === 'extra' && req.operadorId) return res.status(403).send('Só o dono da conta pode conectar contas Google.');
     estadosOAuthPendentes.set(state, { criadoEm: Date.now(), tenantId: req.tenantId, conta });
     res.redirect(`${googleCalendar.urlAutorizacao(conta)}&state=${state}`);
   } catch (err) {
@@ -4442,9 +4444,27 @@ app.get('/api/agenda/google/callback', async (req, res) => {
 
   try {
     await googleCalendar.trocarCodigoPorToken(pendente.tenantId, code, pendente.conta);
-    res.redirect(pendente.conta === 'escala' ? '/?escala_google=conectado' : '/?agenda_google=conectado');
+    res.redirect(pendente.conta === 'extra' ? '/?google_conta=conectada' : '/?agenda_google=conectado');
   } catch (err) {
     res.redirect(`/?agenda_google=erro&msg=${encodeURIComponent(err.message)}`);
+  }
+});
+
+app.get('/api/google/contas', async (req, res) => {
+  try {
+    res.json({ contas: (await listarContasGoogle(req.tenantId)).map((c) => c.email), podeEditar: !req.operadorId });
+  } catch (err) {
+    res.status(500).json({ erro: err.message });
+  }
+});
+
+app.post('/api/google/contas/remover', async (req, res) => {
+  if (req.operadorId) return res.status(403).json({ erro: 'Só o dono da conta pode remover contas Google.' });
+  try {
+    await removerContaGoogle(req.tenantId, req.body?.email);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ erro: err.message });
   }
 });
 

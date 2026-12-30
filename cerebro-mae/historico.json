@@ -2588,5 +2588,13 @@
     "tipo": "melhoria",
     "titulo": "Painel de vagas interativo com gráficos",
     "conteudo": "Tela em largura total: filtros por mês, semana e dentista, gráfico de vagas por dia, grade hora a hora, barras por dentista e mapa das cadeiras. O dono pediu algo fácil de conferir; tabelas estreitas não serviam."
+  },
+  {
+    "chave": "google:varias-contas-e-drive",
+    "modulo": "auto-atendimento",
+    "data": "2026-12-30",
+    "tipo": "funcao",
+    "titulo": "Várias contas Google com Drive na Lumia",
+    "conteudo": "A clínica conecta quantas contas Google quiser (aba Agenda ou Escala). A Lumia busca, lê, cria e organiza arquivos do Drive em todas; substituir, lixeira e compartilhar pedem confirmação. Planilhas tentam cada conta até achar acesso. Pendente: conferir Drive API ativada no Google Cloud."
   }
 ]
