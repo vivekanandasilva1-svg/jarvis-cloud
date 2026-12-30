@@ -4669,7 +4669,7 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 /* ---------- Painel de vagas (Escala dos Dentistas) ---------- */
 #tabEscalaDent .auto-coluna-esq { width: 100%; max-width: 1200px !important; flex: 1 1 auto; min-width: 0; margin: 0 auto; }
 #tabEscalaDent .auto-coluna-esq > * { flex: 0 0 auto; }
-.ep { --ep-cheia: #3987e5; --ep-livre: #c98500; display: flex; flex-direction: column; gap: 14px; min-width: 0; color: var(--text); }
+.ep { --ep-cheia: #d64550; --ep-livre: #3987e5; display: flex; flex-direction: column; gap: 14px; min-width: 0; color: var(--text); }
 .ep-cheia { background: var(--ep-cheia); }
 .ep-livre { background: var(--ep-livre); }
 .ep-fora { background: rgba(255, 255, 255, 0.05); }
@@ -4685,7 +4685,7 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 .ep-kpi.livre { border-color: var(--ep-livre); border-width: 2px; }
 .ep-kpi-rotulo { font-size: 12px; color: var(--text-dim); }
 .ep-kpi-valor { font-size: 32px; font-weight: 700; line-height: 1.2; }
-.ep-medidor { height: 6px; border-radius: 3px; background: rgba(57, 135, 229, 0.22); margin: 4px 0; overflow: hidden; }
+.ep-medidor { height: 6px; border-radius: 3px; background: rgba(214, 69, 80, 0.22); margin: 4px 0; overflow: hidden; }
 .ep-medidor i { display: block; height: 100%; background: var(--ep-cheia); }
 .ep-legenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin: 6px 0 10px; }
 .ep-legenda > span { display: flex; align-items: center; gap: 6px; }
@@ -4704,7 +4704,7 @@ button, .nav-btn, .ind-sub, select, summary { touch-action: manipulation; -webki
 .ep-nome { font-size: 12px; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .ep .ep-cel { display: flex; align-items: center; justify-content: center; min-height: 30px; border-radius: 4px; font-size: 11px; font-weight: 700; }
 .ep .ep-cel.ep-cheia { color: #fff; }
-.ep .ep-cel.ep-livre { color: #1c1a14; }
+.ep .ep-cel.ep-livre { color: #fff; }
 .ep-mapa button.ep-cel { width: 100%; margin: 0; padding: 0; border: 0; color: #fff; cursor: pointer; }
 .ep .ep-linha { display: grid; grid-template-columns: minmax(90px, 130px) 1fr minmax(96px, auto); gap: 10px; align-items: center; width: 100%; margin: 0; padding: 6px; background: transparent; border: 1px solid transparent; border-radius: 8px; color: var(--text); cursor: pointer; }
 .ep .ep-linha:hover { background: rgba(255, 255, 255, 0.05); }

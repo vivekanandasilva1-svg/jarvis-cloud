@@ -172,7 +172,7 @@
     // mapa das cadeiras (clinica toda)
     const base = m.dias.filter((d) => dias.some((x) => x.dia === d.dia));
     if (base.some((d) => d.horas)) {
-      const c4 = cartao(alvo, 'Mapa das cadeiras', `Cadeiras com paciente em cada horário (de ${m.cadeiras}). Quanto mais forte o azul, mais cheia a clínica.`);
+      const c4 = cartao(alvo, 'Mapa das cadeiras', `Cadeiras com paciente em cada horário (de ${m.cadeiras}). Quanto mais forte o vermelho, mais cheia a clínica.`);
       const g = el('div', 'ep-grade ep-mapa', el('div', 'ep-rola', c4));
       g.style.gridTemplateColumns = `44px repeat(${base.length}, minmax(34px, 1fr))`;
       el('span', null, g);
@@ -183,7 +183,7 @@
           const x = d.horas[h];
           const q = el('button', 'ep-cel', g, String(x.cheias));
           q.type = 'button';
-          q.style.background = `rgba(57, 135, 229, ${0.08 + 0.92 * Math.min(1, x.cheias / m.cadeiras)})`;
+          q.style.background = `rgba(214, 69, 80, ${0.08 + 0.92 * Math.min(1, x.cheias / m.cadeiras)})`;
           comDica(q, `${SEM[d.sem]} ${dd(d.dia)} às ${h}h: ${x.cheias} com paciente, ${m.cadeiras - x.cheias} ociosas (${Math.max(0, m.cadeiras - x.escalados)} sem dentista)`);
           q.addEventListener('click', () => { estado.dia = d.dia; redesenhar(); });
         }
