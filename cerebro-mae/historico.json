@@ -2596,5 +2596,13 @@
     "tipo": "funcao",
     "titulo": "Várias contas Google com Drive na Lumia",
     "conteudo": "A clínica conecta quantas contas Google quiser (aba Agenda ou Escala). A Lumia busca, lê, cria e organiza arquivos do Drive em todas; substituir, lixeira e compartilhar pedem confirmação. Planilhas tentam cada conta até achar acesso. Pendente: conferir Drive API ativada no Google Cloud."
+  },
+  {
+    "chave": "auto-atendimento:dia-da-semana",
+    "modulo": "assistente",
+    "data": "2026-12-30",
+    "tipo": "correcao",
+    "titulo": "Auto atendimento sabe o dia da semana",
+    "conteudo": "PORQUE: a IA recebia só a data e podia oferecer sábado a quem atende de segunda a sexta. No mesmo dia: a Evolution 2.4.0 passou a exigir licença e a IA ficou sem responder até a ativação. PENDENTE: fixar a versão da Evolution."
   }
 ]

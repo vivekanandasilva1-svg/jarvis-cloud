@@ -1313,7 +1313,8 @@ export function systemBlocos(config, { vaiSerAudio, temAgenda, contextoTemporalT
   fixo += avisoAgendamentoClinicorp(config);
   fixo += AVISO_ALERTA_RETORNO;
 
-  let dinamico = `Agora sao ${agoraHora} de ${hoje} (fuso horario de Maceio/Brasil, UTC-03:00). Use isso pra calcular qualquer data/hora de agendamento - nunca chute.`;
+  const diaSemana = agora.toLocaleDateString('pt-BR', { timeZone: 'America/Maceio', weekday: 'long' });
+  let dinamico = `Agora sao ${agoraHora} de ${diaSemana}, ${hoje} (fuso horario de Maceio/Brasil, UTC-03:00). Use isso pra calcular qualquer data/hora de agendamento - nunca chute.`;
   dinamico += contextoTemporalTexto;
   if (retomarPendente) dinamico += AVISO_RETOMADA;
   if (retomadaRetorno) dinamico += AVISO_RETORNO;
