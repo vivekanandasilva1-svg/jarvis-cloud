@@ -2564,5 +2564,13 @@
     "tipo": "funcao",
     "titulo": "Aba ConciencIA: canal pessoal com a IA",
     "conteudo": "Aba pessoal com núcleo holográfico, conversa por texto e voz, planilha financeira (mês e ano, previsto e real, Excel) alimentada pela IA, lembretes que se repetem e alertas de risco. No WhatsApp do dono falando consigo mesmo a IA entende texto, áudio e foto; lembretes e alertas vão para o número pessoal de avisos, porque mensagem para si mesmo não toca. PORQUE: o dono quer um lugar único para organizar finanças e compromissos. PENDENTE: primeiro teste real pelo WhatsApp."
+  },
+  {
+    "chave": "escala-dentistas:atualizar-agora-e-lista-vazia",
+    "modulo": "auto-atendimento",
+    "data": "2026-12-30",
+    "tipo": "correcao",
+    "titulo": "Escala dos Dentistas: \"Atualizar agora\" usa a cota manual do Clinicorp",
+    "conteudo": "PORQUE: o botão era tratado como rotina automática e era adiado pelo limite de consultas por hora; a aba Dentistas também ficava vazia se a lista não viesse na criação. Agora só o 12h/18h é automático (com prioridade) e a lista é preenchida na atualização. PENDENTE: preencher os horários de cada dentista (bloco ESCALA) para calcular as vagas."
   }
 ]

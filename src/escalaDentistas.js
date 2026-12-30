@@ -5,6 +5,7 @@
 // Vaga = horario livre do tamanho da consulta do dentista (aba "Dentistas", coluna Duracao) dentro da escala.
 // Tudo por tenant: config numa linha por clinica, Google e Clinicorp sempre os da propria clinica.
 import { Router } from 'express';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { pool } from './db.js';
 import { tabelasProntas as tenantsProntos } from './tenants.js';
 import * as clinicorp from './clinicorp.js';
@@ -302,8 +303,13 @@ async function estruturarPlanilha(tenantId, planilhaId, nomesIniciais, { apagarA
   return novas.length;
 }
 
+// so a atualizacao das 12h/18h conta como automatica (e passa na frente das rotinas que consultam o tempo todo);
+// o que o usuario clica usa a cota reservada pro uso manual do Clinicorp
+const agendada = new AsyncLocalStorage();
+const consulta = (fn) => (agendada.getStore() ? clinicorp.comoAutomatico(fn, { prioridade: true }) : fn());
+
 async function profissionaisClinicorp(tenantId) {
-  const lista = await clinicorp.comoAutomatico(() => clinicorp.listProfessionals(tenantId));
+  const lista = await consulta(() => clinicorp.listProfessionals(tenantId));
   return (Array.isArray(lista) ? lista : lista?.list || [])
     .map((p) => ({ id: p.id ?? p.PersonId, nome: String(p.name || p.Name || '').trim() }))
     .filter((p) => p.id != null && p.nome);
@@ -317,7 +323,7 @@ async function profissionaisComAgenda(tenantId) {
   const hoje = agoraMaceio().data;
   const ate = new Date(new Date(`${hoje}T12:00:00Z`).getTime() + 30 * 86400000).toISOString().slice(0, 10);
   try {
-    const apps = await clinicorp.comoAutomatico(() => clinicorp.listAppointments(tenantId, { from: hoje, to: ate }));
+    const apps = await consulta(() => clinicorp.listAppointments(tenantId, { from: hoje, to: ate }));
     const comAgenda = new Set(apps.map((a) => String(a.Dentist_PersonId)));
     if (comAgenda.size) for (const p of profs) p.atende = comAgenda.has(String(p.id));
   } catch { /* sem agenda: todos SIM */ }
@@ -371,6 +377,14 @@ export async function atualizar(tenantId, { motivo = 'manual' } = {}) {
       `${q(ABA_RESUMO)}!A${i2 + 2}:${letra(QTD_MESES)}${i2 + 1 + MAX_DENT}`,
       ...msAtivos.map((m) => `${q(m.aba)}!A${L.escIni}:${letra(COL_DIA1 + 30)}${L.escIni + MAX_DENT - 1}`),
     ]);
+    // aba Dentistas vazia (a lista nao veio na criacao): preenche agora com os profissionais do Clinicorp
+    if (!dentRows.some((r) => String(r[0] || '').trim())) {
+      const lista = await profissionaisComAgenda(tenantId);
+      if (lista.length) {
+        await sheets.escreverVarios(tenantId, planilha, [{ range: `${q(ABA_DENT)}!A2:D${1 + lista.length}`, values: lista.map((p) => [p.nome, DUR_PADRAO, p.atende === false ? 'NÃO' : 'SIM', `'${p.id}`]) }]);
+        dentRows.splice(0, dentRows.length, ...lista.map((p) => [p.nome, DUR_PADRAO, p.atende === false ? 'NÃO' : 'SIM', String(p.id)]));
+      }
+    }
     const profs = await profissionaisClinicorp(tenantId);
     const porNome = new Map(profs.map((p) => [normalizar(p.nome), p]));
     const dentistas = [];
@@ -416,7 +430,7 @@ export async function atualizar(tenantId, { motivo = 'manual' } = {}) {
       const ehAtual = m.ano === agora.ano && m.mes === agora.mes;
       let apps = [];
       if (temEscala || ehAtual) {
-        apps = await clinicorp.comoAutomatico(() => clinicorp.listAppointments(tenantId, { from: iso(m.ano, m.mes, 1), to: iso(m.ano, m.mes, m.dias) }));
+        apps = await consulta(() => clinicorp.listAppointments(tenantId, { from: iso(m.ano, m.mes, 1), to: iso(m.ano, m.mes, m.dias) }));
       }
       // agendamentos por dentista/dia, em minutos
       const mapa = new Map(); // `${dentId}|${dia}` -> [[ini,fim]]
@@ -514,7 +528,7 @@ export function iniciarSchedulerEscalaDentistas() {
         if (ultima >= marco) continue;
         // uma falha nao fica tentando de 5 em 5 min: espera 1h antes de tentar de novo no mesmo horario
         if (r.ultima_sync && r.ultima_sync.ok === false && Date.now() - ultima < 3600000) continue;
-        try { await atualizar(r.tenant_id, { motivo: `automatico ${vencido}` }); } catch (err) { console.error(`Escala dentistas: tenant ${r.tenant_id} falhou:`, err.message); }
+        try { await agendada.run(true, () => atualizar(r.tenant_id, { motivo: `automatico ${vencido}` })); } catch (err) { console.error(`Escala dentistas: tenant ${r.tenant_id} falhou:`, err.message); }
       }
     } catch (err) {
       console.error('Erro no agendador da escala dos dentistas:', err.message);
